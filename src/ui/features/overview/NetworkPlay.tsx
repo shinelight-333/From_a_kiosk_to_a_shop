@@ -179,7 +179,8 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
           {page !== 'finance' && <button onClick={() => show({ index: i, page: 'finance' })}>Финансы магазина</button>}
           {page === 'finance' && <Transfer game={game} disabled={disabled} command={command} reverse={i === 1} />}
           <JournalLink storeId={point.id} start={game.day}>Журнал магазина →</JournalLink>
-          <small>Автозакупки выключены</small>
+          <small>{game.automationRules?.some(r => r.storeId === point.id && r.enabled) ?
+            'Есть включённые автозакупки' : 'Автозакупки выключены'}</small>
         </>}
       </div>
     </Popup>

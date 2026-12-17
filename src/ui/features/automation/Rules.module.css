@@ -48,14 +48,23 @@
 .dialog [role=alert] { color: var(--accent); grid-column: 1 / -1; }
 .summary, .saved { background: #edf3ea; border-radius: 1rem; padding: 1.25rem; }
 .summary p { margin: .8rem 0; }
-.save { margin-top: 1.3rem; }
+.total { background: #dfeee0; padding: 1rem; border-radius: .9rem; margin: .9rem 0; }
+.total strong { display: block; font-size: 1.6rem; margin-top: .35rem; }
+.line { display: flex; flex-wrap: wrap; gap: .3rem .6rem; justify-content: space-between; padding: .5rem 0; }
+.conditions h3 { margin-top: 0; }
+.conditions .line { border-bottom: 1px solid var(--line); padding-block: .9rem; }
+.actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1.3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.secondary { background: #edf3ea; color: var(--ink); margin-right: auto; }
+.secondary:hover { background: #dcebd8; }
 @media (max-width: 50rem) {
   .dialog { font-size: .93rem; }
   .list, .columns { grid-template-columns: minmax(0, 1fr); }
   .columns { gap: 1rem; }
   .dialog input, .dialog select { font-size: 1rem; }
   .summary { padding: 1rem; }
-  .save { width: 100%; }
+  .actions { flex-direction: column-reverse; }
+  .actions button { width: 100%; }
+  .conditions .line { padding-block: .35rem; }
 }
 @media (max-width: 26rem) {
   .dialog label { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }

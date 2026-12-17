@@ -1,5 +1,6 @@
 import { businessStopped, type RecoveryStage } from '@shared/recovery'
 import type { AutomationRule } from '@shared/automation'
+import type { Forecast } from '@shared/replenishment'
 import type { BatchItem, CartItem, Phase, Recovery, Speed } from '@shared/economy'
 import { kopecks, type MoneyKopecks } from '@shared/money'
 import type { StockPosition } from '@domain/inventory/stock'
@@ -15,7 +16,7 @@ type Document =
   | { type: 'opening_transfer_out' | 'opening_transfer_in', amount: MoneyKopecks, expansionId: string, transferId: string }
   | { type: 'development_investment', expansionId?: string, amount: MoneyKopecks, activationDay: number }
   | { type: 'initial_capital', amount: MoneyKopecks }
-  | ({ type: 'purchase', supplyId: string, purchaseGroupId: string } & Supply)
+  | ({ type: 'purchase', supplyId: string, purchaseGroupId: string, ruleEventId?: string } & Supply)
   | ({ type: 'sale', receiptId: string, visit: Sale['visit'] } & Sale['receipt'])
   | { type: 'consignment_received' | 'consignment_returned', batchId: string, items: BatchItem[], stage?: RecoveryStage }
   | { type: 'supplier_payment', batchId: string, receiptId: string, amount: MoneyKopecks }
@@ -32,7 +33,7 @@ interface Header {
   day: number
   phase: Phase
   gameTimeMs: number
-  source: 'player' | 'customer' | 'system'
+  source: 'player' | 'customer' | 'system' | 'automation'
   executionMode: 'normal'
 }
 
@@ -47,7 +48,8 @@ export type Operation = Header & Document & {
 }
 
 export type EventData =
-  | { type: 'rule_saved', productId: AutomationRule['productId'], rule: AutomationRule }
+  | { type: 'rule_saved', productId: AutomationRule['productId'], rule: AutomationRule,
+      evaluation?: Forecast, supplyId?: string }
   | { type: 'visit_refused', visit: Sale['visit'] }
   | { type: 'command_refused', reason: string, details: Record<string, unknown> }
   | { type: 'price_changed' | 'consignment_price_changed', productId: string, before: number, after: number }
@@ -138,7 +140,9 @@ export class Transaction {
 
   event(data: EventData, source: Header['source'] = 'player') {
     const header = this.header(source)
-    this.entries.push({ ...header, ...data, id: serial('event', header.eventSequence) })
+    const id = serial('event', header.eventSequence)
+    this.entries.push({ ...header, ...data, id })
+    return id
   }
 
   post(document: Document, source: Header['source'], cash: number, debt = 0) {

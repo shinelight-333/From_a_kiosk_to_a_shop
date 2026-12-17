@@ -20,7 +20,7 @@ export interface RuleSettings {
 export interface AutomationRule extends RuleSettings {
   id: string
   storeId: string
-  enabled: false
+  enabled: boolean
   mode: 'fixed'
   createdDay: number
   updatedDay: number

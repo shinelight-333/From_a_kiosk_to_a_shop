@@ -1,5 +1,6 @@
 import { batchFor, businessStopped } from '@shared/recovery'
 import { validSettings, type AutomationRule } from '@shared/automation'
+import { forecast } from '@shared/replenishment'
 import { openSecond, transferMoney } from './network'
 import type { PlayerAction, Visit } from '@shared/economy'
 import { kopecks } from '@shared/money'
@@ -74,6 +75,14 @@ function settle(tx: Transaction, free: boolean) {
   if (amount > 0) tx.post({ type: 'maintenance_payment', amount }, 'system', -amount, -amount)
 }
 
+function deliver(tx: Transaction, { positions, ...delivery }: ReturnType<typeof purchase>[number],
+  supplyId: string, ruleEventId?: string) {
+  tx.replace(positions)
+  tx.post({ type: 'purchase', supplyId, purchaseGroupId: tx.commandId, ...delivery,
+    ...(ruleEventId ? { ruleEventId } : {}) }, ruleEventId ? 'automation' : 'player', -delivery.totalPayment)
+  tx.point.purchasedToday = true
+}
+
 export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan) {
   const day = tx.day
   if (action.name === 'transfer_money') return transferMoney(tx, action)
@@ -117,23 +126,45 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
   }
   const { point } = tx
   switch (action.name) {
+    case 'enable_automation_rule':
     case 'save_automation_rule': {
       if (!isStore(day) || action.storeId !== point.storeId || snapshot(day).bankrupt) {
         throw new Refusal('rule_unavailable')
       }
       const { settings } = action
       if (!validSettings(settings)) throw new Refusal('invalid_rule')
+      if (action.name === 'enable_automation_rule' && action.expectedRevision !== day.revision - 1) {
+        throw new Refusal('stale_rule', { productId: settings.productId })
+      }
       const { productId } = settings
-      position(point.stock, productId)
+      const product = position(point.stock, productId)
       const rules = day.automationRules ?? []
       const previous = rules.find(r => r.storeId === point.storeId && r.productId === productId)
       const rule: AutomationRule = {
         ...settings, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
-        storeId: point.storeId, mode: 'fixed', enabled: false,
+        storeId: point.storeId, mode: 'fixed', enabled: action.name === 'enable_automation_rule',
         createdDay: previous?.createdDay ?? day.day, updatedDay: day.day,
       }
       day.automationRules = previous ? rules.map(r => r === previous ? rule : r) : [...rules, rule]
-      tx.event({ type: 'rule_saved', productId, rule })
+      if (!rule.enabled) {
+        tx.event({ type: 'rule_saved', productId, rule })
+        break
+      }
+      const batch = batchFor(day.recovery, point.storeId)
+      const consigned = batch?.items.find(i => i.productId === productId)?.quantity ?? 0
+      const evaluation = forecast(rule, product, consigned, point.cashBalance, day.offers)
+      if (evaluation.result === 'range') throw new Refusal('invalid_rule', { productId })
+      if (evaluation.result !== 'order') {
+        tx.event({ type: 'rule_saved', productId, rule, evaluation })
+        break
+      }
+      const [delivery] = purchase(point.stock, point.cashBalance, [{
+        productId, supplierId: evaluation.actualSupplierId, quantity: evaluation.orderQuantity,
+        expectedUnitPrice: evaluation.unitPrice,
+      }], day.offers, false)
+      const supplyId = serial('supply', ++day.supplyCount)
+      const ruleEventId = tx.event({ type: 'rule_saved', productId, rule, evaluation, supplyId })
+      deliver(tx, delivery!, supplyId, ruleEventId)
       break
     }
     case 'set_consignment_price':
@@ -144,13 +175,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       break
     case 'purchase_products': {
       const deliveries = purchase(point.stock, point.cashBalance, action.items, day.offers, !!action.confirmLoss)
-      for (const { positions, ...delivery } of deliveries) {
-        const supplyId = serial('supply', ++day.supplyCount)
-        tx.replace(positions)
-        tx.post({ type: 'purchase', supplyId, purchaseGroupId: tx.commandId, ...delivery },
-          'player', -delivery.totalPayment)
-      }
-      point.purchasedToday = true
+      for (const delivery of deliveries) deliver(tx, delivery, serial('supply', ++day.supplyCount))
       point.cart = []
       break
     }

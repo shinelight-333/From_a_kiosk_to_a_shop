@@ -39,7 +39,7 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
     const opening = rule.storeId === day.storeId ? day.storeOpeningDay :
       rule.storeId === SECOND && network ? other?.activationDay : undefined
     const key = rule.storeId + '/' + rule.productId
-    intact(store && opening !== undefined && validSettings(rule) && rule.enabled === false &&
+    intact(store && opening !== undefined && validSettings(rule) && typeof rule.enabled === 'boolean' &&
       rule.mode === 'fixed' && typeof rule.id === 'string' && !!rule.id && !ids.has(rule.id) &&
       !pairs.has(key) && natural(rule.createdDay) && natural(rule.updatedDay) &&
       opening <= rule.createdDay && rule.createdDay <= rule.updatedDay && rule.updatedDay <= day.day,

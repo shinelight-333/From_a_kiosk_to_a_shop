@@ -1,4 +1,5 @@
 import { kopecks, type MoneyKopecks } from '@shared/money'
+import { lossCovered } from '@shared/replenishment'
 import type { ProductId } from '@shared/product'
 
 export interface StockPosition {
@@ -38,10 +39,7 @@ export function costOfSale(total: MoneyKopecks, quantity: number, sold: number) 
 
 export function checkLoss(item: StockPosition, confirmed: boolean) {
   const loss = kopecks(item.ownedTotalCost - kopecks(item.quantity * item.retailPrice))
-  if (loss <= 0) return
-  const bounds = item.confirmedLossBounds
-  if (bounds && loss <= bounds.loss &&
-    BigInt(loss) * BigInt(bounds.quantity) <= BigInt(bounds.loss) * BigInt(item.quantity)) return
+  if (lossCovered(loss, item.quantity, item.confirmedLossBounds)) return
   if (!confirmed) throw new Refusal('loss_confirmation_required', {
     productId: item.id, quantity: item.quantity, totalCost: item.ownedTotalCost,
     retailPrice: item.retailPrice, loss,

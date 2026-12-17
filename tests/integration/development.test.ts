@@ -3,6 +3,7 @@ import { checkout, execute } from '@application/commands/execute'
 import { snapshot, Transaction } from '@application/journal/ledger'
 import { allocation, canOpenNetwork, FIRST, SECOND, starterOrder } from '@shared/network'
 import { kopecks } from '@shared/money'
+import { forecast } from '@shared/replenishment'
 import { financials, withdraw } from '@domain/finance/kiosk'
 import { expect, it } from 'vitest'
 import { TradingClock } from '@application/clock/trading'
@@ -155,6 +156,63 @@ it('19.1. У одного товара в двух магазинах разны
   const rules = game.snapshot().automationRules!
   expect(rules.map(r => [r.storeId, r.cashReserve])).toEqual([[FIRST, 200001], [SECOND, 0]])
   expect(rules[0]!.id).not.toBe(rules[1]!.id)
+})
+
+it('19.2. Прогноз молока различает точный порог, нехватку денег и равенство резерву', () => {
+  const game = store([]).snapshot()
+  const milk = game.stock.find(i => i.id === 'milk')!
+  const offers = firstDayOffers(game.stock)
+  const settings = { ...milkRule.settings, cashReserve: 200000 }
+  const calculate = (cash: number, quantity = 8) => forecast(settings, { ...milk, quantity,
+    ownedTotalCost: kopecks(quantity * 6000) }, 0, cash, offers)
+  expect(calculate(618000)).toMatchObject({ result: 'order', orderQuantity: 42, unitPrice: 5400, orderCost: 226800 })
+  expect(calculate(618000, 10)).toMatchObject({ result: 'threshold', orderCost: 0 })
+  expect(calculate(350000)).toMatchObject({ result: 'cash', missingCash: 76800, availableCash: 150000 })
+  expect(calculate(426799)).toMatchObject({ result: 'cash', missingCash: 1 })
+  expect(calculate(426800)).toMatchObject({ result: 'order', missingCash: 0 })
+})
+
+it('19.2. Подтверждение проводит одну поставку, сохраняет корзину и связывает проверку с оплатой', () => {
+  const game = store([])
+  game.command('basket', { name: 'update_purchase_cart', items: [
+    { productId: 'bread', quantity: 3, supplierId: 'city_warehouse', expectedUnitPrice: 3000 },
+  ] })
+  game.command('configure', milkRule)
+  const before = game.snapshot()
+  const action = { ...milkRule, name: 'enable_automation_rule', expectedRevision: before.revision } as const
+  const result = game.command('enable', action)
+  expect(result.status).toBe('accepted')
+  expect(result.operationIds).toHaveLength(1)
+  expect(game.command('enable', action)).toEqual(result)
+  const after = game.snapshot()
+  expect(after).toMatchObject({ cart: before.cart, purchasedToday: true,
+    cashBalance: before.cashBalance - 50 * 5100, supplyCount: before.supplyCount + 1,
+    automationRules: [{ ...before.automationRules![0]!, enabled: true }] })
+  expect(after.stock.find(row => row.id === 'milk')?.quantity).toBe(50)
+  const entries = game.delta(before.lastEventSequence).entries
+  expect(entries).toMatchObject([
+    { type: 'rule_saved', evaluation: { result: 'order', orderCost: 255000 } },
+    { type: 'purchase', source: 'automation', ruleEventId: entries[0]!.id, totalPayment: 255000 },
+  ])
+  expect(journalCard(entries, result.operationIds[0]!, after.lastEventSequence)?.group).toHaveLength(2)
+  expect(game.reconciliation().ok).toBe(true)
+  expect(game.command('stale', action).reason).toBe('stale_rule')
+  expect(game.snapshot()).toMatchObject({ supplyCount: after.supplyCount, cashBalance: after.cashBalance })
+  game.command('disable', milkRule)
+  expect(game.snapshot().automationRules![0]!.enabled).toBe(false)
+})
+
+it('19.2. Без доступных денег правило включается без оплаты и без новой поставки', () => {
+  const game = store([])
+  const before = game.snapshot()
+  const result = game.command('enable', { ...milkRule, name: 'enable_automation_rule',
+    settings: { ...milkRule.settings, cashReserve: before.cashBalance }, expectedRevision: before.revision })
+  expect(result).toMatchObject({ status: 'accepted', operationIds: [] })
+  expect(game.snapshot()).toMatchObject({ cashBalance: before.cashBalance, stock: before.stock,
+    supplyCount: before.supplyCount, purchasedToday: false, automationRules: [{ enabled: true }] })
+  expect(game.delta(before.lastEventSequence).entries).toMatchObject([
+    { type: 'rule_saved', evaluation: { result: 'cash', missingCash: 255000 } },
+  ])
 })
 
 function openShop(plan: Visit[], quantities: Partial<Record<ProductId, number>>) {

@@ -15,7 +15,8 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   const e = entries.find(row => row.eventSequence <= through && documentMatches(row, id))
   if (!e) return null
   const group = entries.filter(row => row.eventSequence <= through && row.commandId === e.commandId &&
-    (('sequence' in row && 'sequence' in e) || ('expansionId' in row && 'expansionId' in e))).map(summary)
+    (('sequence' in row && 'sequence' in e) || ('expansionId' in row && 'expansionId' in e) ||
+      row.type === 'rule_saved' || e.type === 'rule_saved')).map(summary)
   const facts: JournalCard['facts'] = []
   const lines: JournalCard['lines'] = []
   const requests: JournalCard['requests'] = []
@@ -49,10 +50,22 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     case 'rule_saved': {
       const r = e.rule
       const wholesale = r.supplierId === 'wholesale_market'
-      facts.push(['Правило', r.id], ['Состояние', 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
+      facts.push(['Правило', r.id], ['Состояние', r.enabled ? 'Включено' : 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
         ['Пополнить до', r.initialTarget + ' шт.'], ['Оставить в кассе', rub(r.cashReserve)],
         ['Поставщик', wholesale ? 'Оптовая база' : 'Городской склад'])
       if (wholesale) facts.push(['При недоборе минимума', fallbacks[r.wholesaleFallback]])
+      const f = e.evaluation
+      if (f) {
+        const reasons = { order: 'Заказ проведён', threshold: 'Условие не выполнено',
+          minimum: 'Меньше оптового минимума', cash: 'Недостаточно денег с учётом резерва',
+          loss: 'Риск убытка', range: 'Слишком большая сумма' }
+        facts.push(['На полке', f.currentQuantity + ' шт.'], ['Касса до проверки', rub(f.cashBefore)],
+          ['Результат', reasons[f.result]])
+        if (f.orderQuantity) facts.push(['Расчёт', f.orderQuantity + ' × ' + rub(f.unitPrice) + ' = ' + rub(f.orderCost)])
+        if (f.missingCash) facts.push(['Не хватает', rub(f.missingCash)])
+        if (f.result === 'loss') facts.push(['Возможный убыток', rub(f.loss)])
+        if (e.supplyId) facts.push(['Поставка', e.supplyId])
+      }
       break
     }
     case 'purchase':

@@ -6,7 +6,7 @@ export const views = {
   adaptation: 'Адаптация', recovery: 'Восстановление', warnings: 'Отказы и предупреждения',
 } as const
 
-export const sources = { player: 'Игрок', system: 'Система', customer: 'Покупатель' }
+export const sources = { player: 'Игрок', system: 'Система', customer: 'Покупатель', automation: 'Автозакупка' }
 export const titles = {
   rule_saved: 'Настройка автозакупки',
   initial_capital: 'Стартовый капитал', purchase: 'Закупка', sale: 'Продажа',
