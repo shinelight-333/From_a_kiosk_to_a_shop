@@ -125,6 +125,7 @@ button.last:enabled:hover { background:#fafff3 }
 }
 .departments button span { font-size:.85em; font-weight:500 }
 .departments button:hover { background:#dbe8d6 }
+.departments .product button { display:block; margin-top:.65rem; text-align:center }
 .departments button[aria-pressed=true] { background:var(--ink); color:white }
 .product { background:#ffedd6; padding:.9rem; border-radius:1rem; margin-top:.8rem }
 .product h3,.product p { margin:0 0 .35rem }

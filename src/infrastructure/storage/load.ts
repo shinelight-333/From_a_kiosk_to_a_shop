@@ -100,6 +100,12 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   if (opened && !legacy) check(visits.every(row => row.route?.entrance === row.arrivalTimeMs),
     'Не совпадает время входа в магазин.')
   const achievements = await rows(db, 'achievements', gameId).toArray()
+  const automationRules = (await rows(db, 'automationRules', gameId).toArray())
+    .map(({ id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
+      wholesaleFallback, mode, enabled, createdDay, updatedDay }) => ({
+      id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
+      wholesaleFallback, mode, enabled, createdDay, updatedDay,
+    }))
   achievements.sort((a, b) => goals.findIndex(g => g.code === a.code) - goals.findIndex(g => g.code === b.code))
   const settlement = await db.table('dailySettlements').get([gameId, storeId, day])
   const extra = await db.table('dailySettlements').get([gameId, SECOND, day])
@@ -136,6 +142,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
     ...(activity ? { activity } : {}),
     ...(needsAudit ? { needsAudit } : {}),
     day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
+      ...(automationRules.length ? { automationRules } : {}),
       ...(expansion ? { storeOpeningDay } : {}), ...(second ? { second } : {}),
       recovery, regularDays: game.business.regularDays ?? 3, priorProfit: progress.priorProfit ?? 0,
       purchasedToday: progress.purchasedToday ?? (day === 1 && supplyCount > 0),

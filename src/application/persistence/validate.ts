@@ -1,4 +1,5 @@
 import { batchQuantity, recoveryStage } from '@shared/recovery'
+import { validSettings } from '@shared/automation'
 import { MINIMUM, SECOND } from '@shared/network'
 import { storeRoutes } from '@domain/customers/store-routes'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
@@ -32,6 +33,20 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
   const catalog = store ? CATALOG : CATALOG.filter(row => row.availableFromStage === 'kiosk')
   const other = day.second
   const network = other && day.day >= other.activationDay
+  const pairs = new Set<string>()
+  const ids = new Set<string>()
+  for (const rule of day.automationRules ?? []) {
+    const opening = rule.storeId === day.storeId ? day.storeOpeningDay :
+      rule.storeId === SECOND && network ? other?.activationDay : undefined
+    const key = rule.storeId + '/' + rule.productId
+    intact(store && opening !== undefined && validSettings(rule) && rule.enabled === false &&
+      rule.mode === 'fixed' && typeof rule.id === 'string' && !!rule.id && !ids.has(rule.id) &&
+      !pairs.has(key) && natural(rule.createdDay) && natural(rule.updatedDay) &&
+      opening <= rule.createdDay && rule.createdDay <= rule.updatedDay && rule.updatedDay <= day.day,
+    'Повреждены настройки автозакупки.')
+    pairs.add(key)
+    ids.add(rule.id)
+  }
   if (other) {
     intact(store && other.storeId === SECOND && natural(other.activationDay) && natural(other.cashBalance) &&
       natural(other.maintenanceDebt) && natural(other.transfer) && other.transfer >= MINIMUM &&

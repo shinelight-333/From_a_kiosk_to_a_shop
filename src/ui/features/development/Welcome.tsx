@@ -8,8 +8,8 @@ import s from './Development.module.css'
 
 const recommendation = [['yogurt', 10], ['chocolate', 10], ['tea', 8], ['cheese', 6]] as const
 
-export function Welcome({ game, command, disabled, close, catalog }: Pick<Play, 'command'> & {
-  game: GameSnapshot, disabled: boolean, close: () => void, catalog: () => void
+export function Welcome({ game, command, disabled, close, catalog, rules }: Pick<Play, 'command'> & {
+  game: GameSnapshot, disabled: boolean, close: () => void, catalog: () => void, rules: () => void
 }) {
   const [pending, lock] = useState(false)
   const [failed, notify] = useState(false)
@@ -45,5 +45,6 @@ export function Welcome({ game, command, disabled, close, catalog }: Pick<Play, 
     {failed && <p role="alert">Не удалось добавить товары. Откройте каталог и проверьте корзину.</p>}
     <button disabled={pending || disabled || !!game.cart.length} onClick={add}>Добавить в корзину</button>
     <button disabled={pending} onClick={catalog}>Выбрать самостоятельно</button>
+    <button disabled={pending || disabled} onClick={rules}>Настроить автозакупки</button>
   </Popup>
 }

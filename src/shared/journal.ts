@@ -8,6 +8,7 @@ export const views = {
 
 export const sources = { player: 'Игрок', system: 'Система', customer: 'Покупатель' }
 export const titles = {
+  rule_saved: 'Настройка автозакупки',
   initial_capital: 'Стартовый капитал', purchase: 'Закупка', sale: 'Продажа',
   maintenance_accrual: 'Начисление', maintenance_payment: 'Оплата содержания',
   transfer_out: 'Списание по переводу', transfer_in: 'Зачисление по переводу',

@@ -104,6 +104,59 @@ function store(plan: Visit[]) {
   return game
 }
 
+const milkRule = {
+  name: 'save_automation_rule', storeId: FIRST,
+  settings: { productId: 'milk', supplierId: 'wholesale_market', threshold: 10,
+    initialTarget: 50, cashReserve: 200001, wholesaleFallback: 'city' },
+} as const
+
+it('19.1. Сохранение и правка выключенного правила не меняют деньги, запасы и корзину', () => {
+  const game = store([])
+  game.command('basket', { name: 'update_purchase_cart', items: [
+    { productId: 'milk', supplierId: 'city_warehouse', quantity: 3, expectedUnitPrice: 6000 },
+  ] })
+  const before = game.snapshot()
+  const first = game.command('rule', milkRule)
+  expect(first).toMatchObject({ status: 'accepted', operationIds: [] })
+  expect(game.command('rule', milkRule)).toEqual(first)
+  const rule = game.snapshot().automationRules![0]!
+  expect(rule).toMatchObject({ ...milkRule.settings, enabled: false, mode: 'fixed', storeId: FIRST })
+  const edited = { ...milkRule, settings: { ...milkRule.settings, initialTarget: 60 } }
+  expect(game.command('edit', edited).status).toBe('accepted')
+  const history = game.delta(0).entries
+  const copy = restoreKiosk(game.progress(), { history, commands: [] })
+  expect(copy.snapshot()).toEqual({ ...before, revision: before.revision + 2,
+    lastEventSequence: before.lastEventSequence + 2, automationRules: [{ ...rule, initialTarget: 60 }] })
+  expect(history.filter(e => e.type === 'rule_saved').map(e => e.rule.initialTarget)).toEqual([50, 60])
+  expect(copy.reconciliation().ok).toBe(true)
+})
+
+it('19.1. Ларёк, закрытая точка, неверные настройки и торговая фаза не допускают записи', () => {
+  const kiosk = createKiosk('no_rules', [])
+  expect(kiosk.command('rule', milkRule).reason).toBe('rule_unavailable')
+  const game = store([])
+  expect(game.command('other', { ...milkRule, storeId: SECOND }).reason).toBe('wrong_store')
+  for (const [i, patch] of [{ threshold: 0 }, { threshold: 1.5 }, { initialTarget: 10 },
+    { initialTarget: 10.1 }, { cashReserve: -1 }, { cashReserve: 0.1 }].entries()) {
+    expect(game.command('invalid' + i, { ...milkRule, settings: { ...milkRule.settings, ...patch } }).reason)
+      .toBe('invalid_rule')
+  }
+  game.command('open', { name: 'start_trading' })
+  expect(game.command('late', milkRule).reason).toBe('wrong_phase')
+  expect(game.snapshot().automationRules).toBeUndefined()
+})
+
+it('19.1. У одного товара в двух магазинах разные правила', () => {
+  const game = openNetwork(networkEvening())
+  nextNetwork(game)
+  expect(game.command('rule1', milkRule).status).toBe('accepted')
+  expect(game.command('rule2', { ...milkRule, storeId: SECOND,
+    settings: { ...milkRule.settings, cashReserve: 0 } }).status).toBe('accepted')
+  const rules = game.snapshot().automationRules!
+  expect(rules.map(r => [r.storeId, r.cashReserve])).toEqual([[FIRST, 200001], [SECOND, 0]])
+  expect(rules[0]!.id).not.toBe(rules[1]!.id)
+})
+
 function openShop(plan: Visit[], quantities: Partial<Record<ProductId, number>>) {
   const game = store(plan)
   const items = game.snapshot().stock.flatMap(({ id, basePurchasePrice }) => quantities[id] ? [{

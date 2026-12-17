@@ -7,6 +7,7 @@ import { departments } from '@shared/hall'
 import { SECOND } from '@shared/network'
 import { Development } from '../development/Development'
 import { Welcome } from '../development/Welcome'
+import { Rules } from '../automation/Rules'
 import { Catalog } from './Catalog'
 import { Departments } from './Departments'
 import { Popup } from './Trading'
@@ -65,6 +66,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
   const stocked = stock.filter(item => item.quantity + remaining(snapshot, item.id) > 0).length
 
   const [department, inspect] = useState<number>()
+  const [rules, configure] = useState<ProductId | 'list'>()
   const [delivery, setDelivery] = useState(0)
   const [notice, setNotice] = useState('')
   useEffect(() => {
@@ -113,10 +115,14 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
       {network?.navigation}
       {controls}
       {department !== undefined && <Popup title="Отделы" close={() => inspect(undefined)}>
-        <Departments game={snapshot} history={[]} focus={department} />
+        <Departments game={snapshot} history={[]} focus={department}
+          configure={id => { inspect(undefined); configure(id) }} />
       </Popup>}
       {welcome && <Welcome game={snapshot} command={command} disabled={disabled}
+        rules={() => { dismiss(); greet(false); configure('list') }}
         close={() => { dismiss(); greet(false) }} catalog={() => { dismiss(); greet(false); open() }} />}
+      {isStore && rules && <Rules game={snapshot} command={command} disabled={disabled}
+        initial={rules} close={() => configure(undefined)} />}
       <main className={styles.screen} data-store={isStore} data-network={!!network}>
         <section className={styles.scene} aria-label={isStore ? 'Магазин до открытия' : 'Ларёк до открытия'}>
           <div className={styles.caption}><span>Моя точка / {selected ? '02' : '01'}</span>До открытия</div>
@@ -154,6 +160,8 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           {snapshot.recovery && <small>Свой запас + под реализацию</small>}
           <Goal stocked={stocked} />
           {notice && <small role="status">{notice}</small>}
+          {isStore && <button className={styles.secondary} disabled={disabled}
+            onClick={() => configure('list')}>Автозакупки</button>}
           {!stocked && cashBalance >= 2000 && cashBalance < 3000 && <button className={styles.secondary}
             disabled={disabled} onClick={() => {
               if (snapshot.cart.some(i => i.productId === 'water')) return open()

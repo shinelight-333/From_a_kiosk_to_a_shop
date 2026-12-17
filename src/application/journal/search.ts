@@ -38,6 +38,7 @@ export function summary(e: Entry): JournalRow {
 
 function refusal(code: string) {
   const messages: Record<string, string> = {
+    rule_unavailable: 'Настройка автозакупок недоступна', invalid_rule: 'Проверьте параметры автозакупки',
     wrong_store: 'Выберите разные магазины', stale_transfer: 'Состояние касс изменилось',
     invalid_amount: 'Укажите сумму от одной копейки',
     insufficient_cash: 'Не хватает денег', risk_confirmation_required: 'Нужно подтверждение риска',
@@ -54,6 +55,7 @@ function refusal(code: string) {
 function visible(e: Entry, view: Selection['view']) {
   switch (view) {
     case 'all': return true
+    case 'automation': return e.type === 'rule_saved'
     case 'finance': return 'sequence' in e
     case 'sales': return e.type === 'sale'
     case 'purchases': return e.type === 'purchase'

@@ -1,4 +1,5 @@
 import type { JournalCard } from '@shared/journal'
+import { fallbacks } from '@shared/automation'
 import type { Entry } from './ledger'
 import { documentMatches, normalize, summary } from './search'
 
@@ -45,6 +46,15 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     })
   }
   switch (e.type) {
+    case 'rule_saved': {
+      const r = e.rule
+      const wholesale = r.supplierId === 'wholesale_market'
+      facts.push(['Правило', r.id], ['Состояние', 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
+        ['Пополнить до', r.initialTarget + ' шт.'], ['Оставить в кассе', rub(r.cashReserve)],
+        ['Поставщик', wholesale ? 'Оптовая база' : 'Городской склад'])
+      if (wholesale) facts.push(['При недоборе минимума', fallbacks[r.wholesaleFallback]])
+      break
+    }
     case 'purchase':
       facts.push(['Поставка', e.supplyId], ['Оплачено', rub(e.totalPayment)])
       for (const i of e.items) lines.push({ product: i.productId, quantity: i.quantity, price: i.unitPrice,

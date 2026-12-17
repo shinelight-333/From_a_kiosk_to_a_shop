@@ -100,6 +100,9 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
         })))
       }
     } else await db.table('gameEvents').add(entry)
+    if (entry.type === 'rule_saved') {
+      await db.table('automationRules').put({ gameId, ...entry.rule })
+    }
     if (entry.type === 'transfer_in') {
       const out = entries[0]
       if (out?.type !== 'transfer_out' || out.transferId !== entry.transferId) {

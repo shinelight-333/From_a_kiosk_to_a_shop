@@ -118,6 +118,7 @@
 .action span { position: absolute; right: 1rem; top: 50%; transform: translateY(-53%); font-size: 1.5em; }
 
 .buttons { display:flex; gap:.65rem }
+.panel > .secondary:has(+ .buttons) { margin-bottom:.65rem }
 .buttons button { flex:auto; margin:0; padding:1rem .5rem }
 .scene { position:relative }
 .skip { position:absolute; top:.8rem; right:1rem; background:var(--ink); padding:.65rem; font-size:.85rem }

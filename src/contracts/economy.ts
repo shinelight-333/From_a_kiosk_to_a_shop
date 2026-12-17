@@ -2,9 +2,11 @@ import { sources, titles, views, type JournalRequest } from '@shared/journal'
 import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
+import { validSettings, type AutomationRule } from '@shared/automation'
 import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
 
 export interface GameSnapshot {
+  automationRules?: AutomationRule[]
   gameId: string
   storeId: string
   revision: number
@@ -113,6 +115,9 @@ function action(value: unknown): value is PlayerAction {
   if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
   if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
   switch (value.name) {
+    case 'save_automation_rule':
+      return fields(value, 'storeId', 'settings') && id(value.storeId) &&
+        validSettings(value.settings) && Object.keys(value.settings).length === 6
     case 'purchase_products':
     case 'update_purchase_cart':
       return fields(value, 'storeId', 'items', ...(value.name === 'purchase_products' ? ['confirmLoss'] : []))

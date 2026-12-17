@@ -8,8 +8,8 @@ import s from './Trading.module.css'
 
 const states = ['Пустая полка', 'Критический остаток', 'Низкий запас', 'Достаточный запас', 'Полная полка']
 
-export function Departments({ game, history, focus }: {
-  game: GameSnapshot, history: Outcome[], focus: number
+export function Departments({ game, history, focus, configure }: {
+  game: GameSnapshot, history: Outcome[], focus: number, configure?: (id: ProductId) => void
 }) {
   const list = useRef<HTMLElement>(null)
   const [selected, select] = useState<ProductId | undefined>(departments[focus]?.ids[0])
@@ -17,6 +17,7 @@ export function Departments({ game, history, focus }: {
   const batch = (id: ProductId) => game.recovery?.items.find(i => i.productId === id && i.quantity)
   const quantity = (id: ProductId) => product(id).quantity + (batch(id)?.quantity ?? 0)
   const item = selected && product(selected)
+  const rule = game.automationRules?.find(r => r.storeId === game.storeId && r.productId === selected)
   const lot = selected && batch(selected)
   const cost = lot?.payout ?? (item?.quantity ? item.ownedTotalCost / item.quantity : null)
   const price = lot?.price ?? item?.retailPrice ?? 0
@@ -33,7 +34,10 @@ export function Departments({ game, history, focus }: {
         <b>{cost === null ? '—' : money(Math.abs(price - cost))}</b></div>
       <div className={s.line}>Продано сегодня<b>{lines.reduce((sum, i) => sum + i.purchasedQuantity, 0)} шт.</b></div>
       <div className={s.line}>Дефицит сегодня<b>{lines.reduce((sum, i) => sum + i.shortageQuantity, 0)} шт.</b></div>
-      <small>Автозакупка выключена · Порог не задан</small>
+      <small>Автозакупка выключена · {rule ? 'Порог ' + rule.threshold + ' шт. · Цель ' + rule.initialTarget + ' шт.' : 'Порог не задан'}</small>
+      {configure && <button onClick={() => configure(item.id)}>
+        {rule ? 'Изменить правило' : 'Настроить автозакупку'}
+      </button>}
     </div>}
     {departments.map(dept => <section key={dept.title}>
       <h3>{dept.title}</h3>

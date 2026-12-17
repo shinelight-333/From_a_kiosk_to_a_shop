@@ -1,4 +1,5 @@
 import { businessStopped, type RecoveryStage } from '@shared/recovery'
+import type { AutomationRule } from '@shared/automation'
 import type { BatchItem, CartItem, Phase, Recovery, Speed } from '@shared/economy'
 import { kopecks, type MoneyKopecks } from '@shared/money'
 import type { StockPosition } from '@domain/inventory/stock'
@@ -46,6 +47,7 @@ export type Operation = Header & Document & {
 }
 
 export type EventData =
+  | { type: 'rule_saved', productId: AutomationRule['productId'], rule: AutomationRule }
   | { type: 'visit_refused', visit: Sale['visit'] }
   | { type: 'command_refused', reason: string, details: Record<string, unknown> }
   | { type: 'price_changed' | 'consignment_price_changed', productId: string, before: number, after: number }
@@ -68,6 +70,7 @@ export interface Branch {
 }
 
 export interface Day extends Accounts {
+  automationRules?: AutomationRule[]
   second?: Branch
   speed: Speed
   isPaused: boolean

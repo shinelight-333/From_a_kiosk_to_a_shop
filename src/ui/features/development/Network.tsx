@@ -132,7 +132,8 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
             <small>Цены будут независимыми. Подтверждения продажи в убыток не переносятся.</small>
           </fieldset>}
           {page === 'confirm' && <p><strong>{copy ? 'Копия цен магазина № 1' : 'Начальные цены'}</strong></p>}
-          {page !== 'split' && <p>В магазине № 2 десять пустых полок. Правил автозакупок для переноса нет.</p>}
+          {page !== 'split' && <p>В магазине № 2 десять пустых полок. {game.automationRules?.length ?
+            'Правила магазина № 1 останутся только в нём.' : 'Правил автозакупок для переноса нет.'}</p>}
         </section>}
       </div>
       <footer>
