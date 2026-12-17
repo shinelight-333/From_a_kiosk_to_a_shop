@@ -6,6 +6,7 @@ import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { Refusal } from '@domain/inventory/stock'
 import { firstDayOffers } from '@domain/purchasing/purchase'
 import type { MorningPlan } from '../ports/save'
+import { demandAtClose } from '../adaptation/demand'
 import { checkout, execute } from '../commands/execute'
 import { checkKey, checkPending, queueRuleChecks } from '../commands/automation'
 import { snapshot, Transaction, type Entry } from '../journal/ledger'
@@ -236,6 +237,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     delta: (after: number, id?: string): Delta => structuredClone({
       day: current, nextVisit, closed, entries: history.slice(after),
       ...(current.phase === 'evening' ? {
+        demandObservations: demandAtClose(current, history, after),
         summary: dailySummaries(history).get(current.day),
         ...(current.second ? { stores: [current, current.second].map(point =>
           dailySummaries(history.filter(e => e.storeId === point.storeId)).get(current.day)) } : {}),

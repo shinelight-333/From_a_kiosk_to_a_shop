@@ -967,6 +967,58 @@ async function reachStore(page: Page) {
   return { game, snapshot, development }
 }
 
+test('20.1. П127–П128, П258. Спрос первого дня магазина в IndexedDB и повторное закрытие', async ({ page }) => {
+  const { game, snapshot } = await reachStore(page)
+  await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_upgrade')
+  await button(page, 'Следующее утро').click()
+  await button(page, 'Осмотреть зал').click()
+  const shop = await snapshot()
+  const readDay = () => page.evaluate(({ gameId, day }) => new Promise<{
+    rows: { gameId: string, storeId: string, productId: string, day: number, soldQuantity: number,
+      shortageQuantity: number, demandQuantity: number, eligible: boolean, isRecoveryDay: boolean }[]
+    visits: { result: import('../../src/shared/economy').VisitResult }[]
+  }>((resolve, reject) => {
+    const open = indexedDB.open('KioskToRetailNetworkDB')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction(['demandObservations', 'customerVisits'])
+      const rows = tx.objectStore('demandObservations').getAll()
+      const visits = tx.objectStore('customerVisits').index('[gameId+day]').getAll([gameId, day])
+      tx.oncomplete = () => { db.close(); resolve({ rows: rows.result, visits: visits.result }) }
+      tx.onabort = () => { db.close(); reject(tx.error) }
+    }
+  }), { gameId: shop.gameId, day: shop.day })
+
+  await ask(page, 'purchase_products', { items: shop.stock.map(item => ({
+    productId: item.id, supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: item.basePurchasePrice,
+  })) }, 'cmd_demand_stock')
+  await ask(page, 'start_trading', {}, 'cmd_demand_open')
+  expect((await readDay()).rows).toEqual([])
+  await ask(page, 'finish_trading', {}, 'cmd_demand_close')
+  const { rows, visits } = await readDay()
+  expect(rows).toHaveLength(10)
+  const requests = visits.flatMap(visit => visit.result.requests)
+  expect(requests.some(r => r.purchasedQuantity > 0)).toBe(true)
+  expect(requests.some(r => r.shortageQuantity > 0)).toBe(true)
+  for (const { id } of shop.stock) {
+    const lines = requests.filter(r => r.productId === id)
+    const soldQuantity = lines.reduce((total, r) => total + r.purchasedQuantity, 0)
+    const shortageQuantity = lines.reduce((total, r) => total + r.shortageQuantity, 0)
+    expect(rows.find(row => row.productId === id)).toEqual({ gameId: shop.gameId, storeId: shop.storeId,
+      productId: id, day: shop.day, soldQuantity, shortageQuantity, demandQuantity: soldQuantity + shortageQuantity,
+      eligible: true, isRecoveryDay: false })
+  }
+  const closed = await snapshot()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  expect(await ask(page, 'finish_trading', {}, 'cmd_demand_repeat')).toMatchObject({
+    type: 'command_result', payload: { status: 'accepted' },
+  })
+  expect((await readDay()).rows).toEqual(rows)
+  expect(await snapshot()).toEqual(closed)
+})
+
 test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', async ({ page }) => {
   const { game, snapshot, development } = await reachStore(page)
   await development.click()

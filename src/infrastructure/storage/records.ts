@@ -170,6 +170,9 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
       await db.table('receipts').add({ ...entry, id: entry.receiptId, operationId: entry.id, visitId: entry.visit.id })
     }
     if (entry.type === 'day_closed') {
+      if (delta.demandObservations?.length) {
+        await db.table('demandObservations').bulkAdd(delta.demandObservations)
+      }
       for (const point of state.second ? [state, state.second] : [state]) {
         const operations = entries.filter(row => row.storeId === point.storeId && 'sequence' in row)
         await db.table('dailySettlements').add({ ...scope, storeId: point.storeId,

@@ -1,4 +1,5 @@
 import type { NetworkMode, StoreActivity } from '@shared/network'
+import type { DemandObservation } from '../adaptation/demand'
 import type { DailySummary } from '../reconciliation/daily'
 import type { Day, Entry } from '../journal/ledger'
 import type { CommandResult, Visit, VisitResult } from '@shared/economy'
@@ -27,6 +28,7 @@ export interface MorningPlan {
 }
 
 export interface Delta {
+  demandObservations?: DemandObservation[]
   summary?: DailySummary | undefined
   stores?: (DailySummary | undefined)[]
   morning?: MorningPlan
