@@ -93,6 +93,10 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     await db.table('commands').add({ gameId, id: command.result.commandId, ...command,
       ...(reason === 'day_closed' ? { systemKey: 'close_day:day_' + day } : {}) })
   }
+  if (entries.some(e => e.type === 'adaptation_reset') || delta.demandObservations?.length) {
+    if (!delta.adaptationStates?.length) throw new SaveError('corrupt', 'Отсутствуют итоги расчёта спроса.')
+    await db.table('adaptationStates').bulkPut(delta.adaptationStates)
+  }
   for (const entry of entries) {
     if ('sequence' in entry) {
       await db.table('operations').add(entry)
@@ -172,8 +176,6 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     if (entry.type === 'day_closed') {
       if (delta.demandObservations?.length) {
         await db.table('demandObservations').bulkAdd(delta.demandObservations)
-        if (!delta.adaptationStates?.length) throw new SaveError('corrupt', 'Отсутствуют итоги расчёта спроса.')
-        await db.table('adaptationStates').bulkPut(delta.adaptationStates)
       }
       for (const point of state.second ? [state, state.second] : [state]) {
         const operations = entries.filter(row => row.storeId === point.storeId && 'sequence' in row)

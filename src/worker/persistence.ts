@@ -247,6 +247,9 @@ export function persistentWorker(notify: Notify) {
     if (data.type === 'query' && data.payload.name === 'get_game_snapshot') {
       return { ...reply, type: 'query_result', payload: snapshot(day, active.save.adaptationStates) }
     }
+    if (data.type === 'query' && data.payload.name === 'get_adaptation_history') {
+      return { ...reply, type: 'query_result', payload: await readJournal(db, day, data.payload) }
+    }
     if (data.type === 'query' && (data.payload.name === 'journal_page' ||
       data.payload.name === 'journal_totals' || data.payload.name === 'journal_card')) {
       const q = data.payload

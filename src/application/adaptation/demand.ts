@@ -13,7 +13,10 @@ export function demandAtClose(state: Day, history: readonly Entry[], after: numb
   if (!closing || closing.day !== state.day || closing.eventSequence <= after) return []
 
   // Восстановление могло завершиться при самом закрытии дня.
-  const isRecoveryDay = !!closing.recoveryDay
+  return dailyDemand(state, history, !!closing.recoveryDay)
+}
+
+export function dailyDemand(state: Day, history: readonly Entry[], isRecoveryDay: boolean): DemandObservation[] {
   const points = state.second && state.day >= state.second.activationDay ? [state, state.second] : [state]
   const rows: DemandObservation[] = []
   const byStore = new Map<string, Map<ProductId, DemandObservation>>()

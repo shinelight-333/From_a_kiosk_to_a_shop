@@ -17,6 +17,9 @@ export interface DemandTarget {
   days: number
   observations: DemandDay[]
   lastProcessedDay: number
+  resetAtDay?: number
+  resetAtSequence?: number
+  resetThroughDay?: number
   previousTarget?: number
   weightedSum: number
   calculatedTarget?: number

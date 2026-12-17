@@ -4,6 +4,16 @@ import type { Period } from '@shared/journal'
 
 type Entry = Archive['history'][number]
 
+// Храним и дни до внедрения событий пересчёта. Для них доступен фактический спрос.
+export async function readDemandDays(db: Dexie, gameId: string, storeId: string, productId: string, before: number) {
+  const key = [gameId, storeId, productId]
+  const rows = await db.table('demandObservations').where(':id').between([...key, 0], [...key, before])
+    .reverse().limit(26).toArray()
+  return { rows: rows.slice(0, 25).map(({ day, soldQuantity, shortageQuantity, demandQuantity, eligible, isRecoveryDay }) =>
+    ({ day, soldQuantity, shortageQuantity, demandQuantity, eligible, isRecoveryDay })),
+    next: rows.length > 25 ? rows[24].day : null }
+}
+
 // Финансовый номер плотный, общий номер учитывает и события. Определяем
 // последнюю доступную операцию под общей границей без чтения всего архива.
 async function lastOperation(db: Dexie, gameId: string, last: number, before: number) {

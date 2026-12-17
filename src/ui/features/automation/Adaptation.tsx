@@ -6,44 +6,17 @@ import type { ProductId } from '@shared/product'
 import { batchFor } from '@shared/recovery'
 import { forecast, type Forecast } from '@shared/replenishment'
 import { adaptiveTarget, DEFAULT_MAXIMUM, demandFor, WEIGHT_SUM, WINDOW_DAYS,
-  type DemandDay, type DemandTarget } from '@shared/target'
+  type DemandTarget } from '@shared/target'
+import { DemandChart } from './DemandChart'
 import { Sheet, signed } from '../journal/Documents'
 import { JournalLink } from '../journal/Journal'
 import { money } from '../overview/play'
+import { AdaptationHistory } from './AdaptationHistory'
 import s from './Adaptation.module.css'
 
 const units = (n: number) => (n > 0 ? '+' : '') + n + ' шт.'
 const decimal = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })
 type Target = ReturnType<typeof adaptiveTarget>
-
-function DemandChart({ rows }: { rows: DemandDay[] }) {
-  const peak = Math.max(1, ...rows.map(row => row.demandQuantity))
-  const sold = rows.reduce((sum, row) => sum + row.soldQuantity, 0)
-  const shortage = rows.reduce((sum, row) => sum + row.shortageQuantity, 0)
-  return <figure className={s.chart}>
-    <figcaption>{rows.length === WINDOW_DAYS ? 'Спрос за пять дней, шт.' : 'Спрос по дням, шт.'}</figcaption>
-    {rows.length ? <>
-      <div className={s.plot}>
-        {rows.map(row => <div key={row.day} role="img"
-          aria-label={'День ' + row.day + '. Продано ' + row.soldQuantity + ', не хватило ' +
-            row.shortageQuantity + ', спрос ' + row.demandQuantity + ' шт.'}>
-          <div className={s.column}>
-            <b>{row.demandQuantity}</b>
-            <i className={s.shortage} style={{ height: row.shortageQuantity / peak * 100 + '%' }} />
-            <i className={s.sold} style={{ height: row.soldQuantity / peak * 100 + '%' }} />
-          </div>
-          <span>День {row.day}</span>
-        </div>)}
-      </div>
-      <div className={s.legend}>
-        <span><i className={s.sold} />Продано <b>{sold}</b></span>
-        <span><i className={s.shortage} />Не хватило <b>{shortage}</b></span>
-      </div>
-      <p>Спрос складывается из продаж и нехватки при подходящей цене. Отказы по цене не учитываются.</p>
-    </> : <p>Здесь появятся продажи и нехватка после первого полного обычного дня магазина.</p>}
-    <small><b>Новые дни влияют сильнее.</b> День без спроса учитывается с нулём. Дни восстановления пропускаются.</small>
-  </figure>
-}
 
 function limitReason(target: Target, rule: RuleSettings) {
   switch (target.reason) {
@@ -163,8 +136,8 @@ function Adaptation({ game, productId, draft }: Props) {
   const preview = (settings: RuleSettings) => forecast(settings, product, consigned, point.cashBalance, game.offers, demand)
   const current = adaptive && preview(adaptive)
   const start = storeId === SECOND ? game.second?.activationDay : game.storeOpeningDay
-  const skipped = demand && demand.lastProcessedDay > (demand.observations.at(-1)?.day ?? 0)
-  return <div className={s.body}>
+  const skipped = demand && demand.lastProcessedDay > Math.max(demand.observations.at(-1)?.day ?? 0, demand.resetThroughDay ?? 0)
+  return <div className={s.body} onSubmit={event => event.stopPropagation()}>
     <div className={s.tools}>
       {!productId && network ? <select aria-label="Магазин" value={storeId} onChange={e => setScope(e.target.value)}>
         <option value={FIRST}>Магазин № 1</option><option value={SECOND}>Магазин № 2</option>
@@ -191,6 +164,7 @@ function Adaptation({ game, productId, draft }: Props) {
         {draft && <small>Предпросмотр условий из формы. Открытие карточки не сохраняет изменения.</small>}
         {saved && !saved.enabled && <small>{saved.pausedByRecovery ? 'Правило приостановлено.' : 'Автозакупка выключена.'}</small>}
         {skipped && <p>День {demand.lastProcessedDay} исключён из расчёта из-за восстановления.</p>}
+        {demand?.resetAtDay && <small>Последний сброс · День {demand.resetAtDay}. Учитываются полные обычные дни с дня {demand.resetThroughDay! + 1}.</small>}
       </section>
       <DemandChart rows={demand?.observations ?? []} />
       {adaptive && target && current &&
@@ -210,6 +184,7 @@ function Adaptation({ game, productId, draft }: Props) {
       {demand && days > 0 && <Calculation demand={demand} target={target} rule={adaptive} />}
       {adaptive && current && <Comparison initial={preview({ ...adaptive, mode: 'fixed' })} current={current} rule={adaptive} />}
     </div>
+    <AdaptationHistory key={storeId + product.id} game={game} storeId={storeId} productId={product.id} />
     <div className={s.tools}>
       <JournalLink view="all" types={['sale', 'visit_refused']} products={[product.id]} storeId={storeId}
         start={start ?? 1}>История спроса</JournalLink>

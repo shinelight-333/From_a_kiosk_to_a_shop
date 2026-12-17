@@ -1,10 +1,10 @@
 import { decisions, type JournalCard } from '@shared/journal'
 import { fallbacks } from '@shared/automation'
-import { DEFAULT_MAXIMUM, WINDOW_DAYS } from '@shared/target'
+import { DEFAULT_MAXIMUM, WEIGHT_SUM, WINDOW_DAYS } from '@shared/target'
 import { names } from '@shared/hall'
 import { riskFacts } from '@shared/replenishment'
 import type { Entry } from './ledger'
-import { documentMatches, normalize, summary } from './search'
+import { adaptationReasons, documentMatches, normalize, summary } from './search'
 
 const formatted = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 const rub = (value: number) => formatted.format(value / 100) + ' ₽'
@@ -79,6 +79,31 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     })
   }
   switch (e.type) {
+    case 'adaptation_reset':
+      facts.push(['Область', e.scope === 'network' ? 'Вся сеть' : e.scope === 'store' ? 'Весь магазин' : 'Один товар'],
+        ['Новые наблюдения', 'С первого полного обычного дня после дня ' + e.resetThroughDay],
+        ['Результат', 'История и правила сохранены. Заказ не оформлен.'])
+      for (const item of e.affected) facts.push([names[item.productId], 'Дней ' + item.days + ' → 0' +
+        (item.previousTarget !== undefined ? ' · Цель ' + item.previousTarget + ' → ' + item.newTarget + ' шт.' : '')])
+      break
+    case 'adaptation_calculated': {
+      const d = e.details
+      facts.push(['Основание', adaptationReasons[d.reasonCode]], ['Версия алгоритма', d.algorithmVersion],
+        ['Подходящие дни', d.observations.length + ' из ' + WINDOW_DAYS])
+      if (d.excluded) facts.push(['Вне расчёта', 'Продано ' + d.excluded.soldQuantity + ', не хватило ' +
+        d.excluded.shortageQuantity + ' шт.'])
+      if (d.replacedDay !== undefined) facts.push(['Сдвиг окна', 'День ' + e.day + ' заменил день ' + d.replacedDay])
+      d.observations.forEach((row, i) => facts.push(['День ' + row.day,
+        'Продано ' + row.soldQuantity + ' + не хватило ' + row.shortageQuantity + ' = ' + row.demandQuantity +
+        (d.calculatedTarget !== undefined ? ' · Вес ' + (i + 1) + ' → ' + (i + 1) * row.demandQuantity : '')]))
+      if (d.calculatedTarget !== undefined) facts.push(['Сумма с весами', String(d.weightedSum)],
+        ['Средний спрос', formatted.format(d.weightedSum / WEIGHT_SUM) + ' шт. в день'],
+        ['На два дня', (2 * d.weightedSum) + ' ÷ ' + WEIGHT_SUM + ' → ' + d.calculatedTarget + ' шт.'])
+      if (d.threshold !== undefined) facts.push(['Начальная цель', d.initialTarget + ' шт.'],
+        ['Границы', (d.threshold + 1) + '–' + d.maximumTarget + ' шт.'],
+        ['Цель', d.previousTarget + ' → ' + d.newTarget + ' шт.'])
+      break
+    }
     case 'rule_deleted':
     case 'rule_checked':
     case 'rule_saved': {
@@ -187,7 +212,8 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   }
   facts.push(['Команда', e.commandId])
   if (e.type === 'purchase') facts.push(['Группа закупки', e.purchaseGroupId])
-  return { row: summary(e, 'automation'), group, facts, lines, requests, ...related, ...('sequence' in e ? {
+  return { row: summary(e, e.type === 'adaptation_calculated' ? 'adaptation' : 'automation'),
+    group, facts, lines, requests, ...related, ...('sequence' in e ? {
     cash: [e.cashBefore, e.cashAfter] as [number, number], debt: [e.debtBefore, e.debtAfter] as [number, number],
   } : {}) }
 }

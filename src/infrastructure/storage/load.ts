@@ -16,7 +16,27 @@ function check(test: unknown, detail: string) {
 }
 
 async function loadAdaptation(db: Dexie, gameId: string): Promise<AdaptationState[]> {
-  const states = await rows(db, 'adaptationStates', gameId).toArray()
+  const states: AdaptationState[] = await rows(db, 'adaptationStates', gameId).toArray()
+  // Сверяем границы с последними сбросами, прежде чем разрешить восстановление старых окон.
+  const resets = await db.table('gameEvents').where('[gameId+type+day+eventSequence]')
+    .between([gameId, 'adaptation_reset', 0, 0], [gameId, 'adaptation_reset', Infinity, Infinity]).reverse().toArray()
+  const seen = new Set<string>()
+  for (const event of resets) {
+    check(Array.isArray(event.affected) && event.affected.length &&
+      event.resetThroughDay === event.day - Number(event.phase === 'morning'),
+    'Повреждена запись о сбросе адаптации.')
+    for (const item of event.affected) {
+      const key = event.storeId + '/' + item.productId
+      if (seen.has(key)) continue
+      seen.add(key)
+      const state = states.find(s => s.storeId === event.storeId && s.productId === item.productId)
+      check(state && state.resetAtSequence === event.eventSequence && state.resetAtDay === event.day &&
+        state.resetThroughDay === event.resetThroughDay,
+      'Сброс адаптации не совпадает с сохранённым расчётом.')
+    }
+  }
+  check(states.every(s => s.resetAtDay === undefined || seen.has(s.storeId + '/' + s.productId)),
+    'В журнале отсутствует сброс адаптации.')
   if (states.length) return states
 
   // В 20.1 записывались только дневные наблюдения. Пригодность дня общая

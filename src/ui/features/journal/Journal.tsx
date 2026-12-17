@@ -3,6 +3,7 @@ import { views, type JournalRow, type Period, type ReadJournal, type Selection, 
 import type { GameSnapshot } from '@contracts/economy'
 import { useGame } from '../../store/morning'
 import { money } from '../overview/play'
+import { DemandChart } from '../automation/DemandChart'
 import { Balance, Card, days, RecordLine, Sheet, signed } from './Documents'
 import { Chips, Filters } from './Filters'
 import s from './Journal.module.css'
@@ -55,6 +56,7 @@ function Summary({ filter, read }: { filter: Selection, read: ReadJournal }) {
   }, [filter, read])
   if (!result) return <p role="status">Итоги всех страниц · Рассчитывается…</p>
   const r = result
+  if (filter.view === 'adaptation') return <p>Записей об адаптации · {r.count}. Откройте запись, чтобы увидеть расчёт на тот день.</p>
   if (filter.view === 'automation' && (filter.checksOnly || filter.results?.length)) return <section className={s.totals} aria-label="Итоги всех страниц">
     <div><small>Проверки</small><b>{r.checks}</b></div>
     <div><small>Заказы</small><b>{r.orders} · {money(r.orderedCost)}</b></div>
@@ -105,8 +107,14 @@ function Pages({ filter, read, open, limit }: {
     move(items)
     if (!mobile) top.current?.scrollIntoView({ block: 'start' })
   }
+  const latest = !mobile && filter.view === 'adaptation' && filter.products.length === 1 && filter.storeId
+    ? page.rows.find(row => row.observations?.length) : undefined
+  const records = page.rows.map(row => <RecordLine key={row.id} row={row} open={open} />)
   return <div ref={top}>
-    {page.rows.map(row => <RecordLine key={row.id} row={row} open={open} />)}
+    {latest?.observations ? <div className={s.history}>
+      <section><h3>Расчёт за день {latest.day}</h3><DemandChart rows={latest.observations} /></section>
+      <div>{records}</div>
+    </div> : records}
     <div className={s.pager}>
       {!mobile && <>
         <button disabled={waiting || cursors.length === 1} onClick={() => navigate(cursors.slice(0, -1))}>Назад</button>
@@ -152,7 +160,7 @@ function Journal({ game, initial, read, close }: {
     if (/^(op|event|transfer|receipt|supply|visit|day_\d+_(?:store_002_)?visit)_\d+$/.test(query)) open(query)
     patch({ text })
   }
-  return <Sheet title="Журнал" close={close} wide>
+  return <Sheet title={initial.view === 'adaptation' && filter.view === 'adaptation' ? 'История пересчётов' : 'Журнал'} close={close} wide>
     <div className={s.body}>
       <div className={s.line}>
         <b>{filter.storeId ? (filter.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') :
@@ -175,7 +183,7 @@ function Journal({ game, initial, read, close }: {
         </select>}
         <select aria-label="Представление журнала" value={filter.view} onChange={e => {
           const view = e.target.value as Selection['view']
-          const clear = !['all', 'warnings', 'recovery', 'development', 'automation'].includes(view) && filter.kind === 'event'
+          const clear = !['all', 'warnings', 'recovery', 'development', 'automation', 'adaptation'].includes(view) && filter.kind === 'event'
           patch({ view, results: [], checksOnly: false, ...(clear ? { kind: 'any' } : {}) })
           if (clear) explain('Снят фильтр «Только события». В этом разделе показаны операции.')
         }}>{Object.entries(views).map(([v, title]) => <option key={v} value={v}>{title}</option>)}</select>

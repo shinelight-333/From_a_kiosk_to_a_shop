@@ -2,8 +2,9 @@ import { businessStopped, type RecoveryStage } from '@shared/recovery'
 import type { AutomationRule } from '@shared/automation'
 import type { Forecast } from '@shared/replenishment'
 import type { BatchItem, CartItem, Phase, Recovery, Speed } from '@shared/economy'
+import type { AdaptationEvent } from '../adaptation/history'
 import { kopecks, type MoneyKopecks } from '@shared/money'
-import { demandTarget, type AdaptationState } from '@domain/adaptation/target'
+import { demandTarget, type AdaptationState, type DemandObservation } from '@domain/adaptation/target'
 import type { StockPosition } from '@domain/inventory/stock'
 import type { firstDayOffers, purchase } from '@domain/purchasing/purchase'
 import type { sale } from '@domain/sales/sale'
@@ -50,6 +51,7 @@ export type Operation = Header & Document & {
 }
 
 export type EventData =
+  | AdaptationEvent
   | { type: 'rule_deleted', productId: AutomationRule['productId'], rule: AutomationRule }
   | { type: 'rule_checked', productId: AutomationRule['productId'], rule: AutomationRule,
       parentEventId: string, evaluation: Forecast, supplyId?: string }
@@ -136,6 +138,8 @@ export class Transaction {
   readonly day: Day
   readonly entries: Entry[] = []
   readonly operationIds: string[] = []
+  nextAdaptation?: AdaptationState[]
+  demandObservations?: DemandObservation[]
 
   point: Day | Branch
 

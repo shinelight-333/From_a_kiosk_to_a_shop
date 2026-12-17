@@ -2,16 +2,15 @@ import { kopecks } from '@shared/money'
 import type { CommandResult, PlayerAction, Visit } from '@shared/economy'
 import type { ProductId } from '@shared/product'
 import { CATALOG } from '@domain/catalog'
-import { updateAdaptation, type DemandObservation } from '@domain/adaptation/target'
+import type { DemandObservation } from '@domain/adaptation/target'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { Refusal } from '@domain/inventory/stock'
 import { firstDayOffers } from '@domain/purchasing/purchase'
 import type { MorningPlan } from '../ports/save'
-import { demandAtClose } from '../adaptation/demand'
 import { checkout, execute } from '../commands/execute'
 import { checkKey, checkPending, queueRuleChecks } from '../commands/automation'
 import { snapshot, Transaction, type Entry } from '../journal/ledger'
-import type { JournalRequest } from '@shared/journal'
+import type { JournalReplies, JournalRequest } from '@shared/journal'
 import { journalPage, journalTotals } from '../journal/search'
 import { journalCard } from '../journal/card'
 import { compareDays, dailySummaries } from '../reconciliation/daily'
@@ -60,6 +59,7 @@ export function createKiosk(gameId: string, plan: Visit[], catalog: Catalog = CA
 export function restoreKiosk(progress: Progress, archive: Archive) {
   const { day, plan, nextVisit: cursor, closed: settlement, adaptationStates = [] } = structuredClone(progress)
   let adaptation = adaptationStates
+  let adaptationSequence = 0
   let closing: { sequence: number, rows: DemandObservation[] } | undefined
   let visits = plan
   if (new Set(visits.map(visit => visit.id)).size !== visits.length) {
@@ -97,11 +97,12 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       failure = new JournalError(check.issues)
       throw failure
     }
-    const end = tx.entries.find(entry => entry.type === 'day_closed')
-    if (end) {
-      const rows = demandAtClose(tx.day, journal, current.lastEventSequence)
-      adaptation = updateAdaptation(adaptation, rows, tx.day.automationRules)
-      closing = { sequence: end.eventSequence, rows }
+    if (tx.nextAdaptation) {
+      adaptation = tx.nextAdaptation
+      adaptationSequence = tx.day.lastEventSequence
+    }
+    if (tx.demandObservations) {
+      closing = { sequence: tx.day.lastEventSequence, rows: tx.demandObservations }
     } else if (current.day !== tx.day.day) closing = undefined
     history.push(...tx.entries)
     current = tx.day
@@ -159,7 +160,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     let tx = new Transaction(current, commandId, adaptation)
     let refusal: Refusal | undefined
     try {
-      execute(tx, action, morning)
+      execute(tx, action, morning, history)
     } catch (error) {
       if (!(error instanceof Refusal || error instanceof RangeError)) throw error
       refusal = error instanceof Refusal ? error : new Refusal('number_out_of_range')
@@ -218,6 +219,17 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
 
   function journal(query: JournalRequest) {
     switch (query.name) {
+      case 'get_adaptation_history': {
+        const rows: JournalReplies['get_adaptation_history']['rows'] = []
+        for (let i = history.length - 1; i >= 0 && rows.length < 26; i--) {
+          const entry = history[i]!
+          if (entry.type !== 'adaptation_calculated' || entry.storeId !== query.storeId ||
+            entry.productId !== query.productId || entry.day >= query.beforeDay) continue
+          const { excluded, observations } = entry.details
+          rows.push({ ...(excluded ?? observations.at(-1)!), eligible: !excluded, isRecoveryDay: !!entry.recoveryDay })
+        }
+        return { rows: rows.slice(0, 25), next: rows.length > 25 ? rows[24]!.day : null }
+      }
       case 'journal_page': return journalPage(history, query.filter, query.before, query.limit)
       case 'journal_totals': return journalTotals(history, query.filter, query.before)
       case 'journal_card': return { card: journalCard(history, query.id, query.through) }
@@ -247,9 +259,10 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       ...(adaptation.length ? { adaptationStates: adaptation } : {}) }),
     delta: (after: number, id?: string): Delta => structuredClone({
       day: current, nextVisit, closed, entries: history.slice(after),
+      ...(adaptationSequence > after ? { adaptationStates: adaptation } : {}),
       ...(current.phase === 'evening' ? {
         ...(closing && closing.sequence > after && closing.rows.length
-          ? { demandObservations: closing.rows, adaptationStates: adaptation }
+          ? { demandObservations: closing.rows }
           : { demandObservations: [] }),
         summary: dailySummaries(history).get(current.day),
         ...(current.second ? { stores: [current, current.second].map(point =>

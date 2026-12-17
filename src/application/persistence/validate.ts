@@ -25,10 +25,11 @@ export function balanced(save: SavedGame) {
 function validateAdaptation({ day, adaptationStates = [] }: SavedGame) {
   const pairs = new Set<string>()
   const latest = day.phase === 'evening' ? day.day : day.day - 1
-  const processed = adaptationStates[0]?.lastProcessedDay
+  const processed = adaptationStates.find(state => state.lastProcessedDay !== 0)?.lastProcessedDay
   if (processed !== undefined) {
     const activeSecond = day.second && day.second.activationDay <= processed
-    intact(adaptationStates.length === day.stock.length + (activeSecond ? day.second!.stock.length : 0),
+    intact(adaptationStates.filter(s => s.lastProcessedDay === processed).length ===
+      day.stock.length + (activeSecond ? day.second!.stock.length : 0),
       'Сохранены расчёты спроса не для всех товаров.')
   }
   for (const state of adaptationStates) {
@@ -41,11 +42,21 @@ function validateAdaptation({ day, adaptationStates = [] }: SavedGame) {
     const key = storeId + '/' + productId
     intact(state.gameId === day.gameId && point && point.storeId === storeId &&
       point.stock.some(item => item.id === productId) && !pairs.has(key) &&
-      opening !== undefined && natural(lastProcessedDay) && lastProcessedDay === processed && lastProcessedDay >= opening &&
+      opening !== undefined && opening <= day.day && natural(lastProcessedDay) &&
+      ((lastProcessedDay === processed && lastProcessedDay >= opening) ||
+        (lastProcessedDay === 0 && state.resetAtDay !== undefined && opening > (processed ?? 0))) &&
       lastProcessedDay <= latest && Array.isArray(observations) && observations.length <= WINDOW_DAYS,
     'Нарушена связь расчёта спроса с магазином, товаром или днём.')
     pairs.add(key)
-    let previousDay = opening - 1
+    const { resetAtDay, resetAtSequence, resetThroughDay } = state
+    if (resetAtDay !== undefined || resetAtSequence !== undefined || resetThroughDay !== undefined) {
+      intact(resetAtDay !== undefined && resetAtSequence !== undefined && resetThroughDay !== undefined &&
+        natural(resetAtDay) && resetAtDay >= opening && resetAtDay <= day.day &&
+        natural(resetAtSequence) && resetAtSequence > 0 && resetAtSequence <= day.lastEventSequence &&
+        (resetThroughDay === resetAtDay || resetThroughDay === resetAtDay - 1),
+      'Повреждена граница сброса адаптации.')
+    }
+    let previousDay = Math.max(opening - 1, resetThroughDay ?? 0)
     for (const row of observations) {
       intact(row && row.gameId === day.gameId && row.storeId === storeId && row.productId === productId &&
         row.eligible === true && row.isRecoveryDay === false && natural(row.day) &&

@@ -22,6 +22,9 @@ export interface AdaptationState {
   observations: DemandObservation[]
   weightedSum: number
   lastProcessedDay: number
+  resetAtDay?: number
+  resetAtSequence?: number
+  resetThroughDay?: number
   previousTarget?: number
   lastCalculatedDay?: number
   calculatedTarget?: number
@@ -51,7 +54,7 @@ export function updateAdaptation(previous: readonly AdaptationState[], rows: rea
       gameId, storeId, productId, algorithmVersion: ALGORITHM_VERSION,
       observations: [], weightedSum: 0, lastProcessedDay: day,
     }
-    if (row.eligible && !row.isRecoveryDay) {
+    if (row.eligible && !row.isRecoveryDay && day > (state.resetThroughDay ?? 0)) {
       state.observations = [...state.observations, row].slice(-WINDOW_DAYS)
       Object.assign(state, calculateWindow(state.observations))
       delete state.previousTarget
@@ -71,6 +74,8 @@ export function demandTarget(state: AdaptationState): DemandTarget {
   const { storeId, productId, observations, weightedSum, calculatedTarget, lastCalculatedDay,
     lastProcessedDay, previousTarget } = state
   return { storeId, productId, days: observations.length, weightedSum,
+    ...(state.resetAtDay !== undefined ? { resetAtDay: state.resetAtDay,
+      resetAtSequence: state.resetAtSequence!, resetThroughDay: state.resetThroughDay! } : {}),
     observations: observations.map(({ day, soldQuantity, shortageQuantity, demandQuantity }) =>
       ({ day, soldQuantity, shortageQuantity, demandQuantity })), lastProcessedDay,
     ...(previousTarget !== undefined ? { previousTarget } : {}),

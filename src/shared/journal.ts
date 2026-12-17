@@ -1,5 +1,6 @@
 import type { ProductId } from './product'
 import type { Forecast } from './replenishment'
+import type { DemandDay } from './target'
 
 export const decisions = {
   order: 'Заказ проведён', threshold: 'Условие не выполнено', minimum: 'Меньше оптового минимума',
@@ -16,6 +17,8 @@ export const views = {
 
 export const sources = { player: 'Игрок', system: 'Система', customer: 'Покупатель', automation: 'Автозакупка' }
 export const titles = {
+  adaptation_calculated: 'Расчёт спроса',
+  adaptation_reset: 'Сброс адаптации',
   rule_deleted: 'Удаление автозакупки',
   rule_checked: 'Проверка автозакупки',
   rule_saved: 'Настройка автозакупки',
@@ -49,12 +52,14 @@ export interface Selection extends Period {
 }
 
 export type JournalRequest =
+  | { name: 'get_adaptation_history', storeId: string, productId: ProductId, beforeDay: number }
   | { name: 'journal_page', filter: Selection, before: number, limit: number }
   | { name: 'journal_totals', filter: Selection, before: number }
   | { name: 'journal_card', id: string, through: number }
   | ({ name: 'audit_period' } & Period)
 
 export interface JournalRow {
+  observations?: DemandDay[]
   level: keyof typeof levels
   mode: keyof typeof modes
   storeId: string
@@ -121,6 +126,7 @@ export interface Audit extends Period {
 }
 
 export interface JournalReplies {
+  get_adaptation_history: { rows: (DemandDay & { eligible: boolean, isRecoveryDay: boolean })[], next: number | null }
   journal_page: { rows: JournalRow[], next: number | null }
   journal_totals: { totals: Totals, next: number | null }
   journal_card: { card: JournalCard | null }

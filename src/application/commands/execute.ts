@@ -12,7 +12,8 @@ import { isStore, stockForMorning, UPGRADE_COST } from '@domain/development/stor
 import { tariff, withdraw } from '@domain/finance/kiosk'
 import type { MorningPlan } from '../ports/save'
 import { changeBatchPrice, completeRecovery, giveBack, receive } from './recovery'
-import { minimumPurchase, serial, snapshot, type Transaction } from '../journal/ledger'
+import { minimumPurchase, serial, snapshot, type Entry, type Transaction } from '../journal/ledger'
+import { prepareDemand, resetAdaptation } from '../adaptation/history'
 
 export function checkout(tx: Transaction, visit: Visit) {
   const day = tx.day
@@ -41,7 +42,7 @@ export function checkout(tx: Transaction, visit: Visit) {
   }
 }
 
-function closeDay(tx: Transaction) {
+function closeDay(tx: Transaction, history: readonly Entry[]) {
   const day = tx.day
   day.gameTimeMs = 120_000
   const recovery = day.recovery
@@ -61,6 +62,7 @@ function closeDay(tx: Transaction) {
   day.isPaused = false
   day.gameTimeMs = 0
   completeRecovery(tx)
+  prepareDemand(tx, history, !!recovery)
   tx.event({ type: 'day_closed', ...(recovery ? { recoveryDay: true as const } : {}) }, 'system')
 }
 
@@ -76,8 +78,9 @@ function settle(tx: Transaction, free: boolean) {
   if (amount > 0) tx.post({ type: 'maintenance_payment', amount }, 'system', -amount, -amount)
 }
 
-export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan) {
+export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan, history: readonly Entry[] = []) {
   const day = tx.day
+  if (action.name === 'reset_adaptation') return resetAdaptation(tx, action)
   if (action.name === 'transfer_money') return transferMoney(tx, action)
   if (action.name === 'open_second_store') return openSecond(tx, action)
   if (action.name === 'accept_consignment') return receive(tx, action.storeId)
@@ -203,7 +206,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       day.speed = action.speed
       break
     case 'finish_trading':
-      closeDay(tx)
+      closeDay(tx, history)
       break
     case 'upgrade_to_store': {
       const { upgrade, bankrupt } = snapshot(day)

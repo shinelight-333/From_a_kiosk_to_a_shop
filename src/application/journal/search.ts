@@ -3,6 +3,13 @@ import { decisions, type JournalRow, type Selection, type Totals } from '@shared
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import type { Entry } from './ledger'
 
+export const adaptationReasons = {
+  recovery: 'День восстановления исключён', partial: 'День сброса во время торговли исключён',
+  collecting: 'Накопление спроса', initial: 'Действует начальная цель', demand: 'По спросу',
+  minimum: 'На единицу выше порога', maximum: 'Максимум игрока',
+  fixed: 'Фиксированная цель', unconfigured: 'Без правила',
+}
+
 export const normalize = (value: string) => value.trim().toLowerCase().replaceAll('ё', 'е')
 
 export function documentMatches(e: Entry, id: string) {
@@ -30,6 +37,20 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
   else if (e.type === 'network_created' && e.copiedRules?.length) label = 'Скопировано выключенных правил · ' + e.copiedRules.length
   else if (e.type === 'store_upgraded') label = 'Вложение в день ' + e.investmentDay
   else if (e.type === 'day_closed' && e.recoveryDay) label = 'День восстановления'
+  else if (e.type === 'adaptation_calculated') {
+    const { previousTarget, newTarget, observations, reasonCode } = e.details
+    label = names[e.productId] + ' · ' + adaptationReasons[reasonCode]
+    if (previousTarget !== undefined && newTarget !== undefined) {
+      label += ' · ' + previousTarget + ' → ' + newTarget + ' шт. (' +
+        (newTarget > previousTarget ? '+' : '') + (newTarget - previousTarget) + ')'
+    }
+    if (observations.length) label += ' · Спрос по дням ' + observations.map(o => o.demandQuantity).join(', ')
+  }
+  else if (e.type === 'adaptation_reset') {
+    label = e.scope === 'product' ? names[e.affected[0]!.productId] :
+      e.scope === 'store' ? 'Весь магазин' : 'Вся сеть'
+    label += ' · Сброшено в точке ' + e.affected.length
+  }
   else if (e.type === 'supplier_payment') label = e.receiptId
   else if (e.type === 'visit_refused') label = names[e.visit.requests[0]!.productId] +
     (e.visit.outcome === 'price_refusal' ? ' · Слишком дорого' : ' · Нет товара')
@@ -45,15 +66,18 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
   else if ('productId' in e) label = names[e.productId as ProductId]
   else if ('batchId' in e) label = e.batchId
   else if (e.type === 'command_refused') label = refusal(e.reason)
-  if ('expansionId' in e || 'transferId' in e || e.storeId === 'store_002') {
+  if ('expansionId' in e || 'transferId' in e || e.storeId === 'store_002' || e.type === 'adaptation_reset') {
     label = (e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1') + (label ? ' · ' + label : '')
   }
   return { id: e.id, storeId: e.storeId, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
+    ...(view === 'adaptation' && e.type === 'adaptation_calculated' ? { observations: e.details.observations } : {}),
     time: e.gameTimeMs, label, level: level(e), mode: e.executionMode, ...('sequence' in e ? { delta: e.cashDelta, operation: e.sequence } : {}) }
 }
 
 function refusal(code: string) {
   const messages: Record<string, string> = {
+    stale_adaptation: 'Подтвердите сброс по актуальным данным',
+    invalid_scope: 'Проверьте область сброса',
     stale_rule: 'Данные изменились. Повторите расчёт автозакупки',
     rule_unavailable: 'Настройка автозакупок недоступна', invalid_rule: 'Проверьте параметры автозакупки',
     wrong_store: 'Выберите разные магазины', stale_transfer: 'Состояние касс изменилось',
@@ -70,9 +94,12 @@ function refusal(code: string) {
 }
 
 function visible(e: Entry, view: Selection['view']) {
+  if (e.type === 'adaptation_calculated' && view !== 'adaptation' &&
+    e.details.previousTarget === e.details.newTarget) return false
   if (e.type === 'rule_checked' && e.evaluation.result === 'threshold' && view !== 'automation') return false
   switch (view) {
     case 'all': return true
+    case 'adaptation': return e.type === 'adaptation_calculated' || e.type === 'adaptation_reset'
     case 'automation': return 'rule' in e || e.source === 'automation' ||
       (e.type === 'network_created' && !!e.copiedRules?.length)
     case 'finance': return 'sequence' in e
@@ -109,6 +136,7 @@ function predicate(f: Selection) {
     if (f.modes?.length && !f.modes.includes(e.executionMode)) return false
     if (f.results?.length && (!('evaluation' in e) || !e.evaluation || !f.results.includes(e.evaluation.result))) return false
     if (!filtered) return true
+    if (e.type === 'adaptation_reset') return e.affected.some(item => products.has(item.productId))
     if (e.type === 'network_created') return !!e.copiedRules?.some(r => products.has(r.productId))
     if ('visit' in e && (f.view === 'warnings' || f.types.includes('visit_refused'))) {
       return e.visit.requests.some(i => products.has(i.productId) && (f.view !== 'warnings' || i.status !== 'sold'))

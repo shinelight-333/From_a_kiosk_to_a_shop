@@ -12,8 +12,15 @@ export interface CartItem {
   expectedUnitPrice: number
 }
 
+export type ResetAdaptation = { name: 'reset_adaptation', expectedRevision: number, confirmed: true } & (
+  | { scope: 'product', storeId: string, productId: ProductId }
+  | { scope: 'store', storeId: string }
+  | { scope: 'network' }
+)
+
 // Суммы на входе проверяются до проведения команды. Все цены в копейках.
 export type PlayerAction =
+  | ResetAdaptation
   | { name: 'disable_automation_rule', storeId: string, ruleId: string }
   | { name: 'delete_automation_rule', storeId: string, ruleId: string }
   | { name: 'enable_automation_rule', storeId: string, settings: RuleSettings, expectedRevision: number }
