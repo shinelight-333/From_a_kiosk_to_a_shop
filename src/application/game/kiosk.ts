@@ -100,7 +100,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     const end = tx.entries.find(entry => entry.type === 'day_closed')
     if (end) {
       const rows = demandAtClose(tx.day, journal, current.lastEventSequence)
-      adaptation = updateAdaptation(adaptation, rows)
+      adaptation = updateAdaptation(adaptation, rows, tx.day.automationRules)
       closing = { sequence: end.eventSequence, rows }
     } else if (current.day !== tx.day.day) closing = undefined
     history.push(...tx.entries)

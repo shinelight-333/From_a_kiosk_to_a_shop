@@ -554,6 +554,44 @@ it('20.3. П134, П256. После пятого дня новая цель де�
   expect(restored.snapshot().cashBalance).toBe(evening.cashBalance - 178200)
 })
 
+it('20.4. П12, П289. Карточка показывает продажи, нехватку и прежнюю цель после сдвига пяти дней', () => {
+  const requests = (day: number, count: number) => Array.from({ length: count }, (_, n) =>
+    visit('card_' + day + '_' + n, [['milk', 1]]))
+  const game = milkHistory(4, 11, requests(7, 26))
+  expect(game.command('card_rule', { ...milkRule, settings: adaptiveMilk }).status).toBe('accepted')
+  const before = game.snapshot()
+  expect(demandFor(before.demandTargets, FIRST, 'milk')?.previousTarget).toBeUndefined()
+  tradeDay(game)
+  const fifth = demandFor(game.snapshot().demandTargets, FIRST, 'milk')!
+  expect(fifth).toMatchObject({ days: 5, previousTarget: 20, calculatedTarget: 41, weightedSum: 306,
+    lastProcessedDay: 7, lastCalculatedDay: 7 })
+  expect(fifth.observations.map(row => row.demandQuantity)).toEqual([12, 14, 16, 22, 26])
+  expect(fifth.observations.reduce((sum, row) => sum + row.soldQuantity, 0)).toBe(75)
+  expect(fifth.observations[4]).toEqual({ day: 7, soldQuantity: 11, shortageQuantity: 15, demandQuantity: 26 })
+  const restored = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  expect(demandFor(restored.snapshot().demandTargets, FIRST, 'milk')).toEqual(fifth)
+  nextNetwork(restored, requests(8, 10))
+  tradeDay(restored)
+  const after = restored.snapshot()
+  const sixth = demandFor(after.demandTargets, FIRST, 'milk')!
+  expect(sixth).toMatchObject({ previousTarget: 41, calculatedTarget: 36, weightedSum: 266, lastCalculatedDay: 8 })
+  expect(sixth.observations.map(row => row.day)).toEqual([4, 5, 6, 7, 8])
+  expect(after.supplyCount).toBe(before.supplyCount)
+})
+
+it('20.4. П129. Карточка сохраняет прежнюю цель с учётом максимума', () => {
+  const game = milkHistory(4, 34, Array.from({ length: 26 }, (_, n) => visit('limit_' + n, [['milk', 1]])))
+  const settings = { ...adaptiveMilk, maximumTarget: 35 }
+  expect(game.command('limited', { ...milkRule, settings }).status).toBe('accepted')
+  tradeDay(game)
+  nextNetwork(game)
+  tradeDay(game)
+  const demand = demandFor(game.snapshot().demandTargets, FIRST, 'milk')!
+  expect(demand.previousTarget).toBe(35)
+  expect(demand.observations[4]?.demandQuantity).toBe(0)
+  expect(adaptiveTarget(demand, settings).currentTarget).toBe(29)
+})
+
 function sameTimeShop() {
   const plan = withRoutes(['one', 'two'].map(id => ({ ...visit(id, [['milk', 1]]), serviceTimeMs: 45000 })))
   const game = store(plan, 1000)

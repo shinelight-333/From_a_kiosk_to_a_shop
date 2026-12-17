@@ -3,6 +3,7 @@ import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from '../automation/Notices'
 import { PausedRules } from '../automation/Rules'
+import { AdaptationButton } from '../automation/Adaptation'
 import { RecoveryPanel } from '../overview/Recovery'
 import { Finance, FinanceButton } from '../overview/Finance'
 import { Development } from '../development/Development'
@@ -179,6 +180,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
       Новая игра удалит текущее прохождение после подтверждения.</Note>
     {cash}<Row label="Личные деньги">{money(game.personalBalance)}</Row>
     <p>Личные деньги нельзя вернуть в кассу.</p>
+    {game.isStore && <AdaptationButton game={game} />}
     {access}<JournalLink start={game.day}>Журнал →</JournalLink>{journal}
   </>, restart)
   const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
@@ -195,7 +197,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
 
   if (game.phase === 'evening') return layout('Итоги дня', <>
     {aid}
-    {game.isStore && <><Notices /><CheckHistory /></>}
+    {game.isStore && <><AdaptationButton game={game} /><Notices /><CheckHistory /></>}
     {network}{network && <h2>Финансы сети</h2>}
     <Finance {...finance} />
     <div className={s.today}><span>Сегодня · Обработано визитов</span>

@@ -6,6 +6,7 @@ import { departments, level, names } from '@shared/hall'
 import { fallbacks } from '@shared/automation'
 import { demandFor, ruleTarget } from '@shared/target'
 import { JournalLink } from '../journal/Journal'
+import { AdaptationButton } from '../automation/Adaptation'
 import { money, type Play } from './play'
 import s from './Trading.module.css'
 
@@ -58,6 +59,7 @@ export function Departments({ game, history, focus, configure, trading }: {
         }}>Отключить автозакупку</button>}
         {failure && <small role="alert">Не удалось отключить правило. Проверьте состояние магазина.</small>}
       </>}
+      <AdaptationButton game={game} productId={item.id} />
       {configure && <button onClick={() => configure(item.id)}>
         {rule ? 'Изменить правило' : 'Настроить автозакупку'}
       </button>}

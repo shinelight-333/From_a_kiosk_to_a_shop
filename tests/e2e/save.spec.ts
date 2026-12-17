@@ -1132,6 +1132,63 @@ test('20.3. П89, П129. Адаптивная цель, прогноз опла�
     demandTargets: paid.demandTargets, automationRules: [{ mode: 'fixed', initialTarget: initial }] })
 })
 
+test('20.4. П12, П289–П290. Карточка спроса, таблица и прогноз без оформления заказа', async ({ page }) => {
+  const { game, snapshot } = await reachStore(page)
+  await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_card_upgrade')
+  await button(page, 'Следующее утро').click()
+  await button(page, 'Осмотреть зал').click()
+  const shop = await snapshot()
+  const settings = { productId: 'tea', mode: 'adaptive', threshold: 1, initialTarget: 3, maximumTarget: 5,
+    supplierId: 'city_warehouse', cashReserve: 0, wholesaleFallback: 'city' }
+  await ask(page, 'save_automation_rule', { storeId: shop.storeId, settings }, 'cmd_card_rule')
+  const card = page.getByRole('dialog', { name: 'Адаптация', exact: true })
+  for (let n = 1; n <= 5; n++) {
+    await ask(page, 'start_trading', {}, 'cmd_card_start_' + n)
+    await ask(page, 'finish_trading', {}, 'cmd_card_end_' + n)
+    if (n === 1) {
+      await button(page, 'Адаптация').click()
+      await expect(card).toContainText('1 из 5 дней')
+      await expect(card).toContainText('действует начальная цель')
+      await expect(card.getByRole('img')).toHaveCount(1)
+      await expect(card).not.toContainText('Средний спрос')
+      await page.keyboard.press('Escape')
+      await expect(card).toHaveCount(0)
+    }
+    if (n < 5) await ask(page, 'next_morning', {}, 'cmd_card_next_' + n)
+  }
+  const before = await snapshot()
+  const demand = before.demandTargets!.find(row => row.storeId === shop.storeId && row.productId === 'tea')!
+  const sum = demand.observations.reduce((total, row, i) => total + (i + 1) * row.demandQuantity, 0)
+  const target = Math.min(5, Math.max(2, Math.ceil(2 * sum / 15)))
+  await button(page, 'Адаптация').click()
+  await expect(card.getByLabel('Товар')).toHaveValue('tea')
+  await expect(card).toContainText('3 → ' + target + ' шт.')
+  await expect(card).toContainText('Вечером заказов нет')
+  await expect(card.getByRole('img')).toHaveCount(5)
+  await card.getByText('Как получилась цель ' + target + ' шт.').click()
+  const table = card.getByRole('table', { name: 'Расчёт спроса по дням' })
+  for (const [i, row] of demand.observations.entries()) {
+    await expect(table.getByRole('row').nth(i + 1).locator('th,td')).toHaveText([
+      row.day, row.soldQuantity, row.shortageQuantity, row.demandQuantity, i + 1, (i + 1) * row.demandQuantity,
+    ].map(String))
+  }
+  await expect(card).toContainText(sum + ' ÷ 15')
+  await card.getByText('Прогноз следующего заказа').click()
+  await expect(card).toContainText('3 × 80 ₽ = 240 ₽')
+  await expect(card).toContainText(target + ' × 80 ₽ = ' + target * 80 + ' ₽')
+  await expect(card).toContainText('Разница в заявках')
+  expect(await card.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await button(page, 'История спроса').click()
+  const journal = page.getByRole('dialog', { name: 'Журнал', exact: true })
+  await expect(journal).toBeVisible()
+  await journal.getByRole('button', { name: '← Назад' }).click()
+  await card.getByLabel('Товар').selectOption('milk')
+  await expect(card).toContainText('Правило не задано')
+  await expect(card.getByRole('img')).toHaveCount(5)
+  await card.getByRole('button', { name: '← Назад' }).click()
+  expect(await snapshot()).toEqual(before)
+})
+
 test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', async ({ page }) => {
   const { game, snapshot, development } = await reachStore(page)
   await development.click()

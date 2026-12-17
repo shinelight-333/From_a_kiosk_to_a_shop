@@ -4,10 +4,20 @@ export const WINDOW_DAYS = 5
 export const WEIGHT_SUM = 15
 export const DEFAULT_MAXIMUM = 100
 
+export interface DemandDay {
+  day: number
+  soldQuantity: number
+  shortageQuantity: number
+  demandQuantity: number
+}
+
 export interface DemandTarget {
   storeId: string
   productId: ProductId
   days: number
+  observations: DemandDay[]
+  lastProcessedDay: number
+  previousTarget?: number
   weightedSum: number
   calculatedTarget?: number
   lastCalculatedDay?: number

@@ -56,6 +56,8 @@ function validateAdaptation({ day, adaptationStates = [] }: SavedGame) {
       previousDay = row.day
     }
     const expected = calculateWindow(observations)
+    intact(state.previousTarget === undefined || (expected.calculatedTarget !== undefined &&
+      natural(state.previousTarget) && state.previousTarget > 0), 'Повреждена прежняя цель запаса.')
     intact(state.weightedSum === expected.weightedSum && state.calculatedTarget === expected.calculatedTarget &&
       state.lastCalculatedDay === expected.lastCalculatedDay, 'Расчёт цели не совпадает с историей спроса.')
   }

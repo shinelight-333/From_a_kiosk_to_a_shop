@@ -10,6 +10,7 @@ import type { ProductId } from '@shared/product'
 import { remaining } from '../overview/Recovery'
 import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from './Notices'
+import { AdaptationButton } from './Adaptation'
 import { money, type Play } from '../overview/play'
 import s from './Rules.module.css'
 
@@ -355,6 +356,7 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
     <div className={s.product}>
       <h3>{product.name} · {product.quantity + remaining(game, product.id)} шт.</h3>
       <strong>{rule ? ruleState(rule) : 'Выключено'}</strong>
+      <AdaptationButton game={game} productId={product.id} draft={validSettings(settings) ? settings : null} />
     </div>
     <div className={s.columns}>
       <fieldset disabled={disabled} aria-label="Условия автозакупки">

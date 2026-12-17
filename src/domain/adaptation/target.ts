@@ -1,18 +1,15 @@
 import type { ProductId } from '@shared/product'
-import { WEIGHT_SUM, WINDOW_DAYS, type DemandTarget } from '@shared/target'
+import type { AutomationRule } from '@shared/automation'
+import { adaptiveTarget, WEIGHT_SUM, WINDOW_DAYS, type DemandDay, type DemandTarget } from '@shared/target'
 
 export { adaptiveTarget, WINDOW_DAYS } from '@shared/target'
 
 export const ALGORITHM_VERSION = '1.0.0'
 
-export interface DemandObservation {
+export interface DemandObservation extends DemandDay {
   gameId: string
   storeId: string
   productId: ProductId
-  day: number
-  soldQuantity: number
-  shortageQuantity: number
-  demandQuantity: number
   isRecoveryDay: boolean
   eligible: boolean
 }
@@ -25,6 +22,7 @@ export interface AdaptationState {
   observations: DemandObservation[]
   weightedSum: number
   lastProcessedDay: number
+  previousTarget?: number
   lastCalculatedDay?: number
   calculatedTarget?: number
 }
@@ -41,7 +39,8 @@ export function calculateWindow(observations: readonly DemandObservation[]):
 }
 
 // Строки идут по возрастанию дня внутри каждой пары магазина и товара.
-export function updateAdaptation(previous: readonly AdaptationState[], rows: readonly DemandObservation[]) {
+export function updateAdaptation(previous: readonly AdaptationState[], rows: readonly DemandObservation[],
+  rules: readonly AutomationRule[] = []) {
   const states = [...previous]
   for (const row of rows) {
     const { gameId, storeId, productId, day } = row
@@ -55,6 +54,11 @@ export function updateAdaptation(previous: readonly AdaptationState[], rows: rea
     if (row.eligible && !row.isRecoveryDay) {
       state.observations = [...state.observations, row].slice(-WINDOW_DAYS)
       Object.assign(state, calculateWindow(state.observations))
+      delete state.previousTarget
+      const rule = rules.find(r => r.storeId === storeId && r.productId === productId)
+      if (rule?.mode === 'adaptive' && state.calculatedTarget !== undefined) {
+        state.previousTarget = adaptiveTarget(prior, rule).currentTarget
+      }
     }
     if (prior) states[index] = state
     else states.push(state)
@@ -62,10 +66,14 @@ export function updateAdaptation(previous: readonly AdaptationState[], rows: rea
   return states
 }
 
-// В прогноз передаём только итог, без полной истории запросов.
+// Для карточки достаточно пяти дневных итогов без отдельных запросов покупателей.
 export function demandTarget(state: AdaptationState): DemandTarget {
-  const { storeId, productId, observations, weightedSum, calculatedTarget, lastCalculatedDay } = state
+  const { storeId, productId, observations, weightedSum, calculatedTarget, lastCalculatedDay,
+    lastProcessedDay, previousTarget } = state
   return { storeId, productId, days: observations.length, weightedSum,
+    observations: observations.map(({ day, soldQuantity, shortageQuantity, demandQuantity }) =>
+      ({ day, soldQuantity, shortageQuantity, demandQuantity })), lastProcessedDay,
+    ...(previousTarget !== undefined ? { previousTarget } : {}),
     ...(calculatedTarget !== undefined ? { calculatedTarget } : {}),
     ...(lastCalculatedDay !== undefined ? { lastCalculatedDay } : {}) }
 }
