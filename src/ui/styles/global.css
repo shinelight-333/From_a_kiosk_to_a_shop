@@ -26,3 +26,5 @@ button:hover { background: #a43015; }
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .startup { min-height: 100svh; display: grid; place-content: center; text-align: center; }
+button:disabled { opacity: .6; cursor: default; }
+canvas { display: block; width: 100%; height: auto; }

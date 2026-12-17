@@ -1,4 +1,4 @@
-import type { CartItem, Phase } from '@shared/economy'
+import type { CartItem, Phase, Speed } from '@shared/economy'
 import { kopecks, type MoneyKopecks } from '@shared/money'
 import type { StockPosition } from '@domain/inventory/stock'
 import type { firstDayOffers, purchase } from '@domain/purchasing/purchase'
@@ -47,6 +47,8 @@ export type EventData =
 export type Entry = Operation | (Header & EventData)
 
 export interface Day extends Accounts {
+  speed: Speed
+  isPaused: boolean
   gameId: string
   storeId: string
   revision: number

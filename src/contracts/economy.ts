@@ -1,4 +1,4 @@
-import type { CartItem, CommandResult, PlayerAction, Phase, SupplierId } from '@shared/economy'
+import type { CartItem, CommandResult, PlayerAction, Phase, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
@@ -10,6 +10,8 @@ export interface GameSnapshot {
   day: number
   phase: Phase
   gameTimeMs: number
+  speed: Speed
+  isPaused: boolean
   cashBalance: MoneyKopecks
   personalBalance: MoneyKopecks
   dailyMaintenance: MoneyKopecks
@@ -104,6 +106,10 @@ function action(value: unknown): value is PlayerAction {
     case 'withdraw_money':
       return fields(value, 'amount', 'confirmRisk') && isMoney(value.amount)
         && (!('confirmRisk' in value) || typeof value.confirmRisk === 'boolean')
+    case 'set_game_speed':
+      return fields(value, 'speed') && (value.speed === 1 || value.speed === 2 || value.speed === 5)
+    case 'pause_trading':
+    case 'resume_trading':
     case 'start_trading':
     case 'finish_trading': return fields(value)
     default: return false

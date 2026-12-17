@@ -1,6 +1,7 @@
 import type { ProductId } from './product'
 
 export type Phase = 'morning' | 'trading' | 'evening'
+export type Speed = 1 | 2 | 5
 export type SupplierId = 'city_warehouse' | 'wholesale_market'
 
 export interface CartItem {
@@ -17,6 +18,9 @@ export type PlayerAction =
   | { name: 'set_retail_price', productId: ProductId, price: number, confirmLoss?: boolean }
   | { name: 'reset_retail_price', productId: ProductId, confirmLoss?: boolean }
   | { name: 'start_trading' }
+  | { name: 'pause_trading' }
+  | { name: 'resume_trading' }
+  | { name: 'set_game_speed', speed: Speed }
   | { name: 'finish_trading' }
   | { name: 'withdraw_money', amount: number, confirmRisk?: boolean }
 
@@ -40,4 +44,20 @@ export interface Visit {
   customerType: 'budget' | 'regular' | 'premium'
   serviceTimeMs: number
   requests: CustomerRequest[]
+}
+
+// Четыре места ожидания и одно у прилавка. Время определяется тем же
+// расписанием при создании базы и при восстановлении старых сохранений.
+export function arrivalTime(plan: Visit[], index: number) {
+  return index < 5 ? index * 700 : plan[index - 5]!.serviceTimeMs
+}
+
+export interface VisitResult {
+  serviceTimeMs: number
+  outcome: string
+  requests: (CustomerRequest & {
+    purchasedQuantity: number
+    status: string
+    offers: { retailPrice: number }[]
+  })[]
 }

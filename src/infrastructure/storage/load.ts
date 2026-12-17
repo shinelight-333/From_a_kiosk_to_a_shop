@@ -48,6 +48,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const { nextVisit, closed, revenue, accrued, costOfGoodsSold } = progress
   return {
     day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
+      speed: game.speed, isPaused: phase === 'trading',
       personalBalance: game.player.personalBalance, cashBalance, maintenanceDebt, paidReceiptCount,
       supplyCount, revenue, accrued, costOfGoodsSold, cart: cart.items,
       stock: stock.map(({ id, name, unit, availableFromStage, basePurchasePrice, initialRetailPrice, retailPrice, quantity,
@@ -59,6 +60,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
         ({ code, day, operationId, balanceAtUnlock })),
     },
     nextVisit, closed, savedAt: game.savedAt,
+    results: visits.slice(0, nextVisit).map(row => row.result),
     plan: visits.map(({ id, serviceTimeMs, customerType, requests }) => ({ id, serviceTimeMs, customerType, requests })),
     random: await rows(db, 'randomStates', gameId).toArray(),
   }

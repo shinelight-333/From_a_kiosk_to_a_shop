@@ -1,4 +1,6 @@
 import { firstMorning } from '@application/game/first-morning'
+import { DAY_MS, TradingClock } from '@application/clock/trading'
+import { outcome, visibleQueue } from './street'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
 import { snapshot } from '@application/journal/ledger'
 import { validateSave } from '@application/persistence/validate'
@@ -37,12 +39,18 @@ export function persistentWorker(notify: Notify) {
   let usage: number | null = null
   let queue = Promise.resolve()
   let waiting = false
+  const clock = new TradingClock()
+  let restored = false
+  let lastWrite = 0
+  let framePending = false
 
   const owner = () => current !== null && owns(current.owner, store.identity)
   const status = (payload: string) => notify({ type: 'storage_status', payload })
   function view(): SaveView {
     const save = current?.save
-    return { sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
+    const street = { restored, queue: save ? visibleQueue(save, save.day.gameTimeMs) : [],
+      history: save?.results?.map(outcome) ?? [] }
+    return { street, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
       snapshot: save ? snapshot(save.day) : null, savedAt: save?.savedAt ?? '',
       total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
   }
@@ -50,8 +58,10 @@ export function persistentWorker(notify: Notify) {
   function signal() { channel?.postMessage('refresh') }
 
   async function reload() {
+    clock.running = false
     current = await store.inspect()
     if (current) validateSave(current.save)
+    restored = current?.save.day.phase === 'trading'
     kiosk = null
   }
 
@@ -71,7 +81,7 @@ export function persistentWorker(notify: Notify) {
     if (!store || !db.isOpen() || failed) return
     const wasOwner = owner()
     if (current && wasOwner) {
-      if (!(await store.pulse(current.owner, current.save.day.revision))) return
+      if (!(await store.pulse(current.owner, current.save.day.revision, current.save.day.gameTimeMs))) return
       signal()
     }
     const token = () => [current?.owner.ownershipVersion, current?.save.day.gameId,
@@ -114,6 +124,13 @@ export function persistentWorker(notify: Notify) {
       channel.onmessage = scheduleTick
     }
     setInterval(scheduleTick, 3000)
+    setInterval(() => {
+      if (!clock.running || framePending || failed) return
+      framePending = true
+      enqueue(async () => {
+        try { await advance(performance.now()) } finally { framePending = false }
+      })
+    }, 90)
     if (navigator.storage?.estimate) {
       const estimate = await navigator.storage.estimate().catch(() => null)
       if (estimate?.quota) usage = Math.floor((estimate.usage ?? 0) * 100 / estimate.quota)
@@ -123,6 +140,8 @@ export function persistentWorker(notify: Notify) {
   }
 
   async function create() {
+    clock.running = false
+    restored = false
     status('Сохранение…')
     const attendance = randomStream()
     const customers = randomStream()
@@ -139,6 +158,36 @@ export function persistentWorker(notify: Notify) {
     signal()
     show()
     void store.cleanup().catch(() => { /* Незавершённое задание сохранено. */ })
+  }
+
+  async function serve(active: Session, game: Kiosk, until: number) {
+    while ((active.save.plan[active.save.nextVisit]?.serviceTimeMs ?? Infinity) <= until) {
+      if (!game.serveNext()) break
+      active.save = await store.commit(active.save, active.owner, game.delta(active.save.day.lastEventSequence))
+      lastWrite = performance.now()
+    }
+  }
+
+  async function advance(now: number) {
+    if (!current || !kiosk || !clock.running || !owner()) return
+    const target = clock.at(now)
+    const count = current.save.nextVisit
+    await serve(current, kiosk, target)
+    kiosk.setTime(target)
+    current.save.day.gameTimeMs = target
+    if (target === DAY_MS) {
+      clock.running = false
+      await economy({ protocolVersion: PROTOCOL_VERSION, type: 'command', sessionId,
+        gameId: current.save.day.gameId, messageId: crypto.randomUUID(), requestId: crypto.randomUUID(),
+        commandId: 'cmd_' + crypto.randomUUID(), payload: { name: 'finish_trading' } }, current)
+      return
+    }
+    if (now - lastWrite >= 1800) {
+      current.save.savedAt = await store.manual(current.owner, current.save.day.revision, target, true)
+      lastWrite = now
+    }
+    if (current.save.nextVisit !== count) signal()
+    show()
   }
 
   async function economy(data: unknown, active: Session) {
@@ -161,18 +210,27 @@ export function persistentWorker(notify: Notify) {
     const game = kiosk
     const handle = createHandler(game, sessionId)
     if (data.type === 'query' || game.result(data.commandId)) return handle(data)
+    const name = data.payload.name
+    if (clock.running && name !== 'finish_trading') await advance(performance.now())
     status('Сохранение…')
     const before = game.snapshot()
-    if (data.payload.name === 'finish_trading') {
-      while (game.serveNext()) {
-        const delta = game.delta(active.save.day.lastEventSequence)
-        active.save = await store.commit(active.save, active.owner, delta)
-      }
+    if (name === 'finish_trading' && before.phase === 'trading') {
+      clock.running = false
+      await serve(active, game, DAY_MS)
     }
     const response = handle(data, before)
     if (response.type === 'error') throw new SaveError('corrupt', 'Не удалось сверить изменения с журналом.')
     const delta = game.delta(active.save.day.lastEventSequence, data.commandId)
     active.save = await store.commit(active.save, active.owner, delta)
+    lastWrite = performance.now()
+    if (response.type === 'commit_batch' && response.payload.commandResult.status === 'accepted') {
+      const state = active.save.day
+      if (state.phase !== 'trading' || state.isPaused) clock.running = false
+      else if (name === 'start_trading' || name === 'resume_trading' || name === 'set_game_speed') {
+        restored = false
+        clock.begin(state.gameTimeMs, state.speed, lastWrite)
+      }
+    }
     signal()
     show()
     return response
@@ -211,13 +269,9 @@ export function persistentWorker(notify: Notify) {
     if (data.name === 'restart' && data.confirmed === true) return create()
     if (data.name === 'save') {
       status('Сохранение…')
-      current.save.savedAt = await store.manual(current.owner, current.save.day.revision)
+      current.save.savedAt = await store.manual(current.owner, current.save.day.revision, current.save.day.gameTimeMs)
       signal()
       show()
-    } else if (data.name === 'resume' && current.save.day.phase === 'trading') {
-      await economy({ protocolVersion: PROTOCOL_VERSION, type: 'command', sessionId,
-        gameId: current.save.day.gameId, messageId: crypto.randomUUID(), requestId: crypto.randomUUID(),
-        commandId: 'cmd_' + crypto.randomUUID(), payload: { name: 'finish_trading' } }, current)
     } else throw new SaveError('invalid', 'Действие недоступно в текущей фазе.')
   }
 

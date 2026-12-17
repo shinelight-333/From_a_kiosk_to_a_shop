@@ -36,8 +36,10 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
   try { validateCart(day.stock, day.cart) } catch { throw new SaveError('corrupt', 'Повреждена корзина.') }
   intact(natural(nextVisit) && nextVisit <= plan.length && day.paidReceiptCount <= nextVisit &&
     (day.phase !== 'morning' || !nextVisit) && (day.phase === 'evening') === !!closed &&
-    (!closed || nextVisit === plan.length) && day.gameTimeMs === (day.phase === 'trading' && nextVisit
-      ? plan[nextVisit - 1]?.serviceTimeMs : 0), 'Нарушена позиция в очереди покупателей.')
+    (!closed || nextVisit === plan.length) && [1, 2, 5].includes(day.speed) &&
+    (day.phase === 'trading' ? day.gameTimeMs >= (plan[nextVisit - 1]?.serviceTimeMs ?? 0)
+      && day.gameTimeMs < (plan[nextVisit]?.serviceTimeMs ?? 120001)
+      : day.gameTimeMs === 0), 'Нарушена позиция в очереди покупателей.')
   intact(plan.length >= 50 && plan.length <= 70 && new Set(plan.map(row => row.id)).size === plan.length &&
     plan.every((visit, index) => visit.id && natural(visit.serviceTimeMs) &&
       visit.serviceTimeMs > (plan[index - 1]?.serviceTimeMs ?? 0) && visit.serviceTimeMs <= 118000 &&

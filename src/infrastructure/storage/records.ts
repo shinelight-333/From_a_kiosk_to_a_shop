@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { arrivalTime } from '@shared/economy'
 import type { Archive, Delta, SavedGame } from '@application/ports/save'
 import { SaveError } from '@application/ports/save'
 
@@ -30,7 +31,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
   await db.table('games').put({
     id: gameId, schemaVersion: 1, rulesVersion: '1.0.0', status: 'active', savedAt,
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
-    checkpointReason: reason, speed: 1, isPaused: phase === 'trading',
+    checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
     player: { personalBalance }, business: { stage: 'kiosk' },
   })
   await db.table('stores').put({ gameId, id: storeId, status: 'active', cashBalance,
@@ -89,8 +90,8 @@ export async function createRecords(db: Dexie, save: SavedGame, delta: Delta) {
   await db.table('appMeta').put({ key: 'activeGame', gameId })
   await db.table('randomStates').bulkAdd(random.map(row => ({ gameId, ...row })))
   await db.table('supplierOffers').bulkAdd(day.offers.map(row => ({ gameId, day: day.day, ...row })))
-  await db.table('customerVisits').bulkAdd(plan.map(row => ({
-    ...row, gameId, storeId, day: day.day, arrivalTimeMs: row.serviceTimeMs - 3000,
+  await db.table('customerVisits').bulkAdd(plan.map((row,index) => ({
+    ...row, gameId, storeId, day: day.day, arrivalTimeMs: arrivalTime(plan,index),
   })))
   await writeDelta(db, delta, savedAt)
 }

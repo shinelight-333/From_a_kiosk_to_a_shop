@@ -1,8 +1,10 @@
 import type { GameSnapshot } from './economy'
+import type { Street } from './world'
 
-export type SaveAction = 'open' | 'create_game' | 'save' | 'transfer' | 'restart' | 'resume'
+export type SaveAction = 'open' | 'create_game' | 'save' | 'transfer' | 'restart'
 
 export interface SaveView {
+  street: Street
   snapshot: GameSnapshot | null
   savedAt: string
   sessionId: string

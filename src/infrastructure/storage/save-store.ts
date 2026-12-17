@@ -61,16 +61,19 @@ export class SaveStore {
     return db.transaction('rw', db.tables, async () => {
       await this.guard(owner, previous.day.revision)
       await writeDelta(db, delta, savedAt, previous)
-      return { ...previous, day: delta.day, closed: delta.closed, nextVisit: delta.nextVisit, savedAt }
+      const results = [...(previous.results ?? [])]
+      for (const entry of delta.entries) if ('visit' in entry) results.push(entry.visit)
+      return { ...previous, day: delta.day, closed: delta.closed, nextVisit: delta.nextVisit, results, savedAt }
     })
   }
 
-  async manual(owner: Owner, revision: number) {
+  async manual(owner: Owner, revision: number, gameTimeMs: number, periodic = false) {
     const db = this.db
     const savedAt = new Date().toISOString()
     await db.transaction('rw', ['appMeta', 'games', 'activeSessions'], async () => {
       await this.guard(owner, revision)
-      await db.table('games').update(owner.gameId, { savedAt, checkpointReason: 'paused', isPaused: true })
+      await db.table('games').update(owner.gameId, { savedAt, gameTimeMs,
+        checkpointReason: periodic ? 'periodic' : 'manual' })
     })
     return savedAt
   }
@@ -89,13 +92,13 @@ export class SaveStore {
     })
   }
 
-  pulse(owner: Owner, revision: number) {
+  pulse(owner: Owner, revision: number, gameTimeMs: number) {
     const db = this.db
     return db.transaction('rw', ['appMeta', 'games', 'activeSessions'], async () => {
       const actual = await this.guard(owner, revision)
       if (actual.request) {
         await db.table('games').update(owner.gameId, { checkpointReason: 'session_transferred',
-          savedAt: new Date().toISOString(), isPaused: true })
+          savedAt: new Date().toISOString(), gameTimeMs, isPaused: true })
         await db.table('activeSessions').put(assign(owner.gameId, actual.request, actual))
         return true
       }

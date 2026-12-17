@@ -1,11 +1,8 @@
-import { useRef, type ReactNode } from 'react'
-import type { MorningSnapshot } from '@contracts/worker-messages'
+import { useRef, useState, type ReactNode } from 'react'
+import type { GameSnapshot } from '@contracts/economy'
+import { money, type Play } from './play'
 import type { ProductId } from '@shared/product'
 import styles from './Morning.module.css'
-
-const currency = new Intl.NumberFormat('ru-RU', {
-  style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 2,
-})
 
 const icons: Partial<Record<ProductId, string>> = {
   water: 'M12 2S5 12 5 15a7 7 0 0 0 14 0C19 12 12 2 12 2Z',
@@ -16,23 +13,64 @@ const icons: Partial<Record<ProductId, string>> = {
   eggs: 'M20 14c0 11-16 11-16 0C4 8 8 2 12 2s8 6 8 12Z',
 }
 
-function Goal() {
+function Goal({ stocked }: { stocked: number }) {
   return (
     <div className={styles.goal}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M3 22V2h10v10H3m10-7h8v10H11v-3" />
       </svg>
       <strong>Цель — первая продажа</strong>
-      <span>Изучите цены на товары</span>
+      <span>{stocked ? 'Начните торговлю' : 'Пополните полки'}</span>
     </div>
   )
 }
 
-export function Morning({ snapshot, controls }: { snapshot: MorningSnapshot, controls: ReactNode }) {
+interface Props extends Play {
+  snapshot: GameSnapshot
+  controls: ReactNode
+  disabled: boolean
+  demo: () => void
+}
+
+export function Morning({ snapshot, controls, Scene, command, disabled, demo }: Props) {
   const prices = useRef<HTMLDialogElement>(null)
   const { cashBalance, dailyMaintenance, day, stock } = snapshot
   const stocked = stock.filter(item => item.quantity > 0).length
 
+  const [delivery, setDelivery] = useState(0)
+  const [notice, setNotice] = useState('')
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [cart, setCart] = useState(snapshot.cart)
+  const total = cart.reduce((sum, item) => sum + item.expectedUnitPrice * item.quantity, 0)
+  const short = cart.some(row => row.quantity < snapshot.offers.find(offer =>
+    offer.productId === row.productId && offer.supplierId === row.supplierId)!.minimumQuantity)
+  function change(items: typeof cart) {
+    setCart(items)
+    setNotice('')
+    setProblem('')
+    command({ name: 'update_purchase_cart', items })
+  }
+  function buy() {
+    setBusy(true)
+    command({ name: 'purchase_products', items: cart }, result => {
+      setBusy(false)
+      if (result.status !== 'accepted') {
+        setProblem('Заказ отклонён. Проверьте стоимость и количество.')
+        return
+      }
+      setDelivery(performance.now())
+      setNotice('Поставка принята · ' + cart.reduce((sum, row) => sum + row.quantity, 0) + ' шт. за ' + money(total))
+      setCart([])
+      prices.current?.close()
+    })
+  }
+  function open(index?: number) {
+    setNotice('')
+    setProblem('')
+    prices.current?.showModal()
+    if (index !== undefined) prices.current?.querySelectorAll('input')[index]?.select()
+  }
   return (
     <>
       <header className={styles.top}>
@@ -41,19 +79,23 @@ export function Morning({ snapshot, controls }: { snapshot: MorningSnapshot, con
         </svg>
         <h1>Ларёк</h1>
         <span className={styles.section}>Обзор</span>
+        <button className={styles.demo} onClick={demo}>Демо магазина</button>
         <span className={styles.day}>День {day} · Утро</span>
       </header>
       {controls}
       <main className={styles.screen}>
         <section className={styles.scene} aria-label="Ларёк до открытия">
           <div className={styles.caption}><span>Моя точка / 01</span>До открытия</div>
-          <div className={styles.art} />
-          <Goal />
+          <div className={styles.art}>
+            <Scene time={0} paused speed={1} stock={stock.map(item => item.quantity)} queue={[]}
+              onVisitor={() => {}} onShelf={i => !disabled && open(i)} delivery={delivery} />
+          </div>
+          <Goal stocked={stocked} />
         </section>
         <section className={styles.panel} aria-label="Состояние ларька">
           <div className={styles.cash}>
-            <div>Касса ларька<strong>{currency.format(cashBalance / 100)}</strong></div>
-            <div>Содержание<strong>{currency.format(dailyMaintenance / 100)} / день</strong></div>
+            <div>Касса ларька<strong>{money(cashBalance)}</strong></div>
+            <div>Содержание<strong>{money(dailyMaintenance)} / день</strong></div>
           </div>
           <div className={styles.heading}>
             <h2>На полках</h2>
@@ -70,30 +112,55 @@ export function Morning({ snapshot, controls }: { snapshot: MorningSnapshot, con
               </li>
             ))}
           </ul>
-          <Goal />
-          <button className={styles.action} onClick={() => prices.current?.showModal()}>
-            Закупить товары <span aria-hidden="true">→</span>
+          <Goal stocked={stocked} />
+          {delivery > 0 && notice && <small role="status">{notice}</small>}
+          <button className={stocked ? styles.secondary : styles.action} disabled={disabled} onClick={() => open()}>
+            Закупить товары
           </button>
+          {stocked > 0 && <button className={styles.action} disabled={disabled || busy} onClick={() =>
+            command({ name: 'start_trading' })}>Начать торговлю <span aria-hidden="true">→</span></button>}
         </section>
       </main>
       <dialog ref={prices} className={styles.prices} aria-labelledby="prices-title">
-        <h2 id="prices-title">Городской склад</h2>
-        <p>В этой версии можно сравнить закупочные и розничные цены. Оформление заказа пока недоступно.</p>
+        <h2 id="prices-title">Закупка товаров</h2>
+        <p>Склад от 1 шт. · Оптовый рынок от 30 шт. каждого вида</p>
         <table>
-          <thead>
-            <tr><th>Товар</th><th>Закупка</th><th>Розница</th></tr>
-          </thead>
-          <tbody>
-            {stock.map(item => (
-              <tr key={item.id}>
-                <th scope="row">{item.name}<small>{item.unit}</small></th>
-                <td>{currency.format(item.basePurchasePrice / 100)}</td>
-                <td>{currency.format(item.retailPrice / 100)}</td>
-              </tr>
-            ))}
-          </tbody>
+          <thead><tr><th>Товар</th><th>Закупка</th><th>Розница</th><th>Шт.</th></tr></thead>
+          <tbody>{stock.map(item => {
+            const row = cart.find(r => r.productId === item.id)
+            const offers = snapshot.offers.filter(o => o.productId === item.id)
+            const offer = offers.find(o => o.supplierId === row?.supplierId) ?? offers[0]!
+            function edit(quantity: number, selected = offer) {
+              if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 999999) return
+              const others = cart.filter(r => r.productId !== item.id)
+              change(quantity ? [...others, { productId: item.id, quantity, supplierId: selected.supplierId,
+                expectedUnitPrice: selected.unitPrice }] : others)
+            }
+            return <tr key={item.id}>
+              <th scope="row">{item.name}<small>{item.unit}</small></th>
+              <td><select aria-label={'Поставщик · ' + item.name} disabled={busy} value={offer.supplierId}
+                onChange={e => {
+                  const selected = offers[e.target.selectedIndex]!
+                  edit(row?.quantity ?? selected.minimumQuantity, selected)
+                }}>
+                {offers.map(o => <option key={o.supplierId} value={o.supplierId}>
+                  {o.supplierId === 'city_warehouse' ? 'Склад' : 'Рынок'} {money(o.unitPrice)}
+                </option>)}
+              </select></td>
+              <td>{money(item.retailPrice)}</td>
+              <td><input aria-label={item.name} placeholder="0" inputMode="numeric" disabled={busy}
+                value={row?.quantity ?? ''} onChange={e => edit(Number(e.target.value))} /></td>
+            </tr>
+          })}</tbody>
         </table>
-        <form method="dialog"><button>Вернуться к обзору</button></form>
+        <button className={styles.secondary} disabled={busy} onClick={() => change(snapshot.offers
+          .filter(o => o.supplierId === 'city_warehouse').map(o => ({ productId: o.productId,
+            supplierId: o.supplierId, expectedUnitPrice: o.unitPrice, quantity: 20 })))}>По 20 шт. со склада</button>
+        <p>Заказ на <strong>{money(total)}</strong> · {total > cashBalance ? 'Не хватает ' +
+          money(total - cashBalance) : 'Останется ' + money(cashBalance - total)}</p>
+        {(short || problem) && <div role="alert">{problem || 'На рынке минимум 30 шт. каждого вида.'}</div>}
+        <button disabled={busy || disabled || short || !total || total > cashBalance} onClick={buy}>Купить</button>
+        <button className={styles.secondary} disabled={busy} onClick={() => prices.current?.close()}>К обзору</button>
       </dialog>
     </>
   )

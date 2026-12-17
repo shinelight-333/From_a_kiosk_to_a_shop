@@ -1,16 +1,31 @@
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { record } from '@contracts/economy'
+import type { CommandResult, PlayerAction } from '@shared/economy'
 
 export function connect(worker: Worker, update: (view: SaveView) => void,
   status: (text: string) => void, fail: (error: SaveFailure) => void) {
   let view: SaveView | null = null
+  const callbacks = new Map<string, (result: CommandResult) => void>()
   let pending = true
   const unavailable = () => fail({ code: 'worker',
     message: 'Не удалось получить ответ от игры. После загрузки проверьте последнюю запись.' })
   let timer = window.setTimeout(unavailable, 15_000)
   worker.onerror = worker.onmessageerror = unavailable
   worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (record(data) && data.protocolVersion === PROTOCOL_VERSION && typeof data.requestId === 'string') {
+      const callback = callbacks.get(data.requestId)
+      if (callback) {
+        callbacks.delete(data.requestId)
+        const result = data.type === 'commit_batch' && record(data.payload)
+          ? data.payload.commandResult : data.payload
+        if (record(result) && result.commandId === data.commandId &&
+          data.sessionId === view?.sessionId && data.gameId === view?.snapshot?.gameId) {
+          callback(result as unknown as CommandResult)
+        } else unavailable()
+      }
+      return
+    }
     if (!record(data) || typeof data.type !== 'string' || !data.type.startsWith('storage_')) return
     if (data.type === 'storage_status' && typeof data.payload === 'string') {
       status(data.payload)
@@ -27,6 +42,7 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
         && ['morning', 'trading', 'evening'].includes(String(payload.snapshot.phase))))) {
       view = payload as unknown as SaveView
       update(view)
+      visibility()
     } else unavailable()
   }
 
@@ -42,7 +58,24 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
       sessionId: view?.sessionId, gameId: view?.snapshot?.gameId ?? null, confirmed: name === 'restart' })
   }
   post('open')
+  function command(payload: PlayerAction, done?: (result: CommandResult) => void) {
+    if (!view?.owner || !view.snapshot) return
+    const requestId = crypto.randomUUID()
+    if (done) callbacks.set(requestId, done)
+    worker.postMessage({ type: 'command', protocolVersion: PROTOCOL_VERSION, requestId,
+      gameId: view.snapshot.gameId, sessionId: view.sessionId, messageId: crypto.randomUUID(),
+      commandId: 'cmd_' + crypto.randomUUID(), payload })
+  }
+  let stopping = false
+  function visibility() {
+    if (!stopping && document.hidden && view?.owner && view.snapshot?.phase === 'trading' && !view.snapshot.isPaused) {
+      stopping = true
+      command({ name: 'pause_trading' }, () => { stopping = false })
+    }
+  }
+  document.addEventListener('visibilitychange', visibility)
   return {
+    command,
     send(name: SaveAction) {
       if (pending) return
       pending = true
@@ -51,6 +84,8 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
       post(name)
     },
     close() {
+      document.removeEventListener('visibilitychange', visibility)
+      callbacks.clear()
       window.clearTimeout(timer)
       worker.onmessage = worker.onerror = worker.onmessageerror = null
       worker.terminate()

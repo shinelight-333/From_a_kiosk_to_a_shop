@@ -19,6 +19,7 @@ function start(gameId: string, catalog: Catalog) {
   }))
   const tx = new Transaction({
     gameId, storeId: 'store_001', day: 1, revision: 0, phase: 'morning', gameTimeMs: 0,
+    speed: 1, isPaused: false,
     cashBalance: kopecks(0), personalBalance: kopecks(0), maintenanceDebt: kopecks(0),
     stock, cart: [], offers: firstDayOffers(stock), achievements: [],
     paidReceiptCount: 0, revenue: kopecks(0), costOfGoodsSold: kopecks(0), accrued: kopecks(0),
@@ -147,6 +148,13 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
 
   return {
     command, page, details, serveNext,
+    setTime(ms: number) {
+      if (current.phase !== 'trading' || !Number.isSafeInteger(ms) || ms < current.gameTimeMs
+        || ms > 120000 || ms >= (visits[nextVisit]?.serviceTimeMs ?? Infinity)) {
+        throw new RangeError('Отметка не соответствует очереди')
+      }
+      current.gameTimeMs = ms
+    },
     progress: (): Progress => structuredClone({ day: current, plan: visits, nextVisit, closed }),
     delta: (after: number, id?: string): Delta => structuredClone({
       day: current, nextVisit, closed, entries: history.slice(after),

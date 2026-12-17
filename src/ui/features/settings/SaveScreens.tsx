@@ -3,7 +3,10 @@ import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { Morning } from '../overview/Morning'
 import s from './SaveScreens.module.css'
 
-interface Props {
+import type { Play } from '../overview/play'
+import { Trading, Hall } from '../overview/Trading'
+
+interface Props extends Play {
   view: SaveView | null
   pending: string
   error: SaveFailure | null
@@ -35,8 +38,8 @@ const failures: Record<string, string> = {
   quota: 'Недостаточно места', stale: 'Управление изменилось', worker: 'Связь прервана',
 }
 
-export function SaveScreens({ view, pending, error, retry, send }: Props) {
-  const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'finish'>('game')
+export function SaveScreens({ view, pending, error, retry, send, Scene, command }: Props) {
+  const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'hall'>('game')
   const game = view?.snapshot
   const time = view?.savedAt ? new Date(view.savedAt).toLocaleTimeString('ru-RU') : '—'
   const readOnly = !!game && !view?.owner
@@ -107,7 +110,7 @@ export function SaveScreens({ view, pending, error, retry, send }: Props) {
   const info = <>
     <div className={s.hero}><span>Последняя запись</span><strong>{time}</strong></div>
     <Row label="Игровая отметка">{moment} из 02:00</Row>
-    <Row label="Торговля">{game.phase === 'trading' ? 'Пауза · ×1' : phases[game.phase]}</Row>
+    <Row label="Торговля">{game.phase === 'trading' ? (game.isPaused ? 'Пауза' : 'Идёт') + ' · ×' + game.speed : phases[game.phase]}</Row>
     {cash}{visits}
   </>
   const quota = view.usage !== null && view.usage >= 75 &&
@@ -136,7 +139,9 @@ export function SaveScreens({ view, pending, error, retry, send }: Props) {
     <p>Показаны данные последней успешной записи.</p>
   </>, transfer, button('Остаться в режиме просмотра', () => setPage('inspect'), true))
 
-  if (game.phase === 'morning') return <Morning snapshot={{ ...game, phase: 'morning' }} controls={
+  if (game.phase === 'morning' && page === 'hall') return <Hall Scene={Scene} back={() => setPage('game')} />
+  if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
+    disabled={busy || readOnly} demo={() => setPage('hall')} controls={
     <div className={s.strip}>
       <span>{game.cart.length ? 'Корзина сохранена · позиций ' + game.cart.length : 'Этот браузер'}</span>
       {quota}{saveButton}
@@ -155,20 +160,19 @@ export function SaveScreens({ view, pending, error, retry, send }: Props) {
   </>, <>{shelves}{visits}<p>День закрыт. Последняя запись в {time}.</p></>,
   button('Сведения о сохранении', () => setPage('details')))
 
-  const finish = page === 'finish'
-  return layout(finish ? 'Завершить день?' : 'Продолжение', <>
+  if (!view.street.restored || page === 'inspect') return <Trading Scene={Scene} command={command}
+    game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={saveButton} />
+
+  return layout('Продолжение', <>
     <div className={s.clock}>
-      <Row label="Торговля на паузе">×1</Row>
+      <Row label="Торговля на паузе">×{game.speed}</Row>
       <strong>{moment}</strong> из 02:00
       <progress value={game.gameTimeMs} max={120000} />
     </div>
     {visits}<p>Осталось визитов — {view.total - view.processed}.</p>
     <p>Последняя запись в {time} · Этот браузер</p>
-  </>, <>{cash}{page === 'inspect' ? shelves :
-    <Note title={finish ? 'Сразу перейти к итогам' : 'Ларёк на паузе'}>
-      {finish ? 'Игра обслужит оставшихся посетителей, начислит содержание и откроет вечерний отчёт.' :
-        'За время отсутствия игра не продвинулась. До продолжения можно посмотреть запасы.'}</Note>}</>,
-  readOnly ? transfer : finish ? button('Завершить день', () => send('resume')) :
-    button('Продолжить торговлю · ×1', () => setPage('finish')),
-  page === 'game' ? button('Посмотреть состояние', () => setPage('inspect'), true) : back)
+  </>, <>{cash}<Note title="Ларёк на паузе">
+    За время отсутствия игра не продвинулась. До продолжения можно посмотреть запасы.</Note></>,
+  button('Продолжить торговлю · ×' + game.speed, () => command({ name: 'resume_trading' })),
+  button('Посмотреть состояние', () => setPage('inspect'), true))
 }

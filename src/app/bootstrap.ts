@@ -1,4 +1,5 @@
 import type { SaveAction } from '@contracts/save'
+import type { PlayerAction, CommandResult } from '@shared/economy'
 import { connect } from '@ui/bridge/worker-client'
 import { useGame } from '@ui/store/morning'
 
@@ -22,5 +23,8 @@ export function bootstrap() {
 }
 
 export function send(name: SaveAction) { client?.send(name) }
+export function command(action: PlayerAction, done?: (result: CommandResult) => void) {
+  client?.command(action, done)
+}
 
 if (import.meta.hot) import.meta.hot.dispose(() => client?.close())

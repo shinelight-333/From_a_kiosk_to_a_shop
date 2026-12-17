@@ -1,5 +1,5 @@
 import type { Day, Entry } from '../journal/ledger'
-import type { CommandResult, Visit } from '@shared/economy'
+import type { CommandResult, Visit, VisitResult } from '@shared/economy'
 
 export interface CommandRecord {
   signature: string
@@ -34,6 +34,7 @@ export interface RandomState {
 }
 
 export interface SavedGame extends Progress {
+  results?: VisitResult[]
   random: RandomState[]
   savedAt: string
 }

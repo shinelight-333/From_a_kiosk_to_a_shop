@@ -36,6 +36,7 @@ function closeDay(tx: Transaction) {
   const amount = kopecks(Math.min(day.cashBalance, day.maintenanceDebt))
   if (amount > 0) tx.post({ type: 'maintenance_payment', amount }, 'system', -amount, -amount)
   day.phase = 'evening'
+  day.isPaused = false
   day.gameTimeMs = 0
   tx.event({ type: 'day_closed' }, 'system')
 }
@@ -43,7 +44,8 @@ function closeDay(tx: Transaction) {
 export function execute(tx: Transaction, action: PlayerAction) {
   const day = tx.day
   const required = action.name === 'withdraw_money' ? 'evening' :
-    action.name === 'finish_trading' ? 'trading' : 'morning'
+    ['finish_trading', 'pause_trading', 'resume_trading', 'set_game_speed'].includes(action.name)
+      ? 'trading' : 'morning'
   if (day.phase !== required) throw new Refusal('wrong_phase', { required, phase: day.phase })
 
   switch (action.name) {
@@ -74,6 +76,14 @@ export function execute(tx: Transaction, action: PlayerAction) {
       if (snapshot(day).bankrupt) throw new Refusal('bankrupt')
       day.phase = 'trading'
       tx.event({ type: 'trading_started' })
+      break
+    case 'pause_trading':
+    case 'resume_trading':
+      day.isPaused = action.name === 'pause_trading'
+      break
+    case 'set_game_speed':
+      if (![1, 2, 5].includes(action.speed)) throw new Refusal('invalid_speed')
+      day.speed = action.speed
       break
     case 'finish_trading':
       closeDay(tx)
