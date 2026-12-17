@@ -22,13 +22,15 @@ const pointName = (id: string) => 'Магазин № ' + (id === SECOND ? 2 : 1
 
 function Archive({ game, storeId, productId }: Props) {
   const read = useContext(JournalContext)
-  const [pages, navigate] = useState([game.day + 1])
+  const [pages, setPages] = useState([game.day + 1])
   const [page, show] = useState<JournalReplies['get_adaptation_history']>()
   const demand = demandFor(game.demandTargets, storeId, productId)
-  useEffect(() => {
+  function navigate(next: number[]) {
     show(undefined)
-    return read({ name: 'get_adaptation_history', storeId, productId, beforeDay: pages.at(-1)! }, show)
-  }, [pages, productId, read, storeId])
+    setPages(next)
+  }
+  useEffect(() => read({ name: 'get_adaptation_history', storeId, productId, beforeDay: pages.at(-1)! }, show),
+    [pages, productId, read, storeId])
   if (!page) return <p role="status">Загружаем дни…</p>
   if (!page.rows.length) return <p>Пока нет завершённых торговых дней.</p>
   return <>

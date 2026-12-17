@@ -188,7 +188,7 @@ function Adaptation({ game, productId, draft }: Props) {
         </select>}
       <span>День {game.day} · {game.phase === 'evening' ? 'Вечер' : game.phase === 'morning' ? 'Утро' : 'Торговля'}</span>
     </div>
-    <div key={storeId + product.id} className={s.grid}>
+    <div key={'calculation:' + storeId + ':' + product.id} className={s.grid}>
       <section className={s.goal}>
         <div className={s.line}><b>{adaptive ? 'Адаптивная цель' : rule ? 'Фиксированная цель' : 'Сбор спроса'}</b>
           <span>{days} из {WINDOW_DAYS} дней</span></div>
@@ -230,7 +230,7 @@ function Adaptation({ game, productId, draft }: Props) {
       {adaptive && current && <Comparison initial={preview({ ...adaptive, mode: 'fixed' })} current={current} rule={adaptive} />}
       {network && <NetworkComparison game={business} productId={product.id} />}
     </div>
-    <AdaptationHistory key={storeId + product.id} game={game} storeId={storeId} productId={product.id} />
+    <AdaptationHistory key={'history:' + storeId + ':' + product.id} game={game} storeId={storeId} productId={product.id} />
     <div className={s.tools}>
       <JournalLink view="all" types={['sale', 'visit_refused']} products={[product.id]} storeId={storeId}
         start={start ?? 1}>История спроса</JournalLink>
