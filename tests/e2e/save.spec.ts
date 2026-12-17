@@ -1019,6 +1019,59 @@ test('20.1. П127–П128, П258. Спрос первого дня магази�
   expect(await snapshot()).toEqual(closed)
 })
 
+test('20.2. П128, П258. Пять дней из истории 20.1, шестой день и сохранение расчёта', async ({ page }) => {
+  const { game, snapshot } = await reachStore(page)
+  await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_upgrade')
+  await button(page, 'Следующее утро').click()
+  await button(page, 'Осмотреть зал').click()
+  const shop = await snapshot()
+  const closeDay = async (n: number) => {
+    if (n > 1) await ask(page, 'next_morning', {}, 'cmd_target_morning_' + n)
+    await ask(page, 'start_trading', {}, 'cmd_target_open_' + n)
+    await ask(page, 'finish_trading', {}, 'cmd_target_close_' + n)
+    expect(await snapshot()).toMatchObject({ day: shop.day + n - 1, phase: 'evening', supplyCount: shop.supplyCount })
+  }
+  const read = (legacy = false) => page.evaluate(legacy => new Promise<{
+    rows: { productId: string, day: number, demandQuantity: number }[]
+    states: { productId: string, observations: unknown[], weightedSum: number, calculatedTarget: number }[]
+  }>((resolve, reject) => {
+    const open = indexedDB.open('KioskToRetailNetworkDB')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction(['demandObservations', 'adaptationStates'], legacy ? 'readwrite' : 'readonly')
+      const rows = tx.objectStore('demandObservations').getAll()
+      const states = tx.objectStore('adaptationStates').getAll()
+      // Только в изолированной тестовой игре воспроизводим формат 20.1 до перезагрузки.
+      if (legacy) tx.objectStore('adaptationStates').clear()
+      tx.oncomplete = () => { db.close(); resolve({ rows: rows.result, states: states.result }) }
+      tx.onabort = () => { db.close(); reject(tx.error) }
+    }
+  }), legacy)
+  for (let n = 1; n <= 5; n++) await closeDay(n)
+  const fifth = await read(true)
+  expect(fifth.states).toHaveLength(10)
+  expect(fifth.states.every(state => state.observations.length === 5)).toBe(true)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  await closeDay(6)
+  const sixth = await read()
+  expect(sixth.rows).toHaveLength(60)
+  expect(sixth.states).toHaveLength(10)
+  for (const { id } of shop.stock) {
+    const observations = sixth.rows.filter(row => row.productId === id).sort((a, b) => a.day - b.day).slice(-5)
+    const weightedSum = observations.reduce((sum, row, i) => sum + (i + 1) * row.demandQuantity, 0)
+    expect(sixth.states.find(state => state.productId === id)).toMatchObject({
+      observations, weightedSum, calculatedTarget: Math.ceil(2 * weightedSum / 15),
+      lastProcessedDay: shop.day + 5, lastCalculatedDay: shop.day + 5, algorithmVersion: '1.0.0',
+    })
+  }
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  await ask(page, 'finish_trading', {}, 'cmd_target_repeat')
+  expect(await read()).toEqual(sixth)
+})
+
 test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', async ({ page }) => {
   const { game, snapshot, development } = await reachStore(page)
   await development.click()

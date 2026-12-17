@@ -1,18 +1,9 @@
 import { isStore } from '@domain/development/store-upgrade'
+import type { DemandObservation } from '@domain/adaptation/target'
 import type { ProductId } from '@shared/product'
 import type { Day, Entry } from '../journal/ledger'
 
-export interface DemandObservation {
-  gameId: string
-  storeId: string
-  productId: ProductId
-  day: number
-  soldQuantity: number
-  shortageQuantity: number
-  demandQuantity: number
-  isRecoveryDay: boolean
-  eligible: boolean
-}
+export type { DemandObservation } from '@domain/adaptation/target'
 
 // Визиты уже могли сохраниться по одному до команды закрытия. Читаем весь
 // текущий день из сверенного журнала, но выдаём наблюдения только с новым закрытием.

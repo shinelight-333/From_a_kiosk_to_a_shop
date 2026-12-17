@@ -1,6 +1,7 @@
 import { businessStopped, purchaseFunding, recoveryReady } from '@shared/recovery'
 import { checkout, execute } from '@application/commands/execute'
 import { demandAtClose } from '@application/adaptation/demand'
+import { adaptiveTarget, updateAdaptation, type DemandObservation } from '@domain/adaptation/target'
 import { snapshot, Transaction } from '@application/journal/ledger'
 import { allocation, canOpenNetwork, FIRST, SECOND, starterOrder } from '@shared/network'
 import { kopecks } from '@shared/money'
@@ -309,6 +310,109 @@ it('20.1. П131–П132, П181, П321. Отдельный спрос точек,
     plan: [], random: [], offers: firstDayOffers(game.snapshot().stock),
   }).status).toBe('accepted')
   expect(game.delta(0).demandObservations).toBeUndefined()
+})
+
+const targetSettings = { threshold: 10, initialTarget: 20 }
+
+function milkDemand(values: number[], storeId: string = FIRST): DemandObservation[] {
+  return values.map((demandQuantity, i) => ({ gameId: 'target', storeId, productId: 'milk',
+    day: i + 1, soldQuantity: demandQuantity, shortageQuantity: 0, demandQuantity,
+    isRecoveryDay: false, eligible: true }))
+}
+
+it('20.2. П128, П258, П289. Цель 20 → 41 → 36, загрузка и повторное закрытие без изменения правила', () => {
+  const plan = (day: number, count: number) => Array.from({ length: count }, (_, i) =>
+    visit('demand_' + day + '_' + i, [['milk', 1]]))
+  const game = store(plan(3, 12))
+  const settings = { ...milkRule.settings, ...targetSettings }
+  expect(game.command('fixed', { ...milkRule, settings }).status).toBe('accepted')
+  tradeDay(game)
+  for (const [i, count] of [14, 16, 22, 26].entries()) {
+    nextNetwork(game, plan(i + 4, count))
+    tradeDay(game)
+    if (i < 3) {
+      const state = game.progress().adaptationStates!.find(s => s.productId === 'milk')!
+      expect(state.observations).toHaveLength(i + 2)
+      expect(adaptiveTarget(state, settings)).toEqual({ currentTarget: 20, reason: 'initial' })
+    }
+  }
+  const saved = game.progress()
+  const milk = saved.adaptationStates!.find(s => s.productId === 'milk')!
+  expect(milk).toMatchObject({ weightedSum: 306, lastCalculatedDay: 7, lastProcessedDay: 7,
+    calculatedTarget: 41, algorithmVersion: '1.0.0' })
+  expect(adaptiveTarget(milk, settings)).toMatchObject({ currentTarget: 41, reason: 'demand',
+    averageDemand: 20.4, twoDayDemand: 40.8 })
+  const restored = restoreKiosk(saved, { history: game.delta(0).entries, commands: [] })
+  const before = restored.snapshot()
+  restored.command('repeat_evening', { name: 'finish_trading' })
+  expect(restored.delta(before.lastEventSequence).adaptationStates).toBeUndefined()
+  expect(restored.progress().adaptationStates).toEqual(saved.adaptationStates)
+  expect(restored.snapshot()).toEqual(before)
+  nextNetwork(restored, plan(8, 10))
+  tradeDay(restored)
+  const next = restored.progress().adaptationStates!.find(s => s.productId === 'milk')!
+  expect(next.observations.map(row => row.demandQuantity)).toEqual([14, 16, 22, 26, 10])
+  expect(next).toMatchObject({ weightedSum: 266, calculatedTarget: 36, lastCalculatedDay: 8 })
+  expect(restored.snapshot()).toMatchObject({ supplyCount: before.supplyCount,
+    automationRules: [{ mode: 'fixed', initialTarget: 20, enabled: false }] })
+})
+
+it('20.2. П129. Нижняя и верхняя границы, максимум по умолчанию и недопустимые настройки', () => {
+  const target = (values: number[]) => updateAdaptation([], milkDemand(values))[0]!
+  const milk = target([12, 14, 16, 22, 26])
+  expect(adaptiveTarget(undefined, targetSettings).currentTarget).toBe(20)
+  expect(adaptiveTarget(milk, { ...targetSettings, maximumTarget: 35 })).toMatchObject({
+    calculatedTarget: 41, currentTarget: 35, reason: 'maximum',
+  })
+  expect(adaptiveTarget(target([51, 51, 51, 51, 51]), targetSettings).currentTarget).toBe(100)
+  expect(adaptiveTarget(target([0, 0, 0, 0, 0]), targetSettings)).toMatchObject({
+    calculatedTarget: 0, currentTarget: 11, reason: 'minimum',
+  })
+  for (const patch of [{ maximumTarget: 19 }, { maximumTarget: 20.5 }, { threshold: 20 }, { initialTarget: 11.5 }]) {
+    expect(() => adaptiveTarget(milk, { ...targetSettings, ...patch })).toThrow(RangeError)
+  }
+})
+
+it('20.2. П131–П132. Независимые окна, пропуск восстановления и защита от старых дней', () => {
+  const first = milkDemand([12, 14, 16, 22, 26])
+  const second = milkDemand([24, 22, 18, 14, 12], SECOND)
+  const states = updateAdaptation([], [...first, ...second])
+  expect(states.map(state => state.calculatedTarget)).toEqual([41, 32])
+  const paused = updateAdaptation(states, [...first, ...second].map(row => ({
+    ...row, day: row.day + 5, isRecoveryDay: true, eligible: false,
+  })))
+  expect(paused).toEqual(states.map(state => ({ ...state, lastProcessedDay: 10 })))
+  expect(updateAdaptation(paused, [...first, ...second])).toEqual(paused)
+  const next = updateAdaptation(paused, [{ ...milkDemand([10])[0]!, day: 11 }])
+  expect(next[0]).toMatchObject({ calculatedTarget: 36, lastProcessedDay: 11, lastCalculatedDay: 11 })
+  expect(next[1]).toEqual(paused[1])
+})
+
+it('20.2. Дробное среднее не округляется до расчёта запаса на два дня', () => {
+  // 308 / 15 ≈ 20,53. Округление среднего до 20,5 дало бы запас всего 41 шт.
+  const [state] = updateAdaptation([], milkDemand([23, 21, 21, 20, 20]))
+  expect(state?.weightedSum).toBe(308)
+  expect(adaptiveTarget(state, targetSettings).currentTarget).toBe(42)
+})
+
+it('20.2. Загрузка отклоняет подмену суммы, дня и принадлежности наблюдения', () => {
+  const game = store(planVisits(() => 0, () => 0, true))
+  tradeDay(game)
+  const random = ['attendance_store_001', 'customers_store_001', 'supplier_offers'].map(streamId => ({
+    streamId, version: 'xoshiro128ss-v1', initialSeed: [1,2,3,4], currentState: [5,6,7,8],
+  }))
+  const save = { ...game.progress(), savedAt: new Date().toISOString(), random }
+  expect(() => validateSave(save)).not.toThrow()
+  const state = save.adaptationStates![0]!
+  state.weightedSum++
+  expect(() => validateSave(save)).toThrow('Расчёт цели')
+  state.weightedSum--
+  const row = state.observations[0]!
+  row.day++
+  expect(() => validateSave(save)).toThrow('наблюдения спроса')
+  row.day--
+  row.storeId = SECOND
+  expect(() => validateSave(save)).toThrow('наблюдения спроса')
 })
 
 function sameTimeShop() {

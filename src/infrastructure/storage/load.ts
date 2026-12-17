@@ -3,6 +3,7 @@ import { isNetworkMode } from '@shared/network'
 import { goals } from '@shared/finance'
 import { INVESTMENT, OPENING, SECOND, START_TRANSFER } from '@shared/network'
 import { withRoutes } from '@domain/customers/store-routes'
+import { updateAdaptation, WINDOW_DAYS, type AdaptationState } from '@domain/adaptation/target'
 import { UPGRADE_COST } from '@domain/development/store-upgrade'
 import type Dexie from 'dexie'
 import { PRODUCT_IDS } from '@shared/product'
@@ -12,6 +13,22 @@ import { rows } from './records'
 
 function check(test: unknown, detail: string) {
   if (!test) throw new SaveError('corrupt', detail)
+}
+
+async function loadAdaptation(db: Dexie, gameId: string): Promise<AdaptationState[]> {
+  const states = await rows(db, 'adaptationStates', gameId).toArray()
+  if (states.length) return states
+
+  // В 20.1 записывались только дневные наблюдения. Пригодность дня общая
+  // для всей сети, поэтому достаточно дойти до пятого подходящего дня включительно.
+  const days = new Set<number>()
+  const recent = await db.table('demandObservations').where('[gameId+day]')
+    .between([gameId, 0], [gameId, Infinity]).reverse().until(row => {
+      if (days.size === WINDOW_DAYS && !days.has(row.day)) return true
+      if (row.eligible && !row.isRecoveryDay) days.add(row.day)
+      return false
+    }).toArray()
+  return updateAdaptation([], recent.reverse())
 }
 
 export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
@@ -116,6 +133,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   if (opened && !legacy) check(visits.every(row => row.route?.entrance === row.arrivalTimeMs),
     'Не совпадает время входа в магазин.')
   const achievements = await rows(db, 'achievements', gameId).toArray()
+  const adaptationStates = opened ? await loadAdaptation(db, gameId) : []
   const automationRules: AutomationRule[] = (await rows(db, 'automationRules', gameId).toArray())
     .map(({ id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
         wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash, lastEvaluationId,
@@ -170,6 +188,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const { cashBalance, maintenanceDebt, paidReceiptCount, supplyCount } = store
   const { nextVisit, closed, revenue, accrued, costOfGoodsSold } = progress
   return {
+    ...(adaptationStates.length ? { adaptationStates } : {}),
     ...(isNetworkMode(mode) ? { mode } : {}),
     ...(activity ? { activity } : {}),
     ...(needsAudit ? { needsAudit } : {}),

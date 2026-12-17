@@ -2,6 +2,7 @@ import { kopecks } from '@shared/money'
 import type { CommandResult, PlayerAction, Visit } from '@shared/economy'
 import type { ProductId } from '@shared/product'
 import { CATALOG } from '@domain/catalog'
+import { updateAdaptation, type DemandObservation } from '@domain/adaptation/target'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { Refusal } from '@domain/inventory/stock'
 import { firstDayOffers } from '@domain/purchasing/purchase'
@@ -57,7 +58,9 @@ export function createKiosk(gameId: string, plan: Visit[], catalog: Catalog = CA
 }
 
 export function restoreKiosk(progress: Progress, archive: Archive) {
-  const { day, plan, nextVisit: cursor, closed: settlement } = structuredClone(progress)
+  const { day, plan, nextVisit: cursor, closed: settlement, adaptationStates = [] } = structuredClone(progress)
+  let adaptation = adaptationStates
+  let closing: { sequence: number, rows: DemandObservation[] } | undefined
   let visits = plan
   if (new Set(visits.map(visit => visit.id)).size !== visits.length) {
     throw new RangeError('Повтор идентификатора визита')
@@ -88,11 +91,18 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
 
   function commit(tx: Transaction) {
     queueRuleChecks(tx)
-    const check = reconcile(tx.day, [...history, ...tx.entries])
+    const journal = [...history, ...tx.entries]
+    const check = reconcile(tx.day, journal)
     if (!check.ok) {
       failure = new JournalError(check.issues)
       throw failure
     }
+    const end = tx.entries.find(entry => entry.type === 'day_closed')
+    if (end) {
+      const rows = demandAtClose(tx.day, journal, current.lastEventSequence)
+      adaptation = updateAdaptation(adaptation, rows)
+      closing = { sequence: end.eventSequence, rows }
+    } else if (current.day !== tx.day.day) closing = undefined
     history.push(...tx.entries)
     current = tx.day
   }
@@ -233,11 +243,14 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       }
       current.gameTimeMs = ms
     },
-    progress: (): Progress => structuredClone({ day: current, plan: visits, nextVisit, closed }),
+    progress: (): Progress => structuredClone({ day: current, plan: visits, nextVisit, closed,
+      ...(adaptation.length ? { adaptationStates: adaptation } : {}) }),
     delta: (after: number, id?: string): Delta => structuredClone({
       day: current, nextVisit, closed, entries: history.slice(after),
       ...(current.phase === 'evening' ? {
-        demandObservations: demandAtClose(current, history, after),
+        ...(closing && closing.sequence > after && closing.rows.length
+          ? { demandObservations: closing.rows, adaptationStates: adaptation }
+          : { demandObservations: [] }),
         summary: dailySummaries(history).get(current.day),
         ...(current.second ? { stores: [current, current.second].map(point =>
           dailySummaries(history.filter(e => e.storeId === point.storeId)).get(current.day)) } : {}),

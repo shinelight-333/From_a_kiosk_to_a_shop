@@ -2,6 +2,7 @@ import { batchQuantity, recoveryStage } from '@shared/recovery'
 import { validSettings } from '@shared/automation'
 import { MINIMUM, SECOND } from '@shared/network'
 import { storeRoutes } from '@domain/customers/store-routes'
+import { ALGORITHM_VERSION, calculateWindow, WINDOW_DAYS } from '@domain/adaptation/target'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { snapshot } from '../journal/ledger'
 import { CATALOG } from '@domain/catalog'
@@ -21,7 +22,47 @@ export function balanced(save: SavedGame) {
   return state.netAssets + state.personalBalance + state.invested === INITIAL_CAPITAL + state.priorProfit + state.operatingProfit
 }
 
-export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: SavedGame) {
+function validateAdaptation({ day, adaptationStates = [] }: SavedGame) {
+  const pairs = new Set<string>()
+  const latest = day.phase === 'evening' ? day.day : day.day - 1
+  const processed = adaptationStates[0]?.lastProcessedDay
+  if (processed !== undefined) {
+    const activeSecond = day.second && day.second.activationDay <= processed
+    intact(adaptationStates.length === day.stock.length + (activeSecond ? day.second!.stock.length : 0),
+      'Сохранены расчёты спроса не для всех товаров.')
+  }
+  for (const state of adaptationStates) {
+    if (state.algorithmVersion !== ALGORITHM_VERSION) {
+      throw new SaveError('version', 'Для расчёта спроса нужна совместимая версия игры.')
+    }
+    const { storeId, productId, observations, lastProcessedDay } = state
+    const point = storeId === day.storeId ? day : day.second
+    const opening = storeId === day.storeId ? day.storeOpeningDay : day.second?.activationDay
+    const key = storeId + '/' + productId
+    intact(state.gameId === day.gameId && point && point.storeId === storeId &&
+      point.stock.some(item => item.id === productId) && !pairs.has(key) &&
+      opening !== undefined && natural(lastProcessedDay) && lastProcessedDay === processed && lastProcessedDay >= opening &&
+      lastProcessedDay <= latest && Array.isArray(observations) && observations.length <= WINDOW_DAYS,
+    'Нарушена связь расчёта спроса с магазином, товаром или днём.')
+    pairs.add(key)
+    let previousDay = opening - 1
+    for (const row of observations) {
+      intact(row && row.gameId === day.gameId && row.storeId === storeId && row.productId === productId &&
+        row.eligible === true && row.isRecoveryDay === false && natural(row.day) &&
+        row.day > previousDay && row.day <= lastProcessedDay && natural(row.soldQuantity) &&
+        natural(row.shortageQuantity) && natural(row.demandQuantity) &&
+        row.demandQuantity === row.soldQuantity + row.shortageQuantity,
+      'Повреждены дневные наблюдения спроса.')
+      previousDay = row.day
+    }
+    const expected = calculateWindow(observations)
+    intact(state.weightedSum === expected.weightedSum && state.calculatedTarget === expected.calculatedTarget &&
+      state.lastCalculatedDay === expected.lastCalculatedDay, 'Расчёт цели не совпадает с историей спроса.')
+  }
+}
+
+export function validateSave(save: SavedGame) {
+  const { day, nextVisit, closed, plan, random, savedAt } = save
   intact(Number.isFinite(Date.parse(savedAt)) && natural(day.day) && day.day > 0 && day.storeId === 'store_001'
     && ['morning', 'trading', 'evening'].includes(day.phase), 'Не удалось определить сохранённую фазу.')
   intact([day.cashBalance, day.personalBalance, day.maintenanceDebt, day.revenue, day.accrued,
@@ -33,6 +74,7 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
   const catalog = store ? CATALOG : CATALOG.filter(row => row.availableFromStage === 'kiosk')
   const other = day.second
   const network = other && day.day >= other.activationDay
+  validateAdaptation(save)
   const pairs = new Set<string>()
   const ids = new Set<string>()
   for (const rule of day.automationRules ?? []) {
