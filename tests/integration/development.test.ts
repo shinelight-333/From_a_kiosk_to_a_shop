@@ -1717,9 +1717,16 @@ it('21.1. П209. Обе последние продажи в 118 000 мс и а�
   nextNetwork(game, Array.from({ length: 6 }, (_, i) => stores.map(storeId => ({
     ...visit('last_' + i + '_' + storeId, [['milk', 2]]), storeId, serviceTimeMs: 18000 + i * 20000,
   }))).flat())
+  // У первой точки уже есть история нулевого спроса. Для П209 обеим нужна цель 20 шт.
+  expect(game.command('clear_milk', { name: 'reset_adaptation', scope: 'product', storeId: FIRST,
+    productId: 'milk', confirmed: true, expectedRevision: game.snapshot().revision }).status).toBe('accepted')
   for (const storeId of stores) {
     expect(game.command('enable_' + storeId, { name: 'enable_automation_rule', storeId,
       settings: { ...adaptiveMilk, cashReserve: 0 }, expectedRevision: game.snapshot().revision }).status).toBe('accepted')
+  }
+  const morning = game.snapshot()
+  for (const point of [morning, morning.second!]) {
+    expect(point.stock.find(item => item.id === 'milk')?.quantity).toBe(20)
   }
   const normal = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
   normal.command('open:cmd_sim', { name: 'start_trading' })
