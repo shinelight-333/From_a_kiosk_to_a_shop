@@ -96,19 +96,19 @@ export function Rules({ game: business, disabled, command, initial, close, arriv
     else if (product) select('list')
     else close()
   }
-  return <dialog ref={dialog} className={s.dialog} aria-label="Автозакупки"
+  return <dialog ref={dialog} className={s.dialog} aria-label="Автозакупки" data-review={review !== undefined}
     onCancel={e => { e.preventDefault(); back() }}>
     <header>
       <strong>{all ? 'Сеть' : 'Магазин № ' + (game.storeId === SECOND ? 2 : 1)}</strong>
       <span>День {game.day} · Утро</span>
     </header>
     <section className={s.body}>
-      <div className={s.title}>
-        <h2>{review === undefined ? 'Автозакупки' : previous?.enabled ? 'Изменение правила' : 'Включение правила'}</h2>
+      {review === undefined && <div className={s.title}>
+        <h2>Автозакупки</h2>
         <button type="button" disabled={busy} onClick={back}>
-          {review !== undefined || removing ? 'Назад к настройкам' : product ? 'Отмена' : 'Закрыть'}
+          {removing ? 'Назад к настройкам' : product ? 'Отмена' : 'Закрыть'}
         </button>
-      </div>
+      </div>}
       {network && !product && <nav className={s.scope} aria-label="Правила магазинов">
         {['network', FIRST, SECOND].map((id, i) => <button key={id} type="button" aria-pressed={scope === id}
           onClick={() => { changeScope(id); notify('') }}>{i ? 'Магазин № ' + i : 'Сеть'}
@@ -121,7 +121,7 @@ export function Rules({ game: business, disabled, command, initial, close, arriv
         {product && previous?.lastEvaluationId &&
           <JournalLink recordId={previous.lastEvaluationId}>Последняя проверка · {product.name}</JournalLink>}
       </div>}
-      {scope === initialStoreId && arrival && <div className={s.arrival}>{arrival}</div>}
+      {review === undefined && scope === initialStoreId && arrival && <div className={s.arrival}>{arrival}</div>}
       {removing && previous && product && <section>
         <h3>Удалить правило для товара «{product.name}» в магазине № {game.storeId === SECOND ? 2 : 1}?</h3>
         <p>Настройки будут удалены. Расчёты, оплаченные поставки, деньги и запасы сохранятся.</p>
@@ -132,22 +132,23 @@ export function Rules({ game: business, disabled, command, initial, close, arriv
           <button disabled={disabled || busy} onClick={() => changeRule(previous, true)}>Удалить правило · {product.name}</button>
         </div>
       </section>}
-      {product ? <div hidden={removing}>
-        {previous?.copiedFrom && <p>Правило скопировано из магазина № 1. Изменения действуют только в магазине № 2.
-          Спрос собирается со дня открытия этой точки.</p>}
-        {business.recovery && <p className={s.saved}>Дни восстановления не меняют расчёт спроса.
-          При включении адаптивного правила магазин использует сохранённую цель или начальную, если подходящих дней меньше пяти.
-          {network && ' Партия под реализацию учитывается только в магазине № ' +
-            (business.recovery.storeId === SECOND ? 2 : 1) + '.'}</p>}
-        {previous?.pausedByRecovery && <p className={s.saved}>После получения помощи это правило ждёт вашего решения.
-          Можно включить его сейчас или оставить выключенным с сохранением настроек.</p>}
+      {product ? <div hidden={removing} className={s.editor}>
         <Editor key={product.id} game={game} product={product} rule={previous}
-        disabled={disabled || busy} command={command} lock={lock} revision={review}
-        review={() => confirm(game.revision)} done={message => {
-          notify(product.name + ' · ' + message)
-          confirm(undefined)
-          select('list')
-        }} />
+          disabled={disabled || busy} command={command} lock={lock} revision={review} back={back} busy={busy}
+          review={() => confirm(game.revision)} done={message => {
+            notify(product.name + ' · ' + message)
+            confirm(undefined)
+            select('list')
+          }}>
+          {previous?.copiedFrom && <p>Правило скопировано из магазина № 1. Изменения действуют только в магазине № 2.
+            Спрос собирается со дня открытия этой точки.</p>}
+          {business.recovery && <p className={s.saved}>Дни восстановления не меняют расчёт спроса.
+            При включении адаптивного правила магазин использует сохранённую цель или начальную, если подходящих дней меньше пяти.
+            {network && ' Партия под реализацию учитывается только в магазине № ' +
+              (business.recovery.storeId === SECOND ? 2 : 1) + '.'}</p>}
+          {previous?.pausedByRecovery && <p className={s.saved}>После получения помощи это правило ждёт вашего решения.
+            Можно включить его сейчас или оставить выключенным с сохранением настроек.</p>}
+        </Editor>
         {previous && review === undefined && <button className={s.remove} disabled={disabled || busy}
           onClick={() => remove(true)}>Удалить правило</button>}
       </div> : <>
@@ -219,10 +220,14 @@ function Preview({ rule, calculation: f, review }: { rule: RuleSettings, calcula
   const order = f.result === 'order'
   const supplier = f.actualSupplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'
   return <aside className={s.summary} aria-live="polite">
-    <h3>{review ? order ? 'Первый заказ' : 'Сейчас без заказа' : 'Если применить сейчас'}</h3>
+    <h3>{review ? order ? 'Сейчас спишется' : 'Сейчас без списания' : 'Если применить сейчас'}
+      {review && order && <strong>{money(f.orderCost)}</strong>}
+    </h3>
+    {review && !order && <p className={s.reason}>{reason(f)}</p>}
     {f.unitPrice !== undefined && <div className={s.total}>
       <span>{supplier} · {f.orderQuantity} × {money(f.unitPrice)}</span>
-      <strong>{money(f.orderCost)}</strong>
+      {!review && <strong>{money(f.orderCost)}</strong>}
+      {review && !order && <span> = {money(f.orderCost)}</span>}
     </div>}
     {f.orderQuantity > f.requiredQuantity &&
       <p>Оптовый минимум превысит цель на {f.orderQuantity - f.requiredQuantity} шт.</p>}
@@ -234,9 +239,8 @@ function Preview({ rule, calculation: f, review }: { rule: RuleSettings, calcula
     {order && <div className={s.line}>Сверх резерва <b>{money(f.cashBefore - f.orderCost - rule.cashReserve)}</b></div>}
     {riskFacts(f, money).map(([label, value]) => <div key={label} className={s.line}>{label} <b>{value}</b></div>)}
     {order && f.loss > 0 && <p>Риск в пределах ранее подтверждённого убытка.</p>}
-    <p>{reason(f)}</p>
+    {!review && <p>{reason(f)}</p>}
     {!order && f.orderQuantity > 0 && <strong>Без списания. Запас и цена не изменятся.</strong>}
-    {review && <small>Утром и в течение дня магазин проверит запас и сможет повторить заказ без подтверждения. Отключить правило можно в отделе товара.</small>}
   </aside>
 }
 
@@ -269,7 +273,8 @@ function Alternatives({ game, product, rule, calculation, choose, disabled }: Pi
   </section>
 }
 
-function Editor({ game, product, rule, command, disabled, lock, revision, review, done }: Pick<Props, 'game' | 'command' | 'disabled'> & {
+function Editor({ game, product, rule, command, disabled, lock, revision, review, done, back, busy, children }: Pick<Props, 'game' | 'command' | 'disabled'> & {
+  back: () => void, busy: boolean, children: ReactNode
   product: GameSnapshot['stock'][number], rule: AutomationRule | undefined,
   lock: (busy: boolean) => void, revision: number | undefined, review: () => void, done: (message: string) => void
 }) {
@@ -330,8 +335,9 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
   const error = failure && <p role="alert">Не удалось сохранить правило. Проверьте условия и повторите попытку.</p>
   if (revision !== undefined && calculation && validSettings(settings)) {
     return <>
-      <div className={s.product}><h3>{product.name}</h3><strong>{adaptive ? 'Адаптивная цель' : 'Фиксированная цель'}</strong></div>
-      <div className={s.columns}>
+      <div className={s.product}><h2>{product.name}</h2><strong>{adaptive ? 'Адаптивная цель' : 'Фиксированная цель'}</strong></div>
+      <div className={s.reviewDetails} tabIndex={0} role="region" aria-label="Расчёт и условия автозакупки">
+        <Preview rule={settings} calculation={calculation} review />
         <section className={s.conditions}>
           <h3>{rule?.enabled ? 'Применить изменения?' : 'Включить автозакупку?'}</h3>
           <div className={s.line}>Если осталось меньше <b>{threshold} шт.</b></div>
@@ -344,12 +350,16 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
           </>}
           <div className={s.line}>Поставщик <b>{supplier === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'}</b></div>
           {supplier === 'wholesale_market' && <div className={s.line}>Если нужно 1–{min - 1} шт. <b>{fallbacks[fallback]}</b></div>}
+          {children}
         </section>
-        <Preview rule={settings} calculation={calculation} review />
+        <small>Утром и в течение дня магазин проверит запас и сможет повторить заказ без подтверждения. Отключить правило можно в отделе товара.</small>
       </div>
-      {stale && <p role="alert">Данные изменились. Вернитесь к настройкам и проверьте новый расчёт.</p>}
-      {error}
-      <div className={s.actions}>
+      <div className={s.reviewActions}>
+        {stale && <p role="alert">Данные изменились. Вернитесь к настройкам и проверьте новый расчёт.</p>}
+        {error}
+        <button type="button" className={s.secondary} disabled={busy} onClick={back} aria-label="Назад к настройкам">
+          Назад<span> к настройкам</span>
+        </button>
         <button type="button" disabled={disabled || stale || calculation.result === 'range'} onClick={() => save(true)}>
           {rule?.enabled ? 'Применить' : 'Включить'} · {calculation.result === 'order' ?
             'Сейчас ' + money(calculation.orderCost) : 'Без закупки'}
@@ -365,6 +375,7 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
       event.currentTarget.querySelector<HTMLInputElement>('input[name="' + field + '"]')?.focus()
     }
   }}>
+    {children}
     <div className={s.product}>
       <h3>{product.name} · {product.quantity + remaining(game, product.id)} шт.</h3>
       <strong>{rule ? ruleState(rule) : 'Выключено'}</strong>

@@ -96,45 +96,48 @@ function Reset({ game, storeId, productId }: Props) {
     <button type="button" disabled={!send} onClick={() => { notify(''); toggle(true) }}>Сброс адаптации</button>
     {success && <p role="status">{success}</p>}
     {open && <Sheet title="Сброс адаптации" close={close}>
-      <div className={s.reset}>
-        {!reviewing ? <>
-          <h3>Что сбросить?</h3>
-          <div className={s.options}>
-            <button type="button" aria-pressed={scope === 'product'} onClick={() => choose('product')}>
-              Один товар · {labels.product}</button>
-            <button type="button" aria-pressed={scope === 'store'} onClick={() => choose('store')}>
-              {labels.store} · Все {game.stock.length} товаров</button>
-            {network && <button type="button" aria-pressed={scope === 'network'} onClick={() => choose('network')}>
-              Вся сеть · По {game.stock.length} товаров в двух магазинах</button>}
-          </div>
-        </> : <h3>Подтвердите сброс</h3>}
-        <div className={s.warning}>
-          <b>{labels[scope]} · Расчётов к сбросу {count}</b>
-          <p>Дни перестанут участвовать в расчёте спроса{scope !== 'product' && ', в том числе у товаров без правил'}.
-            Адаптивные цели вернутся к начальным значениям.</p>
-        </div>
-        {reviewing && ids.map(id => <section key={id}>
-          <h3>{pointName(id)} · Сохранённые условия</h3>
-          {items.map(item => {
-            const rule = game.automationRules?.find(r => r.storeId === id && r.productId === item.id)
-            const demand = demandFor(game.demandTargets, id, item.id)
-            return <div key={item.id} className={s.line}>
-              <span>{item.name} · Дней {demand?.days ?? 0} → 0</span>
-              <b>{rule?.mode === 'adaptive' ? 'Цель ' + ruleTarget(rule, demand).currentTarget + ' → ' +
-                rule.initialTarget + ' шт.' : rule ? 'Ручная цель ' + rule.initialTarget + ' шт.' : 'Без правила'}</b>
+      <div className={s.resetPanel}>
+        <div className={s.resetDetails} key={review ?? 'choose'} tabIndex={0} role="region"
+          aria-label={reviewing ? 'Последствия сброса' : 'Выбор товаров'}>
+          {!reviewing ? <>
+            <h3>Что сбросить?</h3>
+            <div className={s.options}>
+              <button type="button" aria-pressed={scope === 'product'} onClick={() => choose('product')}>
+                Один товар · {labels.product}</button>
+              <button type="button" aria-pressed={scope === 'store'} onClick={() => choose('store')}>
+                {labels.store} · Все {game.stock.length} товаров</button>
+              {network && <button type="button" aria-pressed={scope === 'network'} onClick={() => choose('network')}>
+                Вся сеть · По {game.stock.length} товаров в двух магазинах</button>}
             </div>
-          })}
-        </section>)}
-        {network && scope !== 'network' && <p>{pointName(other)} · Без изменений.
-          {otherRule && ' ' + product.name + ' · Цель ' +
-            ruleTarget(otherRule, demandFor(game.demandTargets, other, productId)).currentTarget + ' шт.'}</p>}
-        <p>Деньги, запасы, достижения, история и состояние правил сохранятся. Сброс не создаст заказ.</p>
-        <p>{game.phase === 'morning' ? 'Сегодняшняя торговля ещё не началась. Полный обычный день войдёт в расчёт.' :
-          'Начнём собирать спрос заново со следующего полного обычного дня.'}</p>
-        {(stale || error) && !busy && <p role="alert">Данные изменились. Проверьте выбор ещё раз.</p>}
+          </> : <h3>Подтвердите сброс</h3>}
+          <div className={s.warning}>
+            <b>{labels[scope]} · Расчётов к сбросу {count}</b>
+            <p>Спрос начнём считать заново{scope !== 'product' && ', в том числе для товаров без правил'}.
+              Адаптивные цели вернутся к начальным значениям. Сброс не создаст заказ.</p>
+          </div>
+          {reviewing && ids.map(id => <section key={id}>
+            <h3>{pointName(id)} · Сохранённые условия</h3>
+            {items.map(item => {
+              const rule = game.automationRules?.find(r => r.storeId === id && r.productId === item.id)
+              const demand = demandFor(game.demandTargets, id, item.id)
+              return <div key={item.id} className={s.line}>
+                <span>{item.name} · Дней {demand?.days ?? 0} → 0</span>
+                <b>{rule?.mode === 'adaptive' ? 'Цель ' + ruleTarget(rule, demand).currentTarget + ' → ' +
+                  rule.initialTarget + ' шт.' : rule ? 'Ручная цель ' + rule.initialTarget + ' шт.' : 'Без правила'}</b>
+              </div>
+            })}
+          </section>)}
+          {network && scope !== 'network' && <p>{pointName(other)} · Без изменений.
+            {otherRule && ' ' + product.name + ' · Цель ' +
+              ruleTarget(otherRule, demandFor(game.demandTargets, other, productId)).currentTarget + ' шт.'}</p>}
+          <p>Деньги, запасы, достижения, история и состояние правил сохранятся.</p>
+          <p>{game.phase === 'morning' ? 'Сегодняшняя торговля ещё не началась. Полный обычный день войдёт в расчёт.' :
+            'Начнём собирать спрос заново со следующего полного обычного дня.'}</p>
+        </div>
         <div className={s.tools}>
+          {(stale || error) && !busy && <p role="alert">Данные изменились. Проверьте выбор ещё раз.</p>}
           <button type="button" disabled={busy} onClick={close}>Отмена</button>
-          {reviewing && !stale && !error ? <button className={s.danger} type="button" disabled={!send || busy}
+          {reviewing && !stale && !error ? <button key="reset" className={s.danger} type="button" disabled={!send || busy}
             onClick={reset}>Сбросить · {labels[scope]}</button> :
             <button className={s.continue} type="button" disabled={!send || busy}
               onClick={() => { fail(false); confirm(game.revision) }}>Проверить выбор</button>}
