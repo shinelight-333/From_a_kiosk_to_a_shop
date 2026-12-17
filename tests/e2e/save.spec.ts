@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { ask, button, growKiosk, growStore, observe, seed } from './driver'
 
 const cart = { items: [
@@ -31,6 +31,23 @@ async function firstScreen(page: Page, name: string, ...actions: string[]) {
   })
   expect(overlapsScene).toBe(false)
   await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
+}
+
+// До автопрокрутки при клике проверяем также перекрытие закреплёнными панелями.
+async function networkScreen(page: Page, name: string, ...actions: Locator[]) {
+  if (test.info().config.metadata.screenStep !== '22.2') return
+  await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
+  expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name).toBe(true)
+  for (const action of actions) {
+    const result = await action.evaluate(node => {
+      const { left, right, top, bottom, width, height } = node.getBoundingClientRect()
+      const visible = width > 0 && height > 0 && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight
+      const clear = visible && [top + 2, (top + bottom) / 2, bottom - 2].every(y =>
+        node.contains(document.elementFromPoint((left + right) / 2, y)))
+      return { label: node.textContent, top, bottom, visible, clear }
+    })
+    expect.soft(result, name + ' · ' + result.label).toMatchObject({ visible: true, clear: true })
+  }
 }
 
 async function screen(page: Page, name: string) {
@@ -1402,7 +1419,7 @@ test('20.5. П13–П14, П133, П257. Отмена и подтверждени�
   expect(await snapshot()).toEqual(cleared)
 })
 
-test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', { tag: '@22.1' }, async ({ page }) => {
+test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', { tag: ['@22.1', '@22.2'] }, async ({ page }) => {
   const { game, snapshot, development } = await reachStore(page)
   await development.click()
   await button(page, 'Открыть магазин →').click()
@@ -1413,6 +1430,7 @@ test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и 
   await button(page, 'Открыть магазин →').click()
   if (!test.info().project.use.isMobile) await expect(page.locator('dialog canvas')).toBeVisible()
   await screen(page, 'confirm18')
+  await networkScreen(page, 'open-store', page.getByRole('button', { name: /^Вложить/ }), button(page, 'Отложить'))
   await page.getByRole('button', { name: /^Вложить/ }).click()
   await expect(page.getByText(/Открытие завтра/)).toBeVisible()
   await page.reload()
@@ -1902,7 +1920,8 @@ async function reachNetwork(page: Page, fixedSecondStore = false, copyRule = fal
   }
   await click('Проверить открытие')
   const pay = button(page, 'Вложить 15 000 ₽ · открыть завтра')
-  await expect(pay).toBeInViewport({ ratio: 1 })
+  await networkScreen(page, 'open-network', pay, button(page, 'Отложить'))
+  await expect.soft(pay).toBeInViewport({ ratio: 1 })
   await screen(page, 'confirm18-3')
   await pay.click()
   const pending = page.getByText('Магазин № 2 · Открытие завтра')
@@ -1998,12 +2017,15 @@ test('19.6. П107, П114, П229. Копия после перезагрузки,
   expect(await snapshot()).toEqual(paid)
 })
 
-test('18.3. П102–П106, П108, П331–П334. Распределение, откат, повторная загрузка и первая закупка', async ({ page }) => {
+test('18.3. П102–П106, П108, П331–П334. Распределение, откат, повторная загрузка и первая закупка', { tag: '@22.2' }, async ({ page }) => {
   const { click, run, snapshot } = await reachNetwork(page)
+  await networkScreen(page, 'second-morning', button(page, 'Магазин № 1'), button(page, 'Магазин № 2'),
+    button(page, 'Начать торговлю в сети'), button(page, 'Автозакупки'))
   await click('Магазин № 1')
   await expect(page.getByRole('heading', { name: 'Магазин № 1' })).toBeVisible()
-  await expect(button(page, 'Начать торговлю в сети')).toBeInViewport({ ratio: 1 })
-  await expect(button(page, 'Автозакупки')).toBeInViewport({ ratio: 1 })
+  await networkScreen(page, 'first-morning-network', button(page, 'Начать торговлю в сети'), button(page, 'Автозакупки'))
+  await expect.soft(button(page, 'Начать торговлю в сети')).toBeInViewport({ ratio: 1 })
+  await expect.soft(button(page, 'Автозакупки')).toBeInViewport({ ratio: 1 })
   await click('Начать торговлю в сети')
   await expect(button(page, 'Пауза')).toBeVisible()
   await run('finish_trading', {}, 'both')
@@ -2016,7 +2038,7 @@ test('18.3. П102–П106, П108, П331–П334. Распределение, о�
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('18.4. П110–П112. Корзины, четыре очереди, общий день, пауза и восстановление режима', async ({ page }) => {
+test('18.4. П110–П112. Корзины, четыре очереди, общий день, пауза и восстановление режима', { tag: '@22.2' }, async ({ page }) => {
   const { click, snapshot, stocked } = await reachNetwork(page)
   const view = () => page.evaluate(() => (window as unknown as {
     currentView: import('../../src/contracts/save').SaveView
@@ -2038,6 +2060,8 @@ test('18.4. П110–П112. Корзины, четыре очереди, общи
   await click('Закупка')
   await expect(page.locator('#qty-milk')).toHaveValue('7')
   await click('Сеть')
+  await networkScreen(page, 'network-morning', button(page, 'Разделы · Магазин № 1'),
+    button(page, 'Разделы · Магазин № 2'), button(page, 'Начать торговлю в сети'))
   await click('Разделы · Магазин № 2')
   await screen(page, 'sections18-4')
   await click('Журнал магазина →')
@@ -2056,6 +2080,8 @@ test('18.4. П110–П112. Корзины, четыре очереди, общи
   expect(paused.network!.activity[1].purchased).toBe(398000)
   expect(paused.network!.activity.reduce((sum, a) => sum + a.revenue, 0)).toBe(state.revenue)
   await screen(page, 'network18-4')
+  await networkScreen(page, 'network-pause', button(page, 'Магазин № 1'), button(page, 'Магазин № 2'),
+    button(page, 'Продолжить'), button(page, 'Завершить день'))
   await page.getByRole('article', { name: 'Магазин № 2' }).getByRole('button', { name: /ещё|Принято поставок/ }).click()
   const alerts = page.getByRole('dialog', { name: 'Магазин № 2' })
   await expect(alerts).toContainText('На закупки сегодня потрачено')
@@ -2073,7 +2099,9 @@ test('18.4. П110–П112. Корзины, четыре очереди, общи
     }
   }
   await expect.poll(async () => (await view()).network?.mode).toBe('store_002')
-  await expect(button(page, 'История визитов')).toBeInViewport({ ratio: 1 })
+  await networkScreen(page, 'second-pause', button(page, 'Сеть'), button(page, 'История визитов'),
+    button(page, 'Продолжить'), button(page, 'Завершить день'))
+  await expect.soft(button(page, 'История визитов')).toBeInViewport({ ratio: 1 })
   await screen(page, 'hall18-4')
   await click('История визитов')
   const history = page.getByRole('dialog', { name: 'История визитов' })
@@ -2111,7 +2139,7 @@ test('18.4. П110–П112. Корзины, четыре очереди, общи
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('18.5. Перевод, откат, журнал, сравнение за период и сверка обеих касс', async ({ page }) => {
+test('18.5. Перевод, откат, журнал, сравнение за период и сверка обеих касс', { tag: '@22.2' }, async ({ page }) => {
   const { click, run, snapshot } = await reachNetwork(page, true)
   const esc = () => page.keyboard.press('Escape')
   const launch = () => click('Перевод между магазинами')
@@ -2151,12 +2179,14 @@ test('18.5. Перевод, откат, журнал, сравнение за п
   const send = dialog.getByRole('button', { name: /^Перевести .*из № 1 в № 2/ })
   await expect(send).toBeEnabled()
   await screen(page, 'transfer18-5')
+  await networkScreen(page, 'transfer', field, button(page, 'Поменять направление'), send, button(page, 'Отмена'))
   await click('Отмена')
   expect(await snapshot()).toEqual(before)
   await launch()
   await field.fill('2000')
   await send.click()
   await expect(dialog).toContainText('Переведено')
+  await networkScreen(page, 'transferred', button(page, 'Обе стороны перевода →'), button(page, 'Готово'))
   const after = await snapshot()
   expect(after).toMatchObject({ cashBalance: before.cashBalance - 200000,
     second: { cashBalance: before.second!.cashBalance + 200000 }, personalBalance: before.personalBalance,
