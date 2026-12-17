@@ -1,5 +1,5 @@
 import { kopecks } from '@shared/money'
-import type { CommandResult, PlayerAction, SimulationStart, Visit } from '@shared/economy'
+import type { CommandResult, PlayerAction, SimulationStart, SimulationStop, Visit } from '@shared/economy'
 import type { ProductId } from '@shared/product'
 import { CATALOG } from '@domain/catalog'
 import type { DemandObservation } from '@domain/adaptation/target'
@@ -38,7 +38,7 @@ function start(gameId: string, catalog: Catalog) {
   return tx
 }
 
-function signature(action: PlayerAction | SimulationStart) {
+function signature(action: PlayerAction | SimulationStart | SimulationStop) {
   // Порядок свойств объекта не меняет смысл повторно доставленной команды.
   return JSON.stringify(action, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value)
@@ -140,7 +140,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     return true
   }
 
-  function previousResult(commandId: string, input: PlayerAction | SimulationStart): CommandResult | undefined {
+  function previousResult(commandId: string, input: PlayerAction | SimulationStart | SimulationStop): CommandResult | undefined {
     const previous = commands.get(commandId)
     if (!previous) return
     if (previous.signature === signature(input)) return structuredClone(previous.result)
@@ -149,10 +149,15 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
   }
 
   async function saveSimulationResult(request: SimulationStart, result: CommandResult, delta: Delta,
-    save: (delta: Delta) => Promise<void>) {
+    save: (delta: Delta) => Promise<void>, stopId?: string) {
     const record = { signature: signature(request), result }
+    if (stopId) {
+      delta.stopResult = { signature: signature({ name: 'stop_simulation', simulationId: result.commandId }),
+        result: { ...result, commandId: stopId } }
+    }
     await save({ ...delta, simulationResult: record })
     commands.set(result.commandId, structuredClone(record))
+    if (delta.stopResult) commands.set(delta.stopResult.result.commandId, structuredClone(delta.stopResult))
     return result
   }
 

@@ -1,5 +1,8 @@
-import { expect, it } from 'vitest'
-import { isSimulationRequest } from '@contracts/economy'
+import { expect, it, vi } from 'vitest'
+import { isSimulationRequest, isStopRequest } from '@contracts/economy'
+import { SimulationRun } from '@worker/simulation'
+import type { CommandResult, SimulationProgress, SimulationState } from '@shared/economy'
+import { validateSave } from '@application/persistence/validate'
 import { PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { firstMorning } from '@application/game/first-morning'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
@@ -61,7 +64,8 @@ it('21.1. П15. После паузы и загрузки обрабатывае
   game.command('close:1:cmd_rest', { name: 'finish_trading' })
   expect(resumed.progress()).toEqual(game.progress())
   expect(resumed.delta(0).entries.slice(0, history.length)).toEqual(history)
-  expect(writes[0]?.nextVisit).toBe(8)
+  expect(writes[0]?.simulation?.nextVisit).toBe(7)
+  expect(writes[1]?.nextVisit).toBe(8)
   const rows = writes.flatMap(delta => delta.entries)
   expect(rows.every(row => row.executionMode === 'simulation')).toBe(true)
   expect(rows.filter(row => 'visit' in row)).toHaveLength(game.progress().plan.length - 7)
@@ -86,7 +90,7 @@ it('21.1. После закрытого вечера открывается од
     () => ({ plan, offers: next.day.offers, random: [] }))
   expect(result.status).toBe('accepted')
   expect(writes.filter(d => d.morning)).toHaveLength(1)
-  expect(writes[0]?.morning?.plan).toEqual(plan)
+  expect(writes[1]?.morning?.plan).toEqual(plan)
   expect(game.dayEntries(1)).toEqual(previous)
   expect(game.snapshot()).toMatchObject({ day: 2, phase: 'evening' })
   expect(game.dayEntries(2).filter(e => e.type === 'day_closed')).toHaveLength(1)
@@ -157,7 +161,7 @@ it('21.2. П207. Семь дней с паузы совпадают с обыч�
   }, () => prepareMorning({ ...game.progress(), savedAt, random: actualRandom }))
   expect(result.simulation).toEqual({ firstDay: 1, lastDay: 7, requestedDays: 7, completedDays: 7,
     stopReason: 'completed', missingCash: 0 })
-  expect(writes[0]?.nextVisit).toBe(8)
+  expect(writes[1]?.nextVisit).toBe(8)
   expect(writes.flatMap(d => d.morning ? [d.morning] : [])).toEqual(mornings)
   expect(actualRandom).toEqual(normalRandom)
   expect(game.progress()).toEqual(normal.progress())
@@ -175,5 +179,114 @@ it('21.2. При ошибке записи вечера нет подтверж�
       if (delta.closed) throw new Error('Сбой записи')
     }, unexpectedMorning)).rejects.toThrow('Сбой записи')
     expect(game.result('cmd_error')).toBeNull()
+  }
+})
+
+it('21.3. П139. Во время записи таймер передаёт только подтверждённый прогресс, остановка подтверждается один раз', async () => {
+  vi.useFakeTimers()
+  const game = morning()
+  const updates: SimulationProgress[] = []
+  const replies: CommandResult[] = []
+  const run = new SimulationRun('cmd_run', state => updates.push(state))
+  const reply = (result: CommandResult) => { replies.push(result) }
+  try {
+    const result = await simulatePeriod(game, run.id, request(game), async delta => {
+      expect(replies).toHaveLength(0)
+      if (delta.simulation?.status === 'paused') {
+        expect(updates.at(-1)?.stopping).toBe(true)
+        expect(game.result(run.id)).toBeNull()
+      } else if (delta.nextVisit === 1) {
+        vi.advanceTimersByTime(1000)
+        expect(updates).toHaveLength(5)
+        expect(updates.every(row => row.processedVisits === 0)).toBe(true)
+        expect(run.requestStop('cmd_old', 'cmd_wrong', reply)).toBe('wrong_simulation')
+        expect(run.requestStop(run.id, 'cmd_stop', reply)).toBeUndefined()
+        expect(run.requestStop(run.id, 'cmd_again', reply)).toBe('stop_pending')
+      }
+    }, unexpectedMorning, run)
+    run.finish(game.snapshot().revision, result)
+    expect(replies).toMatchObject([{ commandId: 'cmd_stop', status: 'accepted', simulation: { stopReason: 'user' } }])
+    expect(updates.at(-1)).toMatchObject({ status: 'paused', stopping: false, processedVisits: 1, percent: 0 })
+    const count = updates.length
+    vi.advanceTimersByTime(1000)
+    expect(updates).toHaveLength(count)
+  } finally {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+  }
+})
+
+it('21.3. П232. Сохранение после паузы различает визиты до запуска и в периоде, повреждение позиции выявляется', async () => {
+  const game = morning()
+  game.command('cmd_open', { name: 'start_trading' })
+  for (let i = 0; i < 7; i++) game.serveNext()
+  game.command('cmd_pause', { name: 'pause_trading' })
+  const writes: Delta[] = []
+  const control = { stopId: '', confirmed(state: SimulationState) {
+    if (state.processedVisits === 13) control.stopId = 'cmd_stop'
+  } }
+  const result = await simulatePeriod(game, 'cmd_partial', { ...request(game), days: 7 }, async delta => {
+    writes.push(delta)
+  }, unexpectedMorning, control)
+  expect(result.simulation).toMatchObject({ stopReason: 'user', completedDays: 0 })
+  const simulation = writes.at(-1)!.simulation!
+  expect(simulation).toMatchObject({ nextVisit: 20, totalVisits: 50, processedVisits: 13,
+    processedOperations: 11, receipts: 11, status: 'paused', phase: 'trading' })
+  const random = ['attendance_store_001', 'customers_store_001', 'supplier_offers']
+    .map((streamId, i) => ({ streamId, ...randomStream(new Uint32Array([1, 2, 3, i + 4])).state }))
+  const saved = { ...game.progress(), savedAt: '2026-01-01T00:00:00.000Z', random, simulation }
+  validateSave(saved)
+  const restored = restoreKiosk(saved, { history: game.delta(0).entries,
+    commands: [['cmd_partial', writes.at(-1)!.simulationResult!], ['cmd_stop', writes.at(-1)!.stopResult!]] })
+  expect(restored.previousResult('cmd_stop', { name: 'stop_simulation', simulationId: 'cmd_partial' }))
+    .toEqual({ ...result, commandId: 'cmd_stop' })
+  expect(restored.previousResult('cmd_stop', { name: 'stop_simulation', simulationId: 'cmd_other' })?.status)
+    .toBe('conflict')
+  for (const change of [{ nextVisit: 19 }, { completedDays: 1 }, { lastConfirmedSequence: 0 }, { receipts: 14 }]) {
+    expect(() => validateSave({ ...saved, simulation: { ...simulation, ...change } })).toThrow(/Позиция симуляции/)
+  }
+})
+
+it('21.3. Ошибка записи паузы не отправляет успешный ответ или подтверждённую остановку', async () => {
+  const game = morning()
+  const updates: SimulationProgress[] = []
+  const replies: CommandResult[] = []
+  const run = new SimulationRun('cmd_run', state => updates.push(state))
+  try {
+    await expect(simulatePeriod(game, run.id, request(game), async delta => {
+      if (delta.simulation?.status === 'paused') throw new Error('Сбой паузы')
+      if (delta.nextVisit === 1) run.requestStop(run.id, 'cmd_stop', reply => replies.push(reply))
+    }, unexpectedMorning, run)).rejects.toThrow('Сбой паузы')
+  } finally {
+    run.finish(updates.at(-1)!.revision)
+  }
+  expect(replies).toMatchObject([{ status: 'refused', reason: 'save_failed' }])
+  expect(updates.some(state => state.status === 'paused')).toBe(false)
+  expect(game.result(run.id)).toBeNull()
+})
+
+it('21.3. Остановка между днями не открывает следующее утро, а окончание срока имеет приоритет', async () => {
+  for (const days of [1, 7]) {
+    const game = morning()
+    const control = { stopId: '', confirmed: () => {} }
+    const writes: Delta[] = []
+    const result = await simulatePeriod(game, 'cmd_evening', { ...request(game), days }, async delta => {
+      writes.push(delta)
+      if (delta.entries.some(e => e.type === 'day_closed')) control.stopId = 'cmd_stop'
+    }, unexpectedMorning, control)
+    expect(result.simulation).toMatchObject({ completedDays: 1, stopReason: days === 1 ? 'completed' : 'user' })
+    expect(writes.at(-1)?.simulation).toMatchObject({ completedDays: 1, phase: 'evening', day: 1,
+      status: days === 1 ? 'completed' : 'paused' })
+    expect(game.dayEntries(1).filter(e => e.type === 'day_closed')).toHaveLength(1)
+  }
+})
+
+it('21.3. Команда остановки привязана к запуску и имеет собственный идентификатор', () => {
+  const payload = { name: 'stop_simulation', simulationId: 'cmd_run' }
+  const envelope = { type: 'command', commandId: 'cmd_stop', protocolVersion: PROTOCOL_VERSION,
+    sessionId: 'session', gameId: 'simulation', requestId: 'request', messageId: 'message', payload }
+  expect(isStopRequest(envelope)).toBe(true)
+  for (const change of [{ simulationId: '' }, { simulationId: 'cmd_stop' }, { days: 1 }]) {
+    expect(isStopRequest({ ...envelope, payload: { ...payload, ...change } })).toBe(false)
   }
 })

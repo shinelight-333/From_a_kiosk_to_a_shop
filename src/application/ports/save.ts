@@ -2,7 +2,7 @@ import type { NetworkMode, StoreActivity } from '@shared/network'
 import type { AdaptationState, DemandObservation } from '@domain/adaptation/target'
 import type { DailySummary } from '../reconciliation/daily'
 import type { Day, Entry } from '../journal/ledger'
-import type { CommandResult, Visit, VisitResult } from '@shared/economy'
+import type { CommandResult, SimulationState, Visit, VisitResult } from '@shared/economy'
 
 export interface CommandRecord {
   signature: string
@@ -29,7 +29,9 @@ export interface MorningPlan {
 }
 
 export interface Delta {
+  simulation?: SimulationState
   simulationResult?: CommandRecord
+  stopResult?: CommandRecord
   adaptationStates?: AdaptationState[]
   demandObservations?: DemandObservation[]
   summary?: DailySummary | undefined
@@ -50,6 +52,7 @@ export interface RandomState {
 }
 
 export interface SavedGame extends Progress {
+  simulation?: SimulationState
   mode?: NetworkMode
   activity?: [StoreActivity, StoreActivity]
   needsAudit?: boolean

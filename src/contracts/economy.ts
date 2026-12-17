@@ -1,6 +1,6 @@
 import { decisions, levels, modes, sources, titles, views, type JournalRequest } from '@shared/journal'
 import { validSimulationDays } from '@shared/economy'
-import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationStart, Speed, SupplierId } from '@shared/economy'
+import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationStart, SimulationStop, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import { validRuleInput, type AutomationRule } from '@shared/automation'
@@ -254,6 +254,14 @@ function commandId(value: unknown) {
 }
 
 type SimulationRequest = Envelope & { type: 'command', commandId: string, payload: SimulationStart }
+export type StopRequest = Envelope & { type: 'command', commandId: string, payload: SimulationStop }
+
+export function isStopRequest(value: unknown): value is StopRequest {
+  if (!envelope(value) || value.type !== 'command' || !commandId(value.commandId)) return false
+  const action = value.payload
+  return record(action) && action.name === 'stop_simulation' && fields(action, 'simulationId') &&
+    commandId(action.simulationId) && action.simulationId !== value.commandId
+}
 
 export function isSimulationRequest(value: unknown): value is SimulationRequest {
   if (!envelope(value) || value.type !== 'command' || !commandId(value.commandId)) return false

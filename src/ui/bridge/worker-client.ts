@@ -5,7 +5,7 @@ import type { AccountRow } from '@contracts/world'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { record } from '@contracts/economy'
-import type { CommandResult, PlayerAction } from '@shared/economy'
+import type { CommandResult, PlayerAction, SimulationProgress, SimulationStart, SimulationStop } from '@shared/economy'
 
 export function connect(worker: Worker, update: (view: SaveView) => void,
   status: (text: string) => void, fail: (error: SaveFailure) => void) {
@@ -18,6 +18,16 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
   let timer = window.setTimeout(unavailable, 15_000)
   worker.onerror = worker.onmessageerror = unavailable
   worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (record(data) && data.type === 'simulation_progress') {
+      if (!view?.snapshot || data.protocolVersion !== PROTOCOL_VERSION || data.sessionId !== view.sessionId ||
+        data.gameId !== view.snapshot.gameId || !record(data.payload) || data.payload.gameId !== data.gameId ||
+        typeof data.payload.id !== 'string' || typeof data.payload.revision !== 'number' ||
+        data.payload.revision < (view.simulation?.revision ?? view.snapshot.revision)) return
+      view = { ...view, simulation: data.payload as unknown as SimulationProgress }
+      delete view.feedback
+      update(view)
+      return
+    }
     if (record(data) && data.protocolVersion === PROTOCOL_VERSION && typeof data.requestId === 'string') {
       const receive = queries.get(data.requestId)
       if (receive) {
@@ -71,7 +81,7 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
       sessionId: view?.sessionId, gameId: view?.snapshot?.gameId ?? null, confirmed: name === 'restart' })
   }
   post('open')
-  function command(payload: PlayerAction, done?: (result: CommandResult) => void) {
+  function command(payload: PlayerAction | SimulationStart | SimulationStop, done?: (result: CommandResult) => void) {
     if (!view?.owner || !view.snapshot) return
     const requestId = crypto.randomUUID()
     if (done) callbacks.set(requestId, done)
@@ -81,7 +91,8 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
   }
   let stopping = false
   function visibility() {
-    if (!stopping && document.hidden && view?.owner && view.snapshot?.phase === 'trading' && !view.snapshot.isPaused) {
+    if (!stopping && document.hidden && view?.owner && view.simulation?.status !== 'running' &&
+      view.snapshot?.phase === 'trading' && !view.snapshot.isPaused) {
       stopping = true
       command({ name: 'pause_trading' }, () => { stopping = false })
     }

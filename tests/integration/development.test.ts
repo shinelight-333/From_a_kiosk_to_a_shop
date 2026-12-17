@@ -11,7 +11,8 @@ import { changePrice } from '@domain/inventory/stock'
 import { financials, withdraw } from '@domain/finance/kiosk'
 import { expect, it } from 'vitest'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
-import { simulatePeriod } from '@application/simulation/day'
+import { simulatePeriod, type SimulationControl } from '@application/simulation/day'
+import { progress } from '@worker/simulation'
 import type { Delta } from '@application/ports/save'
 import { validateSave } from '@application/persistence/validate'
 import { planVisits } from '@domain/customers/visits'
@@ -1711,7 +1712,7 @@ it('20.6. П125, П132, П181. Обе цели сохраняются до по�
   expect(resumed.reconciliation().ok).toBe(true)
 })
 
-it('21.1. П209. Обе последние продажи в 118 000 мс и автопоставки предшествуют общему закрытию', async () => {
+function lastSales() {
   const game = openNetwork(networkEvening())
   const stores = [FIRST, SECOND]
   nextNetwork(game, Array.from({ length: 6 }, (_, i) => stores.map(storeId => ({
@@ -1728,6 +1729,11 @@ it('21.1. П209. Обе последние продажи в 118 000 мс и а�
   for (const point of [morning, morning.second!]) {
     expect(point.stock.find(item => item.id === 'milk')?.quantity).toBe(20)
   }
+  return game
+}
+
+it('21.1. П209. Обе последние продажи в 118 000 мс и автопоставки предшествуют общему закрытию', async () => {
+  const game = lastSales()
   const normal = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
   normal.command('open:11:cmd_sim', { name: 'start_trading' })
   normal.command('close:11:cmd_sim', { name: 'finish_trading' })
@@ -1739,12 +1745,62 @@ it('21.1. П209. Обе последние продажи в 118 000 мс и а�
   const events = writes.flatMap(d => d.entries)
   expect(events.every(e => e.executionMode === 'simulation')).toBe(true)
   expect(events.filter(e => e.gameTimeMs === 118000).map(e => [e.storeId, e.type])).toEqual(
-    stores.flatMap(id => [[id, 'sale'], [id, 'rule_checked'], [id, 'purchase']]))
+    [FIRST, SECOND].flatMap(id => [[id, 'sale'], [id, 'rule_checked'], [id, 'purchase']]))
   expect(writes.filter(d => d.entries.some(e => e.type === 'purchase')).map(d => d.entries.map(e => e.type)))
     .toEqual([['rule_checked', 'purchase'], ['rule_checked', 'purchase']])
   expect(events.filter(e => e.type === 'day_closed')).toHaveLength(1)
   expect(writes.at(-1)?.demandObservations).toHaveLength(20)
   expect(writes.at(-1)?.stores).toEqual(normal.delta(0).stores)
+  expect(game.reconciliation().ok).toBe(true)
+})
+
+it('21.3. П208. Остановка во время чека дожидается автопоставки и оставляет следующий визит с тем же временем', async () => {
+  const game = lastSales()
+  const writes: Delta[] = []
+  const control: SimulationControl = { confirmed: () => {} }
+  const result = await simulatePeriod(game, 'cmd_last', { name: 'start_simulation', days: 7, confirmed: true,
+    expectedRevision: game.snapshot().revision }, async delta => {
+    writes.push(delta)
+    if (delta.nextVisit === 11 && delta.entries.some(e => e.type === 'sale')) {
+      expect(delta.day.pendingRuleChecks).toHaveLength(1)
+      control.stopId = 'cmd_stop'
+    }
+  }, () => { throw new Error('Лишнее утро') }, control)
+  expect(result.simulation).toMatchObject({ stopReason: 'user', completedDays: 0 })
+  expect(writes.slice(-3).map(d => d.entries.map(e => e.type))).toEqual([
+    ['sale'], ['rule_checked', 'purchase'], [],
+  ])
+  expect(writes.at(-1)?.simulation).toMatchObject({ status: 'paused', stopCommandId: 'cmd_stop',
+    processedVisits: 11, nextVisit: 11, totalVisits: 12, receipts: 11, supplies: 1, processedOperations: 12,
+    gameTimeMs: 118000, lastConfirmedSequence: game.lastEventSequence() })
+  expect(game.snapshot()).toMatchObject({ phase: 'trading', isPaused: true, accrued: 0 })
+  expect(game.snapshot().pendingRuleChecks).toBeUndefined()
+  expect(game.nextServiceTime()).toBe(118000)
+  expect(game.reconciliation().ok).toBe(true)
+})
+
+it('21.3. П232, П259. Отказы сохраняют позицию 96 из 240 отдельно от 12 закрытых дней из 30', async () => {
+  const game = openNetwork(networkEvening())
+  const control: SimulationControl = { confirmed: state => {
+    if (state.completedDays === 12 && state.nextVisit === 96) control.stopId = 'cmd_stop'
+  } }
+  const writes: Delta[] = []
+  let mornings = 0
+  await simulatePeriod(game, 'cmd_month', { name: 'start_simulation', days: 30, confirmed: true,
+    expectedRevision: game.snapshot().revision }, async d => { writes.push(d) }, () => ({
+    plan: ++mornings === 13 ? Array.from({ length: 240 }, (_, i) => ({
+      ...visit('refused_' + i, [['milk', 1]]), serviceTimeMs: 6000 + Math.floor(i / 2) * 900,
+      storeId: i % 2 ? SECOND : FIRST,
+    })) : [], offers: firstDayOffers(game.snapshot().stock), random: [],
+  }), control)
+  expect(mornings).toBe(13)
+  const last = writes.at(-1)!.simulation!
+  expect(progress(last)).toMatchObject({ startDay: 11, day: 23, completedDays: 12, requestedDays: 30,
+    percent: 40, nextVisit: 96, totalVisits: 240, processedVisits: 96, receipts: 0, status: 'paused' })
+  expect(last.totalVisits - last.nextVisit).toBe(144)
+  expect(game.dayEntries(23).filter(e => e.type === 'visit_refused')).toHaveLength(96)
+  expect(game.dayEntries(23).some(e => e.type === 'maintenance_accrual' || e.type === 'day_closed')).toBe(false)
+  expect(last.processedOperations).toBe(writes.flatMap(d => d.entries).filter(e => 'sequence' in e).length)
   expect(game.reconciliation().ok).toBe(true)
 })
 

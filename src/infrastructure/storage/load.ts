@@ -208,7 +208,12 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const { phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence } = game
   const { cashBalance, maintenanceDebt, paidReceiptCount, supplyCount } = store
   const { nextVisit, closed, revenue, accrued, costOfGoodsSold } = progress
+  const simulation = game.simulationId === undefined ? undefined :
+    await db.table('simulations').get([gameId, game.simulationId])
+  check(game.simulationId === undefined || (simulation && simulation.id === game.simulationId),
+    'Не найдена сохранённая позиция симуляции.')
   return {
+    ...(simulation ? { simulation } : {}),
     ...(adaptationStates.length ? { adaptationStates } : {}),
     ...(isNetworkMode(mode) ? { mode } : {}),
     ...(activity ? { activity } : {}),

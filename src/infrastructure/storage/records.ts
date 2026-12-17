@@ -30,6 +30,10 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
   const scope = { gameId, storeId, day }
   const reason = !previous ? 'game_created' : entries.some(row => row.type === 'day_closed')
     ? 'day_closed' : entries.some(row => 'sequence' in row) ? 'economic_action' : 'command_completed'
+  if (delta.simulation) {
+    await db.table('simulations').put(delta.simulation)
+    await db.table('activeSessions').update(gameId, { lastActivityAt: Date.now() })
+  }
   if (delta.morning) await writePlan(db, { day: state, ...delta.morning })
   if (state.recovery) {
     const { id, batchId, items, ...terms } = state.recovery
@@ -44,6 +48,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
   }
   await db.table('games').put({
     id: gameId, schemaVersion: 1, rulesVersion: '1.0.0', status: 'active', savedAt,
+    ...(delta.simulation ? { simulationId: delta.simulation.id } : {}),
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
     player: { personalBalance }, business: { stage: state.second ? 'network' : isStore(state) ? 'store' : 'kiosk', recoveryId: state.recovery?.id, regularDays: state.regularDays },
@@ -94,9 +99,8 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
       ...(reason === 'day_closed' ? { systemKey: 'close_day:day_' + day } : {}) })
   }
   // Результат всего запуска и последнее закрытие подтверждаются одной транзакцией.
-  if (delta.simulationResult) {
-    const record = delta.simulationResult
-    await db.table('commands').add({ gameId, id: record.result.commandId, ...record })
+  for (const record of [delta.simulationResult, delta.stopResult]) {
+    if (record) await db.table('commands').add({ gameId, id: record.result.commandId, ...record })
   }
   if (entries.some(e => e.type === 'adaptation_reset') || delta.demandObservations?.length) {
     if (!delta.adaptationStates?.length) throw new SaveError('corrupt', 'Отсутствуют итоги расчёта спроса.')

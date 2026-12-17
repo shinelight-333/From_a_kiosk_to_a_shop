@@ -2,12 +2,15 @@ import { isNetworkMode, SECOND } from '@shared/network'
 import { firstMorning } from '@application/game/first-morning'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
 import { completeChecks, serveUntil, simulatePeriod } from '@application/simulation/day'
+import { nextPosition } from '@application/simulation/progress'
+import type { CommandResult } from '@shared/economy'
+import { progress, SimulationRun } from './simulation'
 import { feedback, outcome, visibleFloor } from './street'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
 import { snapshot } from '@application/journal/ledger'
 import { balanced, validateSave } from '@application/persistence/validate'
 import { SaveError, type Delta, type SavedGame } from '@application/ports/save'
-import { isEconomyRequest, isSimulationRequest, record } from '@contracts/economy'
+import { isEconomyRequest, isSimulationRequest, isStopRequest, record } from '@contracts/economy'
 import type { Feedback, SaveMessage, SaveView } from '@contracts/save'
 import { isSnapshotQuery, PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { prepareMorning } from '@infrastructure/random/morning'
@@ -38,6 +41,7 @@ export function persistentWorker(notify: Notify) {
   let store: SaveStore
   let current: Session | null = null
   let kiosk: Kiosk | null = null
+  let running: SimulationRun | undefined
   let channel: BroadcastChannel | undefined
   let failed = false
   let usage: number | null = null
@@ -60,7 +64,9 @@ export function persistentWorker(notify: Notify) {
       secondFloor: visibleFloor(save, SECOND),
       secondTotal: save.plan.filter(visit => visit.storeId === SECOND).length,
     }
-    return { street, ...(network ? { network } : {}), needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
+    const run = save?.simulation
+    const simulation = run && progress(run.status === 'running' && owner() && !running ? { ...run, status: 'paused' } : run)
+    return { street, ...(simulation ? { simulation } : {}), ...(network ? { network } : {}), needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
       snapshot: save ? snapshot(save.day, save.adaptationStates) : null, savedAt: save?.savedAt ?? '',
       total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
   }
@@ -93,7 +99,11 @@ export function persistentWorker(notify: Notify) {
       if (!game.reconciliation().ok) current.save.needsAudit = true
       else {
         const active = current
-        await completeChecks(game, delta => commit(active, delta))
+        await completeChecks(game, delta => {
+          const run = active.save.simulation
+          if (run?.status === 'running') delta.simulation = nextPosition(run, delta)
+          return commit(active, delta)
+        })
         kiosk = game
         signal()
       }
@@ -228,7 +238,7 @@ export function persistentWorker(notify: Notify) {
     if (isSnapshotQuery(data) && !('sessionId' in data) && !('gameId' in data)) {
       return { ...reply, type: 'query_result', payload: snapshot(day, active.save.adaptationStates) }
     }
-    if (!isEconomyRequest(data) && !isSimulationRequest(data)) return error('invalid_request')
+    if (!isEconomyRequest(data) && !isSimulationRequest(data) && !isStopRequest(data)) return error('invalid_request')
     if (data.gameId !== day.gameId || data.sessionId !== sessionId) return error('wrong_session')
     if (data.type === 'command' && !owner()) return error('read_only')
     if (data.type === 'query' && data.payload.name === 'get_game_snapshot') {
@@ -260,13 +270,33 @@ export function persistentWorker(notify: Notify) {
     }
     const game = kiosk
     const save = (delta: Delta) => commit(active, delta)
+    if (isStopRequest(data)) {
+      const payload = game.previousResult(data.commandId, data.payload) ?? {
+        commandId: data.commandId, status: 'refused', reason: 'simulation_inactive',
+        processedRevision: day.revision, operationIds: [],
+      }
+      return { ...reply, type: 'command_result', commandId: data.commandId, payload }
+    }
     if (isSimulationRequest(data)) {
       const before = game.snapshot()
       if (clock.running && !game.result(data.commandId)) return error('pause_required')
-      const result = await simulatePeriod(game, data.commandId, data.payload, save, () => prepareMorning(active.save))
+      const run = new SimulationRun(data.commandId, payload => notify({
+        type: 'simulation_progress', protocolVersion: PROTOCOL_VERSION, sessionId, gameId: day.gameId, payload,
+      }))
+      running = run
+      let result: CommandResult | undefined
+      try {
+        result = await simulatePeriod(game, data.commandId, data.payload, save, () => prepareMorning(active.save), run)
+      } finally {
+        running = undefined
+        run.finish(active.save.day.revision, result)
+      }
       const after = game.snapshot()
       const response = { ...reply, commandId: data.commandId, revision: after.revision }
-      if (before.revision === after.revision) return { ...response, type: 'command_result', payload: result }
+      if (before.revision === after.revision) {
+        if (result.simulation?.stopReason === 'user') show()
+        return { ...response, type: 'command_result', payload: result }
+      }
       restored = false
       signal()
       show()
@@ -379,6 +409,27 @@ export function persistentWorker(notify: Notify) {
   }
 
   return (data: unknown, send: (reply: unknown) => void) => {
+    // Установка флага не запускает вторую задачу с правом записи. Через общую
+    // очередь запрос остановки дошёл бы только после окончания всего периода.
+    if (running && (isStopRequest(data) || isSimulationRequest(data) ||
+      (isEconomyRequest(data) && data.type === 'command'))) {
+      const reply = (payload: CommandResult) => send({
+        protocolVersion: PROTOCOL_VERSION, type: 'command_result', gameId: data.gameId, sessionId,
+        messageId: crypto.randomUUID(), requestId: data.requestId, commandId: data.commandId,
+        revision: payload.processedRevision, payload,
+      })
+      const day = current?.save.day
+      const deny = (reason: string) => reply({ commandId: data.commandId, status: 'refused', reason,
+        processedRevision: day?.revision ?? 0, operationIds: [] })
+      if (!day || data.gameId !== day.gameId || data.sessionId !== sessionId) return deny('wrong_session')
+      if (!owner() || failed) return deny('read_only')
+      if (!isStopRequest(data)) return deny('simulation_running')
+      const previous = kiosk?.previousResult(data.commandId, data.payload)
+      if (previous) return reply(previous)
+      const reason = running.requestStop(data.payload.simulationId, data.commandId, reply)
+      if (reason) deny(reason)
+      return
+    }
     enqueue(async () => {
       try {
         const reply = await process(data)

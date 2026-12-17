@@ -1,4 +1,5 @@
 import { batchQuantity, recoveryStage } from '@shared/recovery'
+import { validSimulationDays } from '@shared/economy'
 import { validSettings } from '@shared/automation'
 import { MINIMUM, SECOND } from '@shared/network'
 import { storeRoutes } from '@domain/customers/store-routes'
@@ -76,6 +77,23 @@ function validateAdaptation({ day, adaptationStates = [] }: SavedGame) {
 
 export function validateSave(save: SavedGame) {
   const { day, nextVisit, closed, plan, random, savedAt } = save
+  const run = save.simulation
+  if (run) {
+    const finished = run.status === 'completed' || run.status === 'bankrupt'
+    intact(run.gameId === day.gameId && typeof run.id === 'string' && run.id.length > 0 &&
+      validSimulationDays(run.requestedDays) && run.revision === day.revision && run.phase === day.phase &&
+      run.day === day.day && run.gameTimeMs === day.gameTimeMs && run.nextVisit === nextVisit &&
+      run.totalVisits === plan.length && run.lastConfirmedSequence === day.lastEventSequence &&
+      [run.startDay, run.firstSequence, run.completedDays, run.processedVisits, run.processedOperations,
+        run.receipts, run.supplies].every(natural) && run.startDay > 0 && run.firstSequence > 0 &&
+      run.completedDays === day.day - run.startDay + Number(day.phase === 'evening') &&
+      run.completedDays <= run.requestedDays && run.receipts <= run.processedVisits &&
+      run.receipts + run.supplies <= run.processedOperations &&
+      run.processedOperations + run.processedVisits - run.receipts <= run.lastConfirmedSequence - run.firstSequence + 1 &&
+      ['running', 'paused', 'completed', 'bankrupt', 'refused'].includes(run.status) &&
+      (!finished || !!closed) && (run.status !== 'completed' || run.requestedDays === run.completedDays),
+    'Позиция симуляции не совпадает с сохранённым днём.')
+  }
   intact(Number.isFinite(Date.parse(savedAt)) && natural(day.day) && day.day > 0 && day.storeId === 'store_001'
     && ['morning', 'trading', 'evening'].includes(day.phase), 'Не удалось определить сохранённую фазу.')
   intact([day.cashBalance, day.personalBalance, day.maintenanceDebt, day.revenue, day.accrued,

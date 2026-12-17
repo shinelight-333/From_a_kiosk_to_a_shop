@@ -14,12 +14,44 @@ export interface SimulationStart {
   expectedRevision: number
 }
 
+export interface SimulationStop {
+  name: 'stop_simulation'
+  simulationId: string
+}
+
+export interface SimulationState {
+  id: string
+  gameId: string
+  startDay: number
+  requestedDays: number
+  completedDays: number
+  day: number
+  phase: Phase
+  gameTimeMs: number
+  nextVisit: number
+  totalVisits: number
+  firstSequence: number
+  lastConfirmedSequence: number
+  revision: number
+  processedVisits: number
+  receipts: number
+  supplies: number
+  processedOperations: number
+  status: 'running' | 'paused' | 'completed' | 'bankrupt' | 'refused'
+  stopCommandId?: string
+}
+
+export interface SimulationProgress extends SimulationState {
+  stopping: boolean
+  percent: number
+}
+
 export interface SimulationSummary {
   firstDay: number
   lastDay: number
   requestedDays: number
   completedDays: number
-  stopReason: 'completed' | 'bankrupt'
+  stopReason: 'completed' | 'bankrupt' | 'user'
   missingCash: number
 }
 

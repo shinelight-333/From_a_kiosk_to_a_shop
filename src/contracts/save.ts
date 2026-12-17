@@ -2,7 +2,8 @@ import type { NetworkMode, StoreActivity } from '@shared/network'
 import type { GameSnapshot } from './economy'
 import type { Street } from './world'
 import type { ProductId } from '@shared/product'
-import type { Phase, SupplierId } from '@shared/economy'
+import type { Phase, SimulationProgress, SupplierId } from '@shared/economy'
+import type { PROTOCOL_VERSION } from './worker-messages'
 import type { Forecast } from '@shared/replenishment'
 
 export type Feedback = { sequence: number, storeId: string } & (
@@ -13,6 +14,7 @@ export type Feedback = { sequence: number, storeId: string } & (
 export type SaveAction = NetworkMode | 'open' | 'create_game' | 'save' | 'transfer' | 'restart'
 
 export interface SaveView {
+  simulation?: SimulationProgress
   feedback?: Feedback[]
   needsAudit?: boolean
   street: Street
@@ -38,6 +40,8 @@ export interface SaveFailure {
 }
 
 export type SaveMessage =
+  | { type: 'simulation_progress', protocolVersion: typeof PROTOCOL_VERSION, sessionId: string,
+      gameId: string, payload: SimulationProgress }
   | { type: 'storage_result', payload: SaveView }
   | { type: 'storage_error', payload: SaveFailure }
   | { type: 'storage_status', payload: string }

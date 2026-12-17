@@ -2,7 +2,7 @@ import type { ReadJournal } from '@shared/journal'
 import type { PeriodReport } from '@shared/finance'
 import type { AccountRow } from '@contracts/world'
 import type { SaveAction } from '@contracts/save'
-import type { PlayerAction, CommandResult } from '@shared/economy'
+import type { PlayerAction, CommandResult, SimulationStart, SimulationStop } from '@shared/economy'
 import { connect } from '@ui/bridge/worker-client'
 import { receiveView, useGame } from '@ui/store/morning'
 
@@ -36,7 +36,7 @@ export function history(day: number, receive: (rows: AccountRow[]) => void) {
 }
 
 export function send(name: SaveAction) { client?.send(name) }
-export function command(action: PlayerAction, done?: (result: CommandResult) => void) {
+export function command(action: PlayerAction | SimulationStart | SimulationStop, done?: (result: CommandResult) => void) {
   client?.command(action, done)
 }
 
