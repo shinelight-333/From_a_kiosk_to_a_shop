@@ -10,7 +10,7 @@ import { demandFor } from '@shared/target'
 import { changePrice } from '@domain/inventory/stock'
 import { financials, withdraw } from '@domain/finance/kiosk'
 import { expect, it } from 'vitest'
-import { TradingClock } from '@application/clock/trading'
+import { DAY_MS, TradingClock } from '@application/clock/trading'
 import { validateSave } from '@application/persistence/validate'
 import { planVisits } from '@domain/customers/visits'
 import { withRoutes } from '@domain/customers/store-routes'
@@ -1707,6 +1707,92 @@ it('20.6. П125, П132, П181. Обе цели сохраняются до по�
     expect(demand).toMatchObject({ previousTarget: i ? 32 : 41, calculatedTarget: i ? 27 : 36 })
   }
   expect(resumed.reconciliation().ok).toBe(true)
+})
+
+it('20.7. П134. Спрос, цели, закупки и кассы двух точек совпадают на ×1 и ×5 после загрузки', () => {
+  const opened = openNetwork(networkEvening())
+  const initial = opened.progress()
+  const history = opened.delta(0).entries
+  const stores = [FIRST, SECOND]
+  function simulate(speed: 1 | 5) {
+    let game = restoreKiosk(initial, { history, commands: [] })
+    const days = []
+    // В каждой точке за пять дней продаётся 90 упаковок. На шестой день
+    // продажа ещё шести снижает запас с 14 до 8 и запускает заказ по новой цели.
+    for (let i = 0; i <= 5; i++) {
+      const plan = stores.flatMap((storeId, j) => {
+        const quantity = i === 5 ? 6 : networkDemand[j]![i]!
+        return Array.from({ length: quantity / 2 }, (_, n) => ({
+          ...visit('speed_' + i + '_' + j + '_' + n, [['milk', 2]]), storeId, serviceTimeMs: 6000 + n * 8700,
+        }))
+      }).sort((a, b) => a.serviceTimeMs - b.serviceTimeMs)
+      nextNetwork(game, plan)
+      const day = game.snapshot().day
+      if (i === 0) {
+        // До открытия сети первый магазин уже накопил дни без спроса на молоко.
+        // Обе точки должны начать сравнение с начальной цели 20 шт.
+        expect(game.command('clear_milk', { name: 'reset_adaptation', scope: 'product', storeId: FIRST,
+          productId: 'milk', confirmed: true, expectedRevision: game.snapshot().revision }).status).toBe('accepted')
+        for (const storeId of stores) {
+          expect(game.command('enable_' + storeId, { name: 'enable_automation_rule', storeId,
+            settings: { ...adaptiveMilk, cashReserve: 0 }, expectedRevision: game.snapshot().revision }).status).toBe('accepted')
+        }
+        const morning = game.snapshot()
+        for (const point of [morning, morning.second!]) {
+          expect(point.stock.find(item => item.id === 'milk')?.quantity).toBe(20)
+        }
+      }
+      expect(game.command('start_' + day, { name: 'start_trading' }).status).toBe('accepted')
+      expect(game.command('speed_' + day, { name: 'set_game_speed', speed }).status).toBe('accepted')
+      const clock = new TradingClock()
+      clock.begin(0, game.snapshot().speed, 0)
+      let next = 0
+      for (let t = 1000; t <= DAY_MS / speed; t += 1000) {
+        const time = clock.at(t)
+        while (plan[next] && plan[next]!.serviceTimeMs <= time) {
+          expect(game.serveNext()).toBe(true)
+          next++
+        }
+        game.setTime(time)
+      }
+      expect(next).toBe(plan.length)
+      const before = game.snapshot()
+      expect(game.command('close_' + day, { name: 'finish_trading' }).status).toBe('accepted')
+      const closed = game.snapshot()
+      expect(closed.supplyCount).toBe(before.supplyCount)
+      const rows = game.delta(before.lastEventSequence).demandObservations!
+      expect(rows).toHaveLength(20)
+      expect(new Set(rows.map(r => r.storeId + '/' + r.productId)).size).toBe(20)
+      expect(rows.every(r => r.day === day && r.eligible)).toBe(true)
+      const orders = game.dayEntries(day).filter(e => e.type === 'purchase')
+      if (i === 4) {
+        for (const [j, id] of stores.entries()) {
+          const milk = demandFor(closed.demandTargets, id, 'milk')!
+          expect(milk.observations.map(row => row.demandQuantity)).toEqual(networkDemand[j])
+          expect(milk.calculatedTarget).toBe(j ? 32 : 41)
+        }
+        for (const point of [closed, closed.second!]) {
+          expect(point.stock.find(item => item.id === 'milk')?.quantity).toBe(14)
+        }
+      }
+      if (i === 5) expect(orders).toMatchObject([
+        { storeId: FIRST, items: [{ quantity: 33 }], totalPayment: 198000 },
+        { storeId: SECOND, items: [{ quantity: 24 }], totalPayment: 144000 },
+      ])
+      const report = game.period(day, day)
+      expect(report.verified).toBe(true)
+      game = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+      expect(game.period(day, day)).toEqual(report)
+      expect(game.command('again_' + day, { name: 'finish_trading' }).status).toBe('accepted')
+      expect(game.snapshot()).toEqual(closed)
+      expect(game.delta(closed.lastEventSequence).demandObservations).toEqual([])
+      days.push({ rows, targets: closed.demandTargets, orders, cash: [closed.cashBalance, closed.second!.cashBalance] })
+    }
+    expect(days.at(-1)!.cash).toEqual([622000, 176000])
+    expect(game.reconciliation().ok).toBe(true)
+    return days
+  }
+  expect(simulate(5)).toEqual(simulate(1))
 })
 
 it('19.6. П107. Копирование правил независимо от цен, повтор открытия и правка копии', () => {
