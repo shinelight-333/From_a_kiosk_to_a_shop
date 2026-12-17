@@ -3,6 +3,7 @@ import type { GameSnapshot } from '@contracts/economy'
 import type { AccountRow, Customer, Outcome, Street } from '@contracts/world'
 import type { Speed } from '@shared/economy'
 import { departments, names, labels, level } from '@shared/hall'
+import { JournalLink } from '../journal/Journal'
 import { clock, money, type Play } from './play'
 import { demoLanes, demoStock } from './demo'
 import s from './Trading.module.css'
@@ -85,6 +86,7 @@ function RecordDetails({ record }: { record: AccountRow }) {
         <p>Изменение кассы · {money(record.amount)}</p>
         {record.receiptId && <p>Связанный чек № {documentNumber(record.receiptId)}</p>}
       </details>
+      <JournalLink recordId={record.id}>Карточка операции →</JournalLink>
       {payout && <details><summary>Выплата поставщику · {money(payout.amount)}</summary>
         <p>Операция № {documentNumber(payout.id)} · В кассе осталось {money(payout.after)}</p></details>}
     </>}
@@ -120,6 +122,7 @@ export function History({ history, day, number, operation, close, first = 1 }: P
       <strong>День {date}</strong>
       <button disabled={date === day} onClick={() => choose(date + 1)}>Позже →</button>
     </div>
+    <JournalLink start={first} end={day}>Журнал</JournalLink>
     <DayRecords key={date} history={history} day={date} {...(date === day && number ? { number } : {})}
       {...(date === day && operation ? { operation } : {})} />
   </Popup>

@@ -4,6 +4,7 @@ import type { Street } from './world'
 export type SaveAction = 'open' | 'create_game' | 'save' | 'transfer' | 'restart'
 
 export interface SaveView {
+  needsAudit?: boolean
   street: Street
   snapshot: GameSnapshot | null
   savedAt: string

@@ -1,3 +1,5 @@
+import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
+import { snapshot } from '../journal/ledger'
 import { CATALOG } from '@domain/catalog'
 import { firstDayOffers, validateCart } from '@domain/purchasing/purchase'
 import { SaveError, type SavedGame } from '../ports/save'
@@ -8,6 +10,11 @@ export function intact(ok: unknown, reason: string): asserts ok {
 
 function natural(n: number) {
   return Number.isSafeInteger(n) && n >= 0
+}
+
+export function balanced(save: SavedGame) {
+  const state = snapshot(save.day)
+  return state.netAssets + state.personalBalance === INITIAL_CAPITAL + state.priorProfit + state.operatingProfit
 }
 
 export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: SavedGame) {

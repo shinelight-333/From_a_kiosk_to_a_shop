@@ -8,6 +8,11 @@ import { firstDayOffers } from '@domain/purchasing/purchase'
 import type { MorningPlan } from '../ports/save'
 import { checkout, execute } from '../commands/execute'
 import { snapshot, Transaction, type Entry } from '../journal/ledger'
+import type { JournalRequest } from '@shared/journal'
+import { journalPage, journalTotals } from '../journal/search'
+import { journalCard } from '../journal/card'
+import { compareDays, dailySummaries } from '../reconciliation/daily'
+import { audit } from '../reconciliation/audit'
 import { periodReport } from '../reconciliation/period'
 import { reconcile, replay } from '../reconciliation/replay'
 import type { Archive, CommandRecord, Delta, Progress } from '../ports/save'
@@ -73,6 +78,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
   }
 
   function serveNext() {
+    if (failure) throw failure
     const visit = visits[nextVisit]
     if (!visit || current.phase !== 'trading') return false
     const tx = new Transaction(current, 'sale:' + visit.id)
@@ -156,8 +162,24 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     return structuredClone(row ?? null)
   }
 
+  function journal(query: JournalRequest) {
+    switch (query.name) {
+      case 'journal_page': return journalPage(history, query.filter, query.before, query.limit)
+      case 'journal_totals': return journalTotals(history, query.filter, query.before)
+      case 'journal_card': return { card: journalCard(history, query.id, query.through) }
+      case 'audit_period': {
+        const report = audit(current, history, query)
+        if (report.status === 'mismatch' && query.through === current.lastEventSequence && query.end === current.day) {
+          failure = new JournalError(report.issues)
+        }
+        return report
+      }
+    }
+  }
+
   return {
-    command, page, details, serveNext,
+    command, page, details, serveNext, journal,
+    compareDays: (stored: Parameters<typeof compareDays>[1]) => compareDays(history, stored),
     dayEntries: (number: number) => structuredClone(history.filter(row => row.day === number)),
     setTime(ms: number) {
       if (current.phase !== 'trading' || !Number.isSafeInteger(ms) || ms < current.gameTimeMs
@@ -169,6 +191,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     progress: (): Progress => structuredClone({ day: current, plan: visits, nextVisit, closed }),
     delta: (after: number, id?: string): Delta => structuredClone({
       day: current, nextVisit, closed, entries: history.slice(after),
+      ...(current.phase === 'evening' ? { summary: dailySummaries(history).get(current.day) } : {}),
       command: id ? commands.get(id) ?? null : null,
     }),
     snapshot: () => structuredClone(snapshot(current)),

@@ -22,7 +22,9 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
     stock: Array.from(stock, ([productId, item]) => ({ productId, ...item })) })
   let opening = balances()
 
+  let candidateSequence = 0
   for (const entry of entries) {
+    if (!issues.size) candidateSequence = entry.eventSequence
     if ('visit' in entry) {
       if (visits.has(entry.visit.id)) issues.add('duplicate_visit')
       visits.add(entry.visit.id)
@@ -181,6 +183,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   const grossProfit = revenue - costOfGoodsSold
   return { opening, closing: balances(), revenue, purchases, costOfGoodsSold, grossProfit,
     accrued, paid, withdrawn, operatingProfit: grossProfit - accrued,
+    firstIssue: issues.size ? candidateSequence : null,
     sequence, capital, receipts, supplierPayments, consigned: Array.from(consigned, ([productId, i]) =>
       ({ productId, ...i })), grace, regularDays, issues: [...issues] }
 }
@@ -212,6 +215,8 @@ export function reconcile(day: Day, entries: readonly Entry[]) {
     day.costOfGoodsSold !== cost || day.priorProfit + revenue - cost - accrued !== result.operatingProfit) {
     issues.push('profit')
   }
+  if (day.recovery?.items.some(i => i.quantity !==
+    (result.consigned.find(row => row.productId === i.productId)?.quantity ?? 0))) issues.push('recovery')
   if (result.grace !== (day.recovery?.grace ?? 0) || result.regularDays !== day.regularDays ||
     result.consigned.some(i => (day.recovery?.items.find(s => s.productId === i.productId)?.quantity ?? 0)
       !== i.quantity)) issues.push('recovery')

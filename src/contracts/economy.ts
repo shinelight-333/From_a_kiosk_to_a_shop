@@ -1,3 +1,4 @@
+import { sources, titles, views, type JournalRequest } from '@shared/journal'
 import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
@@ -40,7 +41,7 @@ export interface GameSnapshot {
   achievements: { code: string, operationId: string, balanceAtUnlock: MoneyKopecks, day: number }[]
 }
 
-export type Query =
+export type Query = JournalRequest
   | { name: 'get_period_report', start: number, end: number }
   | { name: 'get_day_history', day: number }
   | { name: 'get_game_snapshot' | 'get_reconciliation' }
@@ -135,9 +136,37 @@ function optionalInteger(value: unknown, min: number, max = Number.MAX_SAFE_INTE
     && value >= min && value <= max)
 }
 
+function positive(value: unknown) {
+  return typeof value === 'number' && optionalInteger(value, 1)
+}
+
+function period(value: Record<string, unknown>) {
+  return positive(value.start) && positive(value.end) && Number(value.start) <= Number(value.end) && positive(value.through)
+}
+
+function selection(value: unknown) {
+  if (!record(value) || !period(value) || Object.keys(value).length !== 9) return false
+  const keys = (items: unknown, dictionary: object) => Array.isArray(items) &&
+    items.length <= Object.keys(dictionary).length && Array.from(items).every(i => typeof i === 'string' && Object.hasOwn(dictionary, i))
+  return typeof value.view === 'string' && Object.hasOwn(views, value.view) &&
+    typeof value.text === 'string' && value.text.length <= 160 &&
+    Array.isArray(value.products) && value.products.length <= PRODUCT_IDS.length && Array.from(value.products).every(product) &&
+    keys(value.sources, sources) && keys(value.types, titles) &&
+    (value.kind === 'any' || value.kind === 'event' || value.kind === 'operation')
+}
+
 function query(value: unknown): value is Query {
   if (!record(value)) return false
   switch (value.name) {
+    case 'journal_page':
+      return fields(value, 'filter', 'before', 'limit') && selection(value.filter) && positive(value.before) &&
+        (value.limit === 25 || value.limit === 50 || value.limit === 100)
+    case 'journal_totals':
+      return fields(value, 'filter', 'before') && selection(value.filter) && positive(value.before)
+    case 'journal_card':
+      return fields(value, 'id', 'through') && id(value.id) && positive(value.through)
+    case 'audit_period':
+      return fields(value, 'start', 'end', 'through') && period(value)
     case 'get_period_report':
       return fields(value, 'start', 'end') && typeof value.start === 'number' && typeof value.end === 'number' &&
         optionalInteger(value.start, 1) && optionalInteger(value.end, value.start)

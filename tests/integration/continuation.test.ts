@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { createKiosk, type Kiosk } from '@application/game/kiosk'
+import { journalCard } from '@application/journal/card'
 import { snapshot } from '@application/journal/ledger'
 import { firstDayOffers } from '@domain/purchasing/purchase'
 import { sale } from '@domain/sales/sale'
@@ -174,5 +175,11 @@ it('П176. Смешанный чек проводится один раз, вы�
   expect(rows[0]).toMatchObject({ amount: 28000, payout: { amount: 6000 },
     lines: [{ consigned: true, quantity: 1 }, { consigned: false, quantity: 2 }] })
   expect(rows[0]?.visit?.revenue).toBe(28000)
+  const documents = game.dayEntries(42)
+  for (const id of [rows[0]!.id, rows[0]!.payout!.id]) {
+    const card = journalCard(documents, id, before.lastEventSequence)
+    expect(card?.group.map(i => i.delta)).toEqual([28000, -6000])
+    expect(card?.group.reduce((sum, i) => sum + (i.delta ?? 0), 0)).toBe(22000)
+  }
   expect(before).toMatchObject({ cashBalance: 37000, revenue: 28000, costOfGoodsSold: 18000 })
 })

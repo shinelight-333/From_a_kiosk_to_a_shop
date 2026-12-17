@@ -48,7 +48,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
   })
   await db.table('stores').put({ gameId, id: storeId, status: 'active', cashBalance,
     maintenanceDebt, paidReceiptCount, supplyCount })
-  await db.table('storeDayStates').put({ ...scope, revenue, accrued, costOfGoodsSold, nextVisit, closed,
+  await db.table('storeDayStates').put({ ...scope, ...(delta.summary ? { summary: delta.summary } : {}), revenue, accrued, costOfGoodsSold, nextVisit, closed,
     purchasedToday: state.purchasedToday, priorProfit: state.priorProfit })
   if (!previous || delta.morning || JSON.stringify(previous.day.cart) !== JSON.stringify(cart)) {
     await db.table('purchaseCarts').put({ ...scope, items: cart })

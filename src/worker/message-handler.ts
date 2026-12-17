@@ -6,6 +6,10 @@ import { isEconomyRequest, record, type CommitBatch, type GameSnapshot, type Que
 
 function read(game: Kiosk, query: Query) {
   switch (query.name) {
+    case 'journal_page':
+    case 'journal_totals':
+    case 'journal_card':
+    case 'audit_period': return game.journal(query)
     case 'get_period_report': return game.period(query.start, query.end)
     case 'get_day_history': return dayHistory(game.dayEntries(query.day))
     case 'get_game_snapshot': return game.snapshot()
@@ -48,7 +52,9 @@ export function createHandler(game: Kiosk, sessionId: string) {
     if (data.gameId !== gameId || data.sessionId !== sessionId) return error('wrong_session')
     try {
       if (data.type === 'query') {
-        if (data.payload.name === 'get_period_report' && data.payload.end > before.day) return error('invalid_period')
+        const range = 'filter' in data.payload ? data.payload.filter : data.payload
+        if (('through' in range && (range.through ?? 0) > before.lastEventSequence) ||
+          ('end' in range && range.end > before.day)) return error('invalid_period')
         return { ...response, type: 'query_result' as const, revision, payload: read(game, data.payload) }
       }
       const result = game.command(data.commandId, data.payload, morning)

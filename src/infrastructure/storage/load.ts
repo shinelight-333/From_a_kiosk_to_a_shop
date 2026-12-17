@@ -34,8 +34,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   'Нарушена связь посетителя или поставщика с игровым днём.')
   const achievements = await rows(db, 'achievements', gameId).toArray()
   const settlement = await db.table('dailySettlements').get([gameId, storeId, day])
-  check(!!settlement === (game.phase === 'evening') && (!settlement ||
-    (settlement.closingDebt === store.maintenanceDebt && settlement.accruedAmount === progress.accrued)),
+  check(!!settlement === (game.phase === 'evening') && (!settlement || settlement.accruedAmount === progress.accrued),
   'Не совпадает вечерний расчёт.')
   const last = await rows(db, 'operations', gameId).last()
   const event = await db.table('gameEvents').where('[gameId+day+eventSequence]')
@@ -49,14 +48,17 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
     const { id, batchId, grace, idleDays, soldToday, eligibleDay } = terms
     recovery = { id, batchId, grace, idleDays, soldToday, eligibleDay, items: batch.items }
   }
-  check(last?.sequence === game.lastOperationSequence && last.cashAfter === store.cashBalance &&
-    last.debtAfter === store.maintenanceDebt &&
+  check(last?.sequence === game.lastOperationSequence &&
     Math.max(last.eventSequence, event?.eventSequence ?? 0) === game.lastEventSequence,
-  'Касса, долг или счётчики не совпадают с последней записью.')
+  'Счётчики не совпадают с последней записью.')
+  // При сохранной структуре оставляем доступ к исходным документам для диагностики.
+  const needsAudit = last.cashAfter !== store.cashBalance || last.debtAfter !== store.maintenanceDebt ||
+    (!!settlement && settlement.closingDebt !== store.maintenanceDebt)
   const { phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence } = game
   const { cashBalance, maintenanceDebt, paidReceiptCount, supplyCount } = store
   const { nextVisit, closed, revenue, accrued, costOfGoodsSold } = progress
   return {
+    ...(needsAudit ? { needsAudit } : {}),
     day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
       recovery, regularDays: game.business.regularDays ?? 3, priorProfit: progress.priorProfit ?? 0,
       purchasedToday: progress.purchasedToday ?? (day === 1 && supplyCount > 0),

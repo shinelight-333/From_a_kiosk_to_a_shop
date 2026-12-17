@@ -1,3 +1,4 @@
+import type { JournalReplies, JournalRequest } from '@shared/journal'
 import type { PeriodReport } from '@shared/finance'
 import type { AccountRow } from '@contracts/world'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
@@ -85,7 +86,7 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
     }
   }
   document.addEventListener('visibilitychange', visibility)
-  function query(payload: { name: 'get_day_history', day: number } |
+  function query(payload: JournalRequest | { name: 'get_day_history', day: number } |
     { name: 'get_period_report', start: number, end: number }, receive: (data: unknown) => void) {
     if (!view?.snapshot) return
     const requestId = crypto.randomUUID()
@@ -97,6 +98,12 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
   }
   return {
     command,
+    journal<Q extends JournalRequest>(request: Q, receive: (result: JournalReplies[Q['name']]) => void) {
+      return query(request, result => {
+        if (record(result)) receive(result as unknown as JournalReplies[Q['name']])
+        else unavailable()
+      })
+    },
     history(day: number, receive: (rows: AccountRow[]) => void) {
       return query({ name: 'get_day_history', day }, rows => Array.isArray(rows) ? receive(rows) : unavailable())
     },

@@ -1,0 +1,101 @@
+import type { ProductId } from './product'
+
+export const views = {
+  all: 'Все записи', finance: 'Финансы', sales: 'Продажи', purchases: 'Закупки', expenses: 'Расходы',
+  transfers: 'Переводы', withdrawals: 'Вывод средств', development: 'Развитие', automation: 'Автоматизация',
+  adaptation: 'Адаптация', recovery: 'Восстановление', warnings: 'Отказы и предупреждения',
+} as const
+
+export const sources = { player: 'Игрок', system: 'Система', customer: 'Покупатель' }
+export const titles = {
+  initial_capital: 'Стартовый капитал', purchase: 'Закупка', sale: 'Продажа',
+  maintenance_accrual: 'Начисление', maintenance_payment: 'Оплата содержания',
+  withdrawal: 'Вывод средств', supplier_payment: 'Выплата поставщику',
+  consignment_received: 'Приём партии', consignment_returned: 'Возврат партии',
+  visit_refused: 'Без покупки', command_refused: 'Действие отклонено',
+  price_changed: 'Изменение цены', consignment_price_changed: 'Цена партии',
+  trading_started: 'Начало торговли', day_closed: 'Завершение дня', morning_opened: 'Начало дня',
+  waiting_completed: 'Ожидание завершено', recovery_completed: 'Ларёк восстановлен',
+}
+
+export interface Period { start: number, end: number, through: number }
+export interface Selection extends Period {
+  view: keyof typeof views
+  text: string
+  products: ProductId[]
+  sources: (keyof typeof sources)[]
+  types: (keyof typeof titles)[]
+  kind: 'any' | 'operation' | 'event'
+}
+
+export type JournalRequest =
+  | { name: 'journal_page', filter: Selection, before: number, limit: number }
+  | { name: 'journal_totals', filter: Selection, before: number }
+  | { name: 'journal_card', id: string, through: number }
+  | ({ name: 'audit_period' } & Period)
+
+export interface JournalRow {
+  id: string
+  number: number
+  operation?: number
+  type: keyof typeof titles
+  source: keyof typeof sources
+  day: number
+  phase: 'morning' | 'trading' | 'evening'
+  time: number
+  label: string
+  delta?: number
+}
+
+export interface JournalCard {
+  row: JournalRow
+  group: JournalRow[]
+  cash?: [number, number]
+  debt?: [number, number]
+  facts: [string, string][]
+  lines: { product: ProductId, quantity: number, price: number, before: number, after: number,
+    batch: boolean, facts: [string, string][] }[]
+  requests: { product: ProductId, requested: number, sold: number, limit: number, reason: string,
+    offers: { batch: boolean, available: number, price: number }[] }[]
+}
+
+export interface Totals {
+  count: number
+  documents: number
+  incoming: number
+  outgoing: number
+  units: number
+  amount: number
+  bought: number
+  purchaseCost: number
+  receipts: number
+  revenue: number
+  periodRevenue: number
+}
+
+export interface Check {
+  name: string
+  expected: number
+  actual: number | null
+  units?: boolean
+}
+export interface Audit extends Period {
+  status: 'verified' | 'restored' | 'mismatch'
+  checks: Check[]
+  inventory: Check[]
+  first: JournalRow | null
+  issues: string[]
+  differentDays?: number[]
+  openingCash: number
+  change: number
+}
+
+export interface JournalReplies {
+  journal_page: { rows: JournalRow[], next: number | null }
+  journal_totals: { totals: Totals, next: number | null }
+  journal_card: { card: JournalCard | null }
+  audit_period: Audit
+}
+
+export type ReadJournal = <Q extends JournalRequest>(request: Q,
+  receive: (value: JournalReplies[Q['name']]) => void) => (() => void) | undefined

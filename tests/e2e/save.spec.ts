@@ -54,7 +54,7 @@ async function morning(page: Page) {
 
 async function screen(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const viewportOnly = ['catalog16', 'period16', 'withdraw16', 'personal16'].includes(name)
+  const viewportOnly = name.endsWith('17') || ['catalog16', 'period16', 'withdraw16', 'personal16'].includes(name)
   await page.screenshot({ path: test.info().outputPath(name + '.png'), fullPage: !viewportOnly })
 }
 
@@ -609,7 +609,15 @@ test('Этап 16. Отчёт, личные деньги, достижение, 
   await page.getByText('Движение денег', { exact: true }).click()
   await expect(page.getByText('Касса на начало', { exact: true })).toBeVisible()
   await screen(page, 'period16')
+  await click('Закупки →')
+  await expect(page.getByLabel('Представление журнала')).toHaveValue('purchases')
+  await expect(page.getByLabel('Итоги всех страниц')).toContainText('6 000 ₽')
+  await click('← Назад')
+  await expect(button(page, 'Закупки →')).toBeVisible()
   await click('Операции периода')
+  await expect(page.getByRole('dialog', { name: 'Журнал' })).toContainText('Дни 1–2')
+  await click('← Назад')
+  await click('Поставки и визиты периода')
   await click('← Раньше')
   await expect(page.getByText('День 1', { exact: true })).toBeVisible()
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
@@ -670,3 +678,264 @@ test('Этап 16. При долге вывод закрыт', async ({ page }) 
   await expect(page.getByLabel('Сумма вывода, ₽')).toHaveCount(0)
   expect(await ask(page, 'get_game_snapshot')).toMatchObject({ payload: { maintenanceDebt: 24000, withdrawalLimit: 0 } })
 })
+test('Этап 17. Выручка, поиск, все страницы, карточки и сверка дня', async ({ page }) => {
+  await seed(page)
+  const click = (name: string) => button(page, name).click()
+  const dialog = (name: string) => page.getByRole('dialog', { name, exact: true })
+  await click('Начать игру')
+  await morning(page)
+  await click('Закупить товары')
+  await click('По 20 шт. со склада')
+  await (await reviewCart(page)).click()
+  await click('Начать торговлю')
+  await ask(page, 'finish_trading', {}, 'cmd_evening17')
+  await expect(button(page, 'Выручка →')).toBeVisible()
+  await screen(page, 'report17')
+  await click('Выручка →')
+  const rows = dialog('Журнал')
+  await expect(page.getByLabel('Представление журнала')).toHaveValue('sales')
+  const totals = page.getByLabel('Итоги всех страниц')
+  await expect(totals).toContainText('4 605 ₽')
+  const first = await totals.innerText()
+  await page.getByLabel('Записей на странице').selectOption('25')
+  const mobile = test.info().project.name === 'mobile'
+  await click(mobile ? 'Загрузить ещё' : 'Далее')
+  await expect(rows.getByRole('button', { name: /receipt_001/ })).toBeVisible()
+  expect(await totals.innerText()).toBe(first)
+  const search = page.getByLabel('Поиск по журналу')
+  await search.fill('  МоЛ ')
+  await expect(rows.getByRole('button', { name: /День 1.*Продажа/ }).first()).toContainText('Молоко')
+  await expect(totals).toContainText('Выручка периода')
+  await search.scrollIntoViewIfNeeded()
+  await screen(page, 'search17')
+  await search.fill('receipt_001')
+  await search.press('Enter')
+  const receipt = page.getByRole('dialog', { name: /^Продажа · op_/ })
+  await expect(receipt).toContainText('Валовая прибыль')
+  await expect(receipt).toContainText('visit_')
+  await screen(page, 'card17')
+  await receipt.getByRole('button', { name: '← Назад' }).click()
+  await expect(search).toHaveValue('receipt_001')
+  await click('Сверить весь день')
+  await expect(dialog('Проверка баланса')).toContainText('Все пять проверок пройдены')
+  await expect(dialog('Проверка баланса')).toContainText('8 355 ₽')
+  await screen(page, 'audit17')
+  await dialog('Проверка баланса').getByText('По товарам и источникам').click()
+  await expect(dialog('Проверка баланса')).toContainText('Молоко · под реализацию')
+  await dialog('Проверка баланса').getByRole('button', { name: '← Назад' }).click()
+  await expect(search).toHaveValue('receipt_001')
+  await click('← Назад')
+  await expect(button(page, 'Следующее утро')).toBeVisible()
+  await click('Следующее утро')
+  await morning(page)
+  await click('Финансы')
+  await page.getByLabel('Период отчёта').selectOption('yesterday')
+  await click('Журнал →')
+  await click('Сверить весь день')
+  await expect(dialog('Проверка баланса')).toContainText('Восстановлено по истории')
+  await dialog('Проверка баланса').getByRole('button', { name: '← Назад' }).click()
+  await dialog('Журнал').getByRole('button', { name: '← Назад' }).click()
+  await expect(page.getByLabel('Период отчёта')).toHaveValue('yesterday')
+})
+
+test('Этап 17. Группа поставок, пустой поиск, фильтры, обновление и сохранение', async ({ page }) => {
+  const click = (name: string) => button(page, name).click()
+  await click('Начать игру')
+  await morning(page)
+  await ask(page, 'purchase_products', cart, 'cmd_group')
+  await click('Поставки и визиты')
+  await click('Журнал')
+  const list = page.getByRole('dialog', { name: 'Журнал', exact: true })
+  const summary = page.getByLabel('Итоги всех страниц')
+  await expect(summary).toContainText('1 920 ₽')
+  await list.getByRole('button', { name: /supply_002/ }).click()
+  const card = page.getByRole('dialog', { name: 'Закупка · op_003' })
+  await expect(card).toContainText('Связанные операции · -1 920 ₽')
+  await screen(page, 'group17')
+  await card.getByRole('button', { name: /supply_001/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Закупка · op_002' })).toContainText('300 ₽')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Поиск по журналу').fill('нет такого товара')
+  await expect(list).toContainText('Записей нет')
+  await click('Сбросить')
+  await click('Фильтры')
+  await click('Молоко')
+  await click('Хлеб')
+  await click('Игрок')
+  await expect(summary).toContainText('2 / 2')
+  await screen(page, 'filters17')
+  await click('Хлеб ×')
+  await click('Фильтры')
+  await expect(summary).toContainText('1 620 ₽')
+  await ask(page, 'set_retail_price', { productId: 'milk', price: 9100 }, 'cmd_price17')
+  await expect(list).toContainText('Есть новые записи')
+  await expect(summary).toContainText('1 / 1')
+  await click('Обновить')
+  await expect(summary).toContainText('2 / 1')
+  await expect(list).toContainText('Изменение цены')
+  await page.reload()
+  await morning(page)
+  await click('Финансы')
+  await click('Журнал →')
+  await expect(list).toContainText('Изменение цены')
+})
+
+test('Этап 17. Копейка расхождения оставляет журнал доступным и блокирует списание', async ({ page }) => {
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await ask(page, 'purchase_products', { items: [
+    { productId: 'water', supplierId: 'city_warehouse', quantity: 166, expectedUnitPrice: 2000 },
+    { productId: 'bread', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 3000 },
+  ] }, 'cmd_before_damage')
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('KioskToRetailNetworkDB')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('stores', 'readwrite')
+      const cursor = tx.objectStore('stores').openCursor()
+      cursor.onsuccess = () => cursor.result!.update({ ...cursor.result!.value, cashBalance: 665001 })
+      tx.oncomplete = () => { db.close(); resolve() }
+    }
+  }))
+  await page.reload()
+  await button(page, 'Проверить баланс').click()
+  const balance = page.getByRole('dialog', { name: 'Проверка баланса' })
+  await expect(balance).toContainText('+0,01 ₽')
+  await screen(page, 'mismatch17')
+  await button(page, 'Все записи периода →').click()
+  await expect(page.getByRole('button', { name: /op_001/ })).toBeVisible()
+  expect(await ask(page, 'purchase_products', cart, 'cmd_blocked')).toMatchObject({
+    payload: { status: 'refused', reason: 'journal_mismatch' } })
+  expect(await ask(page, 'get_game_snapshot')).toMatchObject({
+    payload: { lastEventSequence: 2, cashBalance: 665001 } })
+})
+
+test('Этап 17. Индексы операций и событий за пять дней дают ту же историю и суммы', async ({ page }) => {
+  await seed(page)
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await ask(page, 'purchase_products', cart, 'cmd_supply17')
+  for (let day = 1; day <= 5; day++) {
+    if (day > 1) await ask(page, 'next_morning', {}, 'cmd_morning' + day)
+    await ask(page, 'start_trading', {}, 'cmd_open' + day)
+    await ask(page, 'finish_trading', {}, 'cmd_close' + day)
+  }
+  const { lastEventSequence: through, cashBalance } = (await ask(page, 'get_game_snapshot')).payload as {
+    lastEventSequence: number, cashBalance: number
+  }
+  expect(through).toBeGreaterThan(250)
+  const filter = { view: 'all', sources: [], types: [], products: [], kind: 'any', text: '', through, start: 1, end: 5 }
+  let before: number | null = through + 1
+  const rows: number[] = []
+  while (before !== null) {
+    const data = (await ask(page, 'journal_page', { filter, before, limit: 25 })).payload as {
+      next: number | null, rows: { number: number }[]
+    }
+    rows.push(...data.rows.map(i => i.number))
+    before = data.next
+  }
+  expect(rows).toEqual(Array.from({ length: through }, (_, i) => through - i))
+  before = through + 1
+  let sum = 0, count = 0
+  while (before !== null) {
+    const data = (await ask(page, 'journal_totals', { filter, before })).payload as {
+      next: number | null, totals: { incoming: number, outgoing: number, count: number }
+    }
+    count += data.totals.count
+    sum += data.totals.incoming - data.totals.outgoing
+    before = data.next
+  }
+  expect(sum).toBe(cashBalance)
+  expect(count).toBe(through)
+  const period = (await ask(page, 'journal_page', {
+    filter: { ...filter, start: 2, end: 2 }, before: through + 1, limit: 100,
+  })).payload as { rows: { day: number }[] }
+  expect(period.rows.length).toBeGreaterThan(50)
+  expect(period.rows.every(i => i.day === 2)).toBe(true)
+  expect(await ask(page, 'journal_card', { id: 'day_2_visit_001', through }))
+    .toMatchObject({ payload: { card: { row: { day: 2 } } } })
+  expect(await ask(page, 'journal_card', { id: 'visit_001', through }))
+    .toMatchObject({ payload: { card: { row: { day: 1 } } } })
+  expect(await ask(page, 'journal_page', { filter, before: through + 1, limit: 1000 }))
+    .toMatchObject({ type: 'error', payload: { code: 'invalid_request' } })
+})
+
+test('Этап 17. П309. Ошибка дневного итога не меняет кассу и не останавливает торговлю', async ({ page }) => {
+  await seed(page)
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await ask(page, 'purchase_products', cart, 'cmd_day_order')
+  await ask(page, 'start_trading', {}, 'cmd_day_open')
+  await ask(page, 'finish_trading', {}, 'cmd_day_close')
+  const snapshot = (await ask(page, 'get_game_snapshot')).payload as { lastEventSequence: number, cashBalance: number }
+  const query = { start: 1, end: 1, through: snapshot.lastEventSequence }
+  expect(await ask(page, 'audit_period', query)).toMatchObject({ payload: { status: 'verified', differentDays: [] } })
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('KioskToRetailNetworkDB')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('storeDayStates', 'readwrite')
+      const cursor = tx.objectStore('storeDayStates').openCursor()
+      cursor.onsuccess = () => {
+        const row = cursor.result!.value
+        row.summary.revenue++
+        cursor.result!.update(row)
+      }
+      tx.oncomplete = () => { db.close(); resolve() }
+    }
+  }))
+  await page.reload()
+  await button(page, 'Журнал →').click()
+  await button(page, 'Сверить весь день').click()
+  await expect(page.getByRole('alert')).toContainText('Дневной итог расходится с документами')
+  await expect(page.getByRole('dialog', { name: 'Проверка баланса' })).toContainText('Все пять проверок пройдены')
+  await screen(page, 'daily17')
+  expect(await ask(page, 'get_game_snapshot')).toMatchObject({ payload: {
+    cashBalance: snapshot.cashBalance, lastEventSequence: snapshot.lastEventSequence } })
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await button(page, 'Следующее утро').click()
+  await morning(page)
+})
+
+test('Этап 17. П303–П304. Запоздалые ответы не подменяют результаты нового поиска', async ({ page }) => {
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await ask(page, 'purchase_products', cart, 'cmd_group')
+  await page.evaluate(() => {
+    const worker = (window as unknown as { gameWorker: Worker }).gameWorker
+    const post = worker.postMessage.bind(worker)
+    const delayed = new Set<string>()
+    const release: MessageEvent[] = []
+    worker.postMessage = (data: { requestId: string, payload: { name: string, filter?: { text: string } } }) => {
+      if (data.payload?.filter?.text === 'мол' &&
+        (data.payload.name === 'journal_page' || data.payload.name === 'journal_totals')) delayed.add(data.requestId)
+      post(data)
+    }
+    const receive = worker.onmessage!
+    worker.onmessage = event => {
+      if (delayed.has(event.data.requestId)) {
+        release.push(event)
+        if (release.length === 2) document.documentElement.dataset.held = 'yes'
+      } else receive.call(worker, event)
+    }
+    Object.assign(window, { release: () => release.forEach(e => receive.call(worker, e)) })
+  })
+  await button(page, 'Финансы').click()
+  await button(page, 'Журнал →').click()
+  const field = page.getByLabel('Поиск по журналу')
+  await field.fill('мол')
+  await expect(page.locator('html')).toHaveAttribute('data-held', 'yes')
+  await expect(page.getByText(/Рассчитывается…/)).toBeVisible()
+  await field.fill('хлеб')
+  const totals = page.getByLabel('Итоги всех страниц')
+  await expect(totals).toContainText('300 ₽')
+  await page.evaluate(() => (window as unknown as { release: () => void }).release())
+  await expect(totals).not.toContainText('1 620 ₽')
+  await expect(page.getByRole('button', { name: /supply_001/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /supply_002/ })).toHaveCount(0)
+})
+

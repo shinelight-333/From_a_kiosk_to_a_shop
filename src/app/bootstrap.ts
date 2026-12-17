@@ -1,3 +1,4 @@
+import type { ReadJournal } from '@shared/journal'
 import type { PeriodReport } from '@shared/finance'
 import type { AccountRow } from '@contracts/world'
 import type { SaveAction } from '@contracts/save'
@@ -23,6 +24,8 @@ export function bootstrap() {
     useGame.setState({ pending: '', error: { code: 'worker', message: 'Не удалось запустить игру.' } })
   }
 }
+
+export const journal: ReadJournal = (request, receive) => client?.journal(request, receive)
 
 export function report(start: number, end: number, receive: (report: PeriodReport) => void) {
   return client?.report(start, end, receive)

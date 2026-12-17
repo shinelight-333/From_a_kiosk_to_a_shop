@@ -1,3 +1,4 @@
+import type { DailySummary } from '../reconciliation/daily'
 import type { Day, Entry } from '../journal/ledger'
 import type { CommandResult, Visit, VisitResult } from '@shared/economy'
 
@@ -25,6 +26,7 @@ export interface MorningPlan {
 }
 
 export interface Delta {
+  summary?: DailySummary | undefined
   morning?: MorningPlan
   day: Day
   nextVisit: number
@@ -41,6 +43,7 @@ export interface RandomState {
 }
 
 export interface SavedGame extends Progress {
+  needsAudit?: boolean
   results?: VisitResult[]
   random: RandomState[]
   savedAt: string

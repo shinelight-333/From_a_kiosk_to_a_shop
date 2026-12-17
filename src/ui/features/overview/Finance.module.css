@@ -35,6 +35,8 @@
   .finance .flex button { font-size:.85rem }
 }
 .finance[data-evening=true] { padding:.55rem 0 }
+.finance button.metric,.finance details button.metric { color:var(--ink); background:transparent; padding:0; border:0; border-radius:0; font:inherit; text-align:left }
+.finance button.metric:hover { text-decoration:underline; color:#176040 }
 .finance dialog { color:var(--ink) }
 @media(min-width:47.01rem) {
   .finance[data-evening=true] { display:grid; grid-template-columns:1.55fr 1fr; gap:4vw; padding:1.2rem 0; align-items:start }

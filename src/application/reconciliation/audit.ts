@@ -1,0 +1,52 @@
+import { names } from '@shared/hall'
+import type { Audit, Check, Period } from '@shared/journal'
+import type { Day, Entry } from '../journal/ledger'
+import { summary } from '../journal/search'
+import { reconcile, replay } from './replay'
+
+// Срезы включают обе даты. Только текущий снимок на той же границе
+// может служить независимым подтверждением восстановленного результата.
+export function audit(day: Day, history: Entry[], period: Period): Audit {
+  const { start, end, through } = period
+  if (start < 1 || start > end || end > day.day || through < 1 || through > day.lastEventSequence) {
+    throw new RangeError('Недопустимые границы сверки')
+  }
+  const entries = history.filter(e => e.day <= end && e.eventSequence <= through)
+  const live = end === day.day && through === day.lastEventSequence
+  const prior = replay(entries.filter(e => e.day < start || e.type === 'initial_capital'))
+  const check = live ? reconcile(day, entries) : null
+  const result = check?.report ?? replay(entries)
+  const { closing } = result
+  const issues = check?.issues ?? result.issues
+  const itemized: Check[] = []
+  let expectedQty = 0, actualQty = 0, expectedCost = 0, actualCost = 0
+  function compare(name: string, expected: number, actual: number, units = false): Check {
+    return { name, expected, actual: live ? actual : null, units }
+  }
+  for (const item of day.stock) {
+    const owned = closing.stock.find(i => i.productId === item.id)
+    const batch = result.consigned.find(i => i.productId === item.id)?.quantity ?? 0
+    const inStore = day.recovery?.items.find(i => i.productId === item.id)?.quantity ?? 0
+    const title = names[item.id]
+    itemized.push(compare(title + ' · свой товар', owned?.quantity ?? 0, item.quantity, true),
+      compare(title + ' · под реализацию', batch, inStore, true),
+      compare(title + ' · стоимость своего запаса', owned?.cost ?? 0, item.ownedTotalCost))
+    expectedQty += (owned?.quantity ?? 0) + batch
+    actualQty += item.quantity + inStore
+    expectedCost += owned?.cost ?? 0
+    actualCost += item.ownedTotalCost
+  }
+  const checks = [
+    compare('Касса', closing.cash, day.cashBalance),
+    compare('Количество товаров', expectedQty, actualQty, true),
+    compare('Стоимость своего запаса', expectedCost, actualCost),
+    compare('Долг за содержание', closing.debt, day.maintenanceDebt),
+    compare('Общий баланс', result.capital + result.operatingProfit,
+      day.cashBalance + actualCost + day.personalBalance - day.maintenanceDebt),
+  ]
+  const mismatch = issues.length > 0 || [...checks, ...itemized].some(i => i.actual !== null && i.actual !== i.expected)
+  const first = entries.find(e => e.eventSequence === result.firstIssue)
+  return { start, end, through, checks, inventory: itemized, issues,
+    first: first ? summary(first) : null, status: mismatch ? 'mismatch' : live ? 'verified' : 'restored',
+    openingCash: prior.closing.cash, change: closing.cash - prior.closing.cash }
+}

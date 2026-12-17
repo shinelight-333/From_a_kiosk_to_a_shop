@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
+import type { Selection } from '@shared/journal'
 import type { PeriodReport } from '@shared/finance'
 import { names } from '@shared/hall'
 import { money, type Play } from './play'
+import { JournalLink } from '../journal/Journal'
 import { History, Popup } from './Trading'
 import { Personal } from './Personal'
 import s from './Finance.module.css'
@@ -12,8 +14,11 @@ interface Props extends Pick<Play, 'report' | 'history' | 'command'> {
   disabled: boolean
 }
 
-function Line({ label, children }: { label: string, children: ReactNode }) {
-  return <div className={s.line}><span>{label}</span><b>{children}</b></div>
+function Line({ label, children, link }: {
+  label: string, children: ReactNode, link?: Partial<Selection> & { audit?: boolean }
+}) {
+  return <div className={s.line}>{link ?
+    <JournalLink {...link} className={s.metric}>{label} →</JournalLink> : <span>{label}</span>}<b>{children}</b></div>
 }
 
 const percent = (n: number, total: number) => total ?
@@ -22,6 +27,7 @@ const percent = (n: number, total: number) => total ?
 function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: PeriodReport }) {
   const [records, show] = useState(false)
   const { opening, closing, goods } = r
+  const period = { start: r.start, end: r.end }
   const sold = goods.reduce((n, i) => n + i.sold, 0)
   const inventory = goods.reduce((n, i) => n + i.cost, 0)
   const forecast = goods.reduce((n, i) => n + i.retail * i.closing + i.batch * i.batchPrice, 0)
@@ -29,13 +35,14 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
   return <>
     <details><summary>Продажи · {r.receipts} чеков</summary>
       {goods.filter(i => i.sold).map(i => <section key={i.id}>
-        <strong>{names[i.id]} · {i.sold} шт.</strong>
+        <JournalLink {...period} view="sales" products={[i.id]}>{names[i.id]} · {i.sold} шт. →</JournalLink>
         <Line label="Выручка">{money(i.revenue)}</Line>
         <Line label="Себестоимость">{money(i.costOfGoodsSold)}</Line>
         <Line label="Валовая прибыль">{money(i.revenue - i.costOfGoodsSold)}</Line>
       </section>)}
       {!r.receipts && <p>Покупок за этот период нет. Причины отказов доступны в визитах.</p>}
-      <Line label="Выплачено за товар под реализацию">{money(r.supplierPayments)}</Line>
+      <Line label="Выплачено за товар под реализацию" link={{ ...period, types: ['supplier_payment'] }}>{money(r.supplierPayments)}</Line>
+      <JournalLink {...period} view="sales">Все чеки →</JournalLink>
       <button onClick={() => show(true)}>К чекам и визитам</button>
     </details>
     <details><summary>Расходы</summary>
@@ -46,14 +53,15 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
       <Line label="Начислено">{money(r.accrued)}</Line>
       <Line label="Оплачено с учётом долга">{money(r.paid)}</Line>
       <Line label="Долг на конец">{money(closing.debt)}</Line>
+      <JournalLink {...period} view="expenses">Начисления и оплата →</JournalLink>
     </details>
     <details><summary>Движение денег</summary>
       <Line label="Касса на начало">{money(opening.cash)}</Line>
-      <Line label="Продажи">{money(r.revenue)}</Line>
-      <Line label="Закупки">{money(-r.purchases)}</Line>
-      <Line label="Выплаты за партию">{money(-r.supplierPayments)}</Line>
-      <Line label="Оплата содержания">{money(-r.paid)}</Line>
-      <Line label="Выводы">{money(-r.withdrawn)}</Line>
+      <Line label="Продажи" link={{ ...period, view: 'sales' }}>{money(r.revenue)}</Line>
+      <Line label="Закупки" link={{ ...period, view: 'purchases' }}>{money(-r.purchases)}</Line>
+      <Line label="Выплаты за партию" link={{ ...period, types: ['supplier_payment'] }}>{money(-r.supplierPayments)}</Line>
+      <Line label="Оплата содержания" link={{ ...period, types: ['maintenance_payment'] }}>{money(-r.paid)}</Line>
+      <Line label="Выводы" link={{ ...period, view: 'withdrawals' }}>{money(-r.withdrawn)}</Line>
       <Line label="Изменение кассы">{money(closing.cash - opening.cash)}</Line>
       <Line label="Касса на конец">{money(closing.cash)}</Line>
     </details>
@@ -61,7 +69,7 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
       <Line label="Стоимость своего запаса на начало">{money(goods.reduce((n, i) => n + i.openingCost, 0))}</Line>
       <Line label="На конец">{money(inventory)}</Line>
       {goods.map(i => <section key={i.id}>
-        <b>{names[i.id]} · {i.opening} → {i.closing} шт.</b>
+        <JournalLink {...period} products={[i.id]}>{names[i.id]} · {i.opening} → {i.closing} шт.</JournalLink>
         <Line label="Стоимость">{money(i.openingCost)} → {money(i.cost)}</Line>
         <Line label="Куплено / продано всего">{i.purchased} / {i.sold} шт.</Line>
         <Line label="Розница на конец">{money(i.retail)}</Line>
@@ -75,7 +83,7 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
       <Line label="Возможная валовая прибыль">{money(forecast - inventory - owed)}</Line>
     </details>
     <details><summary>Эффективность торговли</summary>
-      <Line label="Визиты">{r.visitors}</Line>
+      <Line label="Визиты" link={{ ...period, types: ['sale', 'visit_refused'] }}>{r.visitors}</Line>
       <Line label="С покупкой">{r.receipts}</Line>
       <Line label="Без чека">{r.visitors - r.receipts}</Line>
       <Line label="Продано">{sold} шт.</Line>
@@ -88,7 +96,7 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
       <Line label="Не хватило">{r.shortage} шт.</Line>
       <Line label="Отказ из-за цены">{r.refused} шт.</Line>
       {!r.receipts && <p>Прочерк означает, что для расчёта ещё нет данных.</p>}
-      <button onClick={() => show(true)}>К причинам отказов</button>
+      <JournalLink {...period} view="warnings">К причинам отказов →</JournalLink>
     </details>
     <details><summary>Инвестиции</summary>
       <p>На стадии ларька вложений в развитие пока нет.</p>
@@ -101,7 +109,9 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
       <p>{r.verified === null ? 'Восстановлено по истории' : r.verified ?
         'Касса, количества, стоимость запаса, долг и общий баланс сходятся с журналом.' : 'Обнаружено расхождение с журналом.'}</p>
     </details>
-    <button onClick={() => show(true)}>Операции периода</button>
+    <JournalLink {...period} audit>Сверить период</JournalLink>
+    <JournalLink {...period}>Операции периода</JournalLink>
+    <button onClick={() => show(true)}>Поставки и визиты периода</button>
     {records && <History day={r.end} first={r.start} history={history} close={() => show(false)} />}
   </>
 }
@@ -124,12 +134,13 @@ export function Finance({ game, disabled, report, history, command }: Props) {
     showError('')
     range([a, b])
   }
+  const bounds = { start, end }
   const r = data
   const live = r?.end === today && game.phase !== 'evening'
   return <section className={s.finance} data-evening={game.phase === 'evening'}>
     <div>
       <div className={s.line}>
-        <strong>Ларёк · Отчёт</strong>
+        <JournalLink start={start} end={end}>Журнал →</JournalLink>
         <select aria-label="Период отчёта" value={period} onChange={e => {
           const p = e.target.value
           choose(p)
@@ -167,20 +178,20 @@ export function Finance({ game, disabled, report, history, command }: Props) {
           percent(game.grossProfit, game.dailyMaintenance) + '. ' + (game.grossProfit < game.dailyMaintenance ?
             'Не хватает ' + money(game.dailyMaintenance - game.grossProfit) :
             'После содержания ' + money(game.grossProfit - game.dailyMaintenance))}</p>}
-        <Line label="Выручка">{money(r.revenue)}</Line>
-        <Line label="Себестоимость продаж">{money(r.costOfGoodsSold)}</Line>
-        <Line label="Валовая прибыль">{money(r.grossProfit)}</Line>
-        <Line label="Начислено за содержание">{money(r.accrued)}</Line>
-        <Line label="Выведено за период">{money(r.withdrawn)}</Line>
+        <Line label="Выручка" link={{ ...bounds, view: 'sales' }}>{money(r.revenue)}</Line>
+        <Line label="Себестоимость продаж" link={{ ...bounds, view: 'sales' }}>{money(r.costOfGoodsSold)}</Line>
+        <Line label="Валовая прибыль" link={{ ...bounds, view: 'sales' }}>{money(r.grossProfit)}</Line>
+        <Line label="Начислено за содержание" link={{ ...bounds, view: 'expenses' }}>{money(r.accrued)}</Line>
+        <Line label="Выведено за период" link={{ ...bounds, view: 'withdrawals' }}>{money(r.withdrawn)}</Line>
         <button className={s.wide} onClick={() => show('more')}>Все расчёты →</button>
       </>}
     </div>
     {r && r.start === start && r.end === end && <div className={s.end}>
       <h3>На конец периода</h3>
-      <Line label="Касса ларька">{money(r.closing.cash)}</Line>
-      <Line label="Свой запас">{money(r.goods.reduce((sum, i) => sum + i.cost, 0))}</Line>
-      <Line label="Долг">{money(r.closing.debt)}</Line>
-      <Line label="Личный баланс">{money(r.closing.personal)}</Line>
+      <Line label="Касса ларька" link={{ ...bounds, view: 'finance' }}>{money(r.closing.cash)}</Line>
+      <Line label="Свой запас" link={{ ...bounds, audit: true }}>{money(r.goods.reduce((sum, i) => sum + i.cost, 0))}</Line>
+      <Line label="Долг" link={{ ...bounds, view: 'expenses' }}>{money(r.closing.debt)}</Line>
+      <Line label="Личный баланс" link={{ start: 1, end, view: 'withdrawals' }}>{money(r.closing.personal)}</Line>
       <small>{r.verified === null ? 'Восстановлено по истории' :
         r.verified ? 'Баланс сходится с журналом' : 'Расхождение с журналом'}</small>
       <button className={s.wide} onClick={() => show('personal')}>Личные деньги

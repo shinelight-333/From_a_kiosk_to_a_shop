@@ -1,0 +1,82 @@
+import type { JournalCard } from '@shared/journal'
+import type { Entry } from './ledger'
+import { documentMatches, normalize, summary } from './search'
+
+const formatted = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
+const rub = (value: number) => formatted.format(value / 100) + ' ₽'
+const reasons: Record<string, string> = {
+  sold: 'Продано', cancelled: 'Без основного товара', partial: 'Не хватило запаса',
+  price_refusal: 'Отказ по цене', out_of_stock: 'Нет товара',
+}
+
+export function journalCard(entries: Entry[], lookup: string, through: number): JournalCard | null {
+  const id = normalize(lookup)
+  const e = entries.find(row => row.eventSequence <= through && documentMatches(row, id))
+  if (!e) return null
+  const group = entries.filter(row => row.eventSequence <= through && row.commandId === e.commandId &&
+    'sequence' in row && 'sequence' in e).map(summary)
+  const facts: JournalCard['facts'] = []
+  const lines: JournalCard['lines'] = []
+  const requests: JournalCard['requests'] = []
+  if ('visit' in e) {
+    facts.push(['Визит', e.visit.id], ['Результат', e.type === 'visit_refused' ? 'Без покупки' :
+      e.visit.outcome === 'full_purchase' ? 'Полная покупка' : 'Частичная покупка'])
+    for (const i of e.visit.requests) requests.push({
+      product: i.productId, requested: i.requestedQuantity, sold: i.purchasedQuantity, limit: i.maxUnitPrice,
+      reason: reasons[i.status] ?? i.status, offers: i.offers.map(o => ({
+        batch: o.source === 'consignment', available: o.available, price: o.retailPrice })),
+    })
+  }
+  switch (e.type) {
+    case 'purchase':
+      facts.push(['Поставка', e.supplyId], ['Оплачено', rub(e.totalPayment)])
+      for (const i of e.items) lines.push({ product: i.productId, quantity: i.quantity, price: i.unitPrice,
+        before: i.quantityBefore, after: i.quantityAfter, batch: false,
+        facts: [['Базовая цена', rub(i.baseUnitPrice)], ['Скидка', i.discountBps / 100 + '%'],
+          ['Минимум', i.minimumQuantity + ' шт.'], ['Стоимость запаса', rub(i.costBefore) + ' → ' + rub(i.costAfter)]] })
+      break
+    case 'sale':
+      facts.push(['Чек', e.receiptId], ['Выручка', rub(e.revenue)], ['Себестоимость', rub(e.costOfGoodsSold)],
+        ['Валовая прибыль', rub(e.grossProfit)])
+      for (const i of e.items) {
+        const batch = i.allocations[0]?.source === 'consignment'
+        lines.push({ product: i.productId, quantity: i.quantity, price: i.retailUnitPrice,
+          before: i.quantityBefore, after: i.quantityAfter, batch,
+          facts: [[batch ? 'Выплата в себестоимости' : 'Себестоимость', rub(i.costOfGoodsSold)],
+            ['Валовая прибыль', rub(i.grossProfit)]] })
+      }
+      break
+    case 'supplier_payment':
+      facts.push(['Чек', e.receiptId], ['Партия', e.batchId], ['Выплачено', rub(e.amount)])
+      break
+    case 'consignment_received':
+    case 'consignment_returned':
+      for (const i of e.items) lines.push({ product: i.productId, quantity: i.quantity, price: i.price,
+        before: e.type === 'consignment_received' ? 0 : i.quantity,
+        after: e.type === 'consignment_received' ? i.quantity : 0, batch: true,
+        facts: [['Поставщику при продаже', rub(i.payout) + ' за шт.']] })
+      break
+    case 'maintenance_accrual':
+      facts.push(['Тариф', rub(e.amount + (e.waived ?? 0))], ['Льгота', rub(e.waived ?? 0)], ['Начислено', rub(e.amount)])
+      break
+    case 'withdrawal':
+      facts.push(['Личный баланс', rub(e.personalBefore) + ' → ' + rub(e.personalAfter)],
+        ['Лимит', rub(e.limitBefore) + ' → ' + rub(e.limitAfter)])
+      break
+    case 'price_changed':
+    case 'consignment_price_changed':
+      facts.push(['Цена', rub(e.before) + ' → ' + rub(e.after)])
+      break
+    case 'command_refused':
+      for (const [key, title] of Object.entries({ total: 'Стоимость', cash: 'В кассе', deficit: 'Не хватает',
+        withdrawalLimit: 'Лимит', debt: 'Долг', cashAfter: 'Осталось бы в кассе' })) {
+        const value = e.details[key]
+        if (typeof value === 'number') facts.push([title, rub(value)])
+      }
+      facts.push(['Результат', 'Деньги и запасы не изменились'])
+      break
+  }
+  return { row: summary(e), group, facts, lines, requests, ...('sequence' in e ? {
+    cash: [e.cashBefore, e.cashAfter] as [number, number], debt: [e.debtBefore, e.debtAfter] as [number, number],
+  } : {}) }
+}

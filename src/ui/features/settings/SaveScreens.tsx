@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
+import { JournalLink } from '../journal/Journal'
 import { RecoveryPanel } from '../overview/Recovery'
 import { Finance, FinanceButton } from '../overview/Finance'
 import { Morning } from '../overview/Morning'
@@ -107,6 +108,18 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
         'Сохранённых игр в этом браузере пока нет.'}</p>
     </>, button('Начать игру', () => send('create_game')),
     page === 'help' ? back : button('Как хранится прогресс', () => setPage('help'), true))
+
+  if (view.needsAudit) return <div className={s.wrap}>
+    <main className={s.main}>
+      <div className={s.title}><h1>Проверка сохранения</h1></div>
+      <section role="alert">
+        <h2>Экономические действия остановлены</h2>
+        <p>Ларёк · День {game.day}. Данные не сходятся с журналом. История доступна для просмотра.</p>
+      </section>
+      <div className={s.strip}><JournalLink audit>Проверить баланс</JournalLink>
+        <JournalLink>Журнал</JournalLink></div>
+    </main>
+  </div>
 
   const journal = <>
     <button className={s.link} onClick={() => showRecords(true)}>Поставки и визиты</button>

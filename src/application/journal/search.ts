@@ -1,0 +1,133 @@
+import { names } from '@shared/hall'
+import type { JournalRow, Selection, Totals } from '@shared/journal'
+import { PRODUCT_IDS, type ProductId } from '@shared/product'
+import type { Entry } from './ledger'
+
+export const normalize = (value: string) => value.trim().toLowerCase().replaceAll('ё', 'е')
+
+export function documentMatches(e: Entry, id: string) {
+  return e.id === id || (e.type === 'purchase' && e.supplyId === id) ||
+    (e.type === 'sale' && e.receiptId === id) || ('visit' in e && e.visit.id === id)
+}
+
+export function summary(e: Entry): JournalRow {
+  let label = ''
+  if (e.type === 'purchase') label = (e.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовый рынок') +
+    ' · ' + e.supplyId
+  else if (e.type === 'sale') label = e.receiptId + ' · ' + e.items.map(i => names[i.productId]).join(', ')
+  else if (e.type === 'supplier_payment') label = e.receiptId
+  else if (e.type === 'visit_refused') label = names[e.visit.requests[0]!.productId] +
+    (e.visit.outcome === 'price_refusal' ? ' · Слишком дорого' : ' · Нет товара')
+  else if (e.type === 'maintenance_accrual') label = {
+    rent: 'Аренда', service: 'Обслуживание', utilities: 'Коммунальные платежи',
+  }[e.article]
+  else if ('productId' in e) label = names[e.productId as ProductId]
+  else if ('batchId' in e) label = e.batchId
+  else if (e.type === 'command_refused') label = refusal(e.reason)
+  return { id: e.id, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
+    time: e.gameTimeMs, label, ...('sequence' in e ? { delta: e.cashDelta, operation: e.sequence } : {}) }
+}
+
+function refusal(code: string) {
+  const messages: Record<string, string> = {
+    insufficient_cash: 'Не хватает денег', risk_confirmation_required: 'Нужно подтверждение риска',
+    outstanding_debt: 'Есть долг за содержание', limit_exceeded: 'Превышен лимит',
+    loss_confirmation_required: 'Нужно подтвердить убыток', below_minimum: 'Не достигнут минимум',
+    offer_changed: 'Цена поставщика изменилась', invalid_price: 'Недопустимая цена',
+    wrong_phase: 'Действие недоступно в этой фазе', empty_cart: 'Корзина пуста',
+  }
+  return messages[code] ?? 'Причина · ' + code
+}
+
+function visible(e: Entry, view: Selection['view']) {
+  switch (view) {
+    case 'all': return true
+    case 'finance': return 'sequence' in e
+    case 'sales': return e.type === 'sale'
+    case 'purchases': return e.type === 'purchase'
+    case 'expenses': return e.type === 'maintenance_payment' || e.type === 'maintenance_accrual'
+    case 'withdrawals': return e.type === 'withdrawal'
+    case 'warnings': return e.type === 'command_refused' || e.type === 'visit_refused' ||
+      (e.type === 'sale' && e.visit.outcome === 'partial_purchase')
+    case 'recovery': return 'batchId' in e || e.type === 'recovery_completed' ||
+      e.type === 'consignment_price_changed' || e.type === 'waiting_completed' ||
+      (e.type === 'sale' && e.items.some(i => i.allocations[0]?.source === 'consignment'))
+    default: return false
+  }
+}
+
+function predicate(f: Selection) {
+  const text = normalize(f.text)
+  const lookup = /^(op|event|visit|day_\d+_visit|receipt|supply)_/.test(text)
+  const products = new Set(PRODUCT_IDS.filter(id => (!f.products.length || f.products.includes(id)) &&
+    (lookup || normalize(names[id]).includes(text))))
+  const filtered = !!f.products.length || (!!text && !lookup)
+  function matches(e: Entry) {
+    if (e.day < f.start || e.day > f.end || !visible(e, f.view)) return false
+    if (lookup && !documentMatches(e, text)) return false
+    if (f.kind !== 'any' && (f.kind === 'operation') !== ('sequence' in e)) return false
+    if (f.types.length && !f.types.includes(e.type)) return false
+    if (f.sources.length && !f.sources.includes(e.source)) return false
+    if (!filtered) return true
+    if ('visit' in e && (f.view === 'warnings' || f.types.includes('visit_refused'))) {
+      return e.visit.requests.some(i => products.has(i.productId) && (f.view !== 'warnings' || i.status !== 'sold'))
+    }
+    if ('items' in e) return e.items.some(i => products.has(i.productId))
+    if (e.type === 'visit_refused') return e.visit.requests.some(i => products.has(i.productId))
+    if (e.type === 'command_refused') return products.has(e.details.productId as ProductId)
+    return 'productId' in e && products.has(e.productId as ProductId)
+  }
+  return { matches, products }
+}
+
+// Курсор указывает на последнюю просмотренную запись. При новом событии
+// ни позиция, ни верхняя граница текущей выборки не сдвигаются.
+export function journalPage(entries: Entry[], filter: Selection, before: number, limit: number) {
+  const { matches } = predicate(filter)
+  const rows: JournalRow[] = []
+  for (let n = Math.min(before - 1, filter.through, entries.length); n > 0; n--) {
+    const e = entries[n - 1]!
+    if (e.day < filter.start) break
+    if (!matches(e)) continue
+    if (rows.length === limit) return { rows, next: rows.at(-1)!.number }
+    rows.push(summary(e))
+  }
+  return { rows, next: null }
+}
+
+// Частичные итоги по непересекающимся порциям. Один документ учитывается
+// один раз даже при совпадении нескольких товаров или разных источников.
+export function journalTotals(entries: Entry[], filter: Selection, before: number) {
+  const { matches, products } = predicate(filter)
+  const totals: Totals = { count: 0, documents: 0, incoming: 0, outgoing: 0,
+    units: 0, amount: 0, bought: 0, purchaseCost: 0, receipts: 0, revenue: 0, periodRevenue: 0 }
+  let n = Math.min(before - 1, filter.through, entries.length)
+  const stop = Math.max(0, n - 250)
+  for (; n > stop; n--) {
+    const e = entries[n - 1]!
+    if (e.day < filter.start) return { totals, next: null }
+    if (e.day <= filter.end && e.type === 'sale') totals.periodRevenue += e.revenue
+    if (!matches(e)) continue
+    totals.count++
+    if (!('sequence' in e)) continue
+    totals.documents++
+    if (e.cashDelta > 0) totals.incoming += e.cashDelta
+    else totals.outgoing -= e.cashDelta
+    if (e.type === 'sale') {
+      totals.receipts++
+      totals.revenue += e.revenue
+    }
+    if (e.type === 'sale' || e.type === 'purchase') {
+      for (const i of e.items) if (products.has(i.productId)) {
+        if ('revenue' in i) {
+          totals.units += i.quantity
+          totals.amount += i.revenue
+        } else {
+          totals.bought += i.quantity
+          totals.purchaseCost += i.totalCost
+        }
+      }
+    }
+  }
+  return { totals, next: n ? n + 1 : null }
+}

@@ -3,13 +3,14 @@ import { DAY_MS, TradingClock } from '@application/clock/trading'
 import { outcome, visibleQueue } from './street'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
 import { snapshot } from '@application/journal/ledger'
-import { validateSave } from '@application/persistence/validate'
+import { balanced, validateSave } from '@application/persistence/validate'
 import { SaveError, type SavedGame } from '@application/ports/save'
 import { isEconomyRequest, record } from '@contracts/economy'
 import type { SaveMessage, SaveView } from '@contracts/save'
 import { isSnapshotQuery, PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { prepareMorning } from '@infrastructure/random/morning'
 import { randomStream } from '@infrastructure/random/xoshiro'
+import { readJournal } from './journal'
 import { database } from '@infrastructure/storage/database'
 import { SaveStore } from '@infrastructure/storage/save-store'
 import { alive, owns, registerSession, type Owner } from '@infrastructure/session/ownership'
@@ -51,7 +52,7 @@ export function persistentWorker(notify: Notify) {
     const save = current?.save
     const street = { restored, queue: save ? visibleQueue(save, save.day.gameTimeMs) : [],
       history: save?.results?.map(outcome) ?? [] }
-    return { street, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
+    return { street, needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
       snapshot: save ? snapshot(save.day) : null, savedAt: save?.savedAt ?? '',
       total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
   }
@@ -61,7 +62,10 @@ export function persistentWorker(notify: Notify) {
   async function reload() {
     clock.running = false
     current = await store.inspect()
-    if (current) validateSave(current.save)
+    if (current) {
+      validateSave(current.save)
+      if (!balanced(current.save)) current.save.needsAudit = true
+    }
     restored = current?.save.day.phase === 'trading'
     kiosk = null
   }
@@ -206,10 +210,38 @@ export function persistentWorker(notify: Notify) {
     if (data.type === 'query' && data.payload.name === 'get_game_snapshot') {
       return { ...reply, type: 'query_result', payload: snapshot(day) }
     }
+    if (data.type === 'query' && (data.payload.name === 'journal_page' ||
+      data.payload.name === 'journal_totals' || data.payload.name === 'journal_card')) {
+      const q = data.payload
+      const range = 'filter' in q ? q.filter : q
+      if (range.through > day.lastEventSequence || ('end' in range && range.end > day.day)) return error('invalid_period')
+      return { ...reply, type: 'query_result', payload: await readJournal(db, day, q) }
+    }
     // Архив читается по запросу истории или при первом обращении к учёту после загрузки.
-    kiosk ??= restoreKiosk(active.save, await store.archive(day.gameId, day.revision))
+    if (!kiosk) {
+      kiosk = restoreKiosk(active.save, await store.archive(day.gameId, day.revision))
+      if (!kiosk.reconciliation().ok && !active.save.needsAudit) {
+        active.save.needsAudit = true
+        clock.running = false
+        show()
+      }
+    }
+    if (active.save.needsAudit && data.type === 'command') {
+      return { ...reply, type: 'command_result', commandId: data.commandId, payload: {
+        status: 'refused', commandId: data.commandId, reason: 'journal_mismatch',
+        operationIds: [], processedRevision: day.revision } }
+    }
     const game = kiosk
     const handle = createHandler(game, sessionId)
+    if (data.type === 'query' && data.payload.name === 'audit_period') {
+      const result = handle(data)
+      if (result.type !== 'query_result' || !record(result.payload)) return result
+      const { start, end, through } = data.payload
+      const saved = await db.table('storeDayStates').where('[gameId+storeId+day]')
+        .between([day.gameId, day.storeId, start], [day.gameId, day.storeId, end], true, true).toArray()
+      const differentDays = game.compareDays(saved.filter(i => i.summary?.throughEventSequence <= through))
+      return { ...result, payload: { ...result.payload, differentDays } }
+    }
     if (data.type === 'query' || game.result(data.commandId)) return handle(data)
     const name = data.payload.name
     if (clock.running && name !== 'finish_trading') await advance(performance.now())
@@ -256,6 +288,7 @@ export function persistentWorker(notify: Notify) {
     }
     if (!current && data.name === 'create_game') return create()
     if (!current) throw new SaveError('missing', 'Сначала начните игру.')
+    if (current.save.needsAudit) return show()
     if (data.name === 'transfer' && !owner()) {
       const observed = current.owner
       signal()
