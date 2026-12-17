@@ -162,8 +162,6 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           <Goal stocked={stocked} />
           {notice && <small role="status">{notice}</small>}
           {isStore && !rules && <Notices />}
-          {isStore && <button className={styles.secondary} disabled={disabled}
-            onClick={() => configure('list')}>Автозакупки</button>}
           {!stocked && cashBalance >= 2000 && cashBalance < 3000 && <button className={styles.secondary}
             disabled={disabled} onClick={() => {
               if (snapshot.cart.some(i => i.productId === 'water')) return open()
@@ -176,6 +174,8 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
               Закупить товары
             </button>
             <button className={styles.secondary} disabled={disabled} onClick={() => open(-1, true)}>Цены</button>
+            {isStore && <button className={styles.secondary} disabled={disabled}
+              onClick={() => configure('list')}>Автозакупки</button>}
           </div>
           {(stocked > 0 || snapshot.second) && <button className={styles.action} disabled={disabled} onClick={() =>
             command({ name: 'start_trading' })}>{snapshot.second ? 'Начать торговлю в сети' : 'Начать торговлю'} <span aria-hidden="true">→</span></button>}

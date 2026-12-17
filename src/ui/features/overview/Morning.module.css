@@ -120,6 +120,9 @@
 .buttons { display:flex; gap:.65rem }
 .panel > .secondary:has(+ .buttons) { margin-bottom:.65rem }
 .buttons button { flex:auto; margin:0; padding:1rem .5rem }
+.screen[data-store=true] .buttons { flex-wrap:wrap; gap:.4rem }
+.screen[data-store=true] .buttons button { min-height:44px; padding:.75rem .4rem; font-size:1rem }
+.screen[data-store=true] .buttons .action { width:auto }
 .scene { position:relative }
 .skip { position:absolute; top:.8rem; right:1rem; background:var(--ink); padding:.65rem; font-size:.85rem }
 
@@ -162,6 +165,7 @@
 .panel small { text-align: center; margin-bottom: .6rem; }
 @media (max-width: 50rem) {
   .top { padding: 0 .85rem; }
+  .screen[data-store=true] .buttons button { font-size:.94rem }
   .demo { font-size: .8rem; padding: .65rem; border-radius: .7rem; }
   .day::before { display: none; }
   .stock li { min-height: 2.65rem; }

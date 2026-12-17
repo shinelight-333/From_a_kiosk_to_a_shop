@@ -48,6 +48,7 @@
 .dialog [role=alert] { color: var(--accent); grid-column: 1 / -1; }
 .summary, .saved { background: #edf3ea; border-radius: 1rem; padding: 1.25rem; }
 .summary p { margin: .8rem 0; }
+.summary > strong + small { display: block; margin-top: .65rem; }
 .total { background: #dfeee0; padding: 1rem; border-radius: .9rem; margin: .9rem 0; }
 .total strong { display: block; font-size: 1.6rem; margin-top: .35rem; }
 .line { display: flex; flex-wrap: wrap; gap: .3rem .6rem; justify-content: space-between; padding: .5rem 0; }
