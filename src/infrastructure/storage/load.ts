@@ -1,3 +1,4 @@
+import { withRoutes } from '@domain/customers/store-routes'
 import { UPGRADE_COST } from '@domain/development/store-upgrade'
 import type Dexie from 'dexie'
 import { PRODUCT_IDS } from '@shared/product'
@@ -47,6 +48,14 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   check(offers.every(row => row.day === day) && visits.every((row, i) =>
     row.storeId === storeId && row.day === day && !!row.outcome === (i < progress.nextVisit)),
   'Нарушена связь посетителя или поставщика с игровым днём.')
+  // В днях магазина из 18.1 есть расписание и корзины, но ещё нет маршрутов.
+  // Восстанавливаем их без генерации новых запросов или изменения времени продажи.
+  const scheduled = visits.map(({ id, serviceTimeMs, customerType, requests, route }) =>
+    ({ id, serviceTimeMs, customerType, requests, ...(route ? { route } : {}) }))
+  const legacy = opened && visits.every(row => row.route === undefined)
+  const plan = legacy ? withRoutes(scheduled) : scheduled
+  if (opened && !legacy) check(visits.every(row => row.route?.entrance === row.arrivalTimeMs),
+    'Не совпадает время входа в магазин.')
   const achievements = await rows(db, 'achievements', gameId).toArray()
   const settlement = await db.table('dailySettlements').get([gameId, storeId, day])
   check(!!settlement === (game.phase === 'evening') && (!settlement || settlement.accruedAmount === progress.accrued),
@@ -90,8 +99,8 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
         ({ code, day, operationId, balanceAtUnlock })),
     },
     nextVisit, closed, savedAt: game.savedAt,
-    results: visits.slice(0, nextVisit).map(row => row.result),
-    plan: visits.map(({ id, serviceTimeMs, customerType, requests }) => ({ id, serviceTimeMs, customerType, requests })),
+    results: visits.slice(0, nextVisit).map((row, i) => legacy ? { ...row.result, route: plan[i]!.route } : row.result),
+    plan,
     random: await rows(db, 'randomStates', gameId).toArray(),
   }
 }

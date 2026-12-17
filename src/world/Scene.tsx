@@ -139,21 +139,31 @@ function build(app: Application, latest: () => SceneProps) {
       previous.pose(372-progress*420,504+Math.sin(progress*Math.PI)*29,t,true,1,0)
       previous.group.alpha=clamp((1-progress)*5)
     }
-    // Маршрут посетителя демо связывает вход, отдел основного товара и свободное место в очереди.
-    const departmentX = (g: Customer) => 127 + 172 * departments.findIndex(dept =>
-      dept.ids.some(id => id === g.requests[0]?.productId))
+    const shelfX = (index: number) => 127 + 172 * index
+    const departmentX = (g: Customer) => shelfX(g.route?.departments.at(-1) ??
+      departments.findIndex(dept => dept.ids.some(id => id === g.requests[0]?.productId)))
     for (const guest of state.browsing ?? []) {
-      const progress=clamp(1-(guest.arrives-t)/6000)
-      const x=31+(departmentX(guest)-31)*clamp((progress-.2)*2.5)
-      const y=303+170*clamp(1-progress*5)
-      const shopper=show('aisle'+guest.number,guest.number)
-      shopper.pose(x,y,fast?0:t,!fast && progress<.6,.64,0,true)
-      shopper.group.alpha=clamp(progress*9)
+      const route = guest.route
+      const start = route?.entrance ?? guest.arrives - 6000
+      const progress = clamp((t - start) / Math.max(1, guest.arrives - start))
+      const stops = route?.departments ?? [departments.findIndex(d => d.ids.some(id => id === guest.requests[0]?.productId))]
+      // От входа через левый проход, затем от отдела к отделу с остановками у полок.
+      const aisle = clamp((progress - .27) / .73) * stops.length
+      const index = Math.min(stops.length - 1, Math.floor(aisle))
+      const from = index ? shelfX(stops[index - 1]!) : 40
+      const to = shelfX(stops[index]!)
+      const move = clamp((aisle - index) / .69)
+      const x = progress < .27 ? 125 - 85 * clamp(progress / .09) : from + (to - from) * move
+      const y = 566 - 60 * clamp(progress / .09) - 203 * clamp((progress - .09) / .18)
+      const shopper = show('aisle' + guest.number, guest.number, guest)
+      shopper.pose(x, y, fast ? 0 : t, !fast && move < 1, .6, 0, progress >= .27 && from < to)
+      shopper.group.alpha = clamp(progress * 14)
     }
     for (const [lane,guests] of [state.queue,state.secondLane ?? []].entries()) {
       guests.forEach((g,i) => {
         const progress = fast ? 1 : clamp((t-g.arrives)/(hall?950:1100))
-        const recent = hall ? guests.at(-1)!.arrives : last?.time
+        const recent = g.route ? state.departures?.findLast(row => row.route?.lane === lane)?.time :
+          hall ? guests.at(-1)!.arrives : last?.time
         const slide = fast || !recent || recent<0 || g.arrives>=recent ? 0 : 1-clamp((t-recent)/580)
         const slot = i + slide
         const left = !hall && (g.number===1 || g.number===3)
@@ -166,6 +176,15 @@ function build(app: Application, latest: () => SceneProps) {
         person.pose(x,y,fast?0:t,progress<1 || slide>0,hall?.71:1,i%2*51,progress<1 && origin<target)
         person.group.alpha=clamp(progress*6)
       })
+    }
+    for (const row of state.departures ?? []) {
+      if (!row.route || fast || t < row.time || t >= row.time + 1800) continue
+      const progress = (t - row.time) / 1800
+      const start = 215 + row.route.lane * 442
+      const leaving = show('exit' + row.number, row.number, undefined, row.outcome)
+      leaving.pose(start + (810 - start) * clamp((progress - .2) / .7),
+        477 + 86 * clamp(progress / .2) + 35 * clamp((progress - .9) / .1), t, true, .64, 0, true)
+      leaving.group.alpha = clamp((1 - progress) * 7)
     }
     for (const [key,person] of people) if (!used.has(key)) {
       person.dispose()

@@ -5,6 +5,7 @@ import { arrivalTime, type VisitResult } from '@shared/economy'
 
 export function outcome(row: VisitResult, index: number): Outcome {
   return {
+    ...(row.route ? { route: row.route } : {}),
     number: index + 1, time: row.serviceTimeMs, outcome: row.outcome,
     revenue: row.requests.reduce((sum, item) =>
       sum + item.offers.reduce((amount, offer) => amount + offer.retailPrice *
@@ -54,6 +55,26 @@ export function dayHistory(entries: Entry[]): AccountRow[] {
     }
   }
   return rows
+}
+
+// Срез зала строится из того же плана и курсора, что и проведение чеков.
+// Движение и пауза не меняют очередь, товары или поток случайных чисел.
+export function visibleFloor(save?: SavedGame) {
+  const lanes: [Customer[], Customer[]] = [[], []]
+  const browsing: Customer[] = []
+  if (save?.day.phase === 'trading') {
+    const ms = save.day.gameTimeMs
+    if (!save.day.storeOpeningDay) lanes[0] = visibleQueue(save, ms)
+    else for (let index = save.nextVisit; index < save.plan.length; index++) {
+      const { route, serviceTimeMs, requests } = save.plan[index]!
+      if (!route || route.entrance > ms) break
+      const guest: Customer = { route, number: index + 1, arrives: route.joined, service: serviceTimeMs,
+        requests: requests.map(({ productId, requestedQuantity }) => ({ productId, requestedQuantity })) }
+      if (ms < route.joined) browsing.push(guest)
+      else lanes[route.lane].push(guest)
+    }
+  }
+  return { queue: lanes[0], secondLane: lanes[1], browsing }
 }
 
 export function visibleQueue(save: SavedGame, ms: number): Customer[] {

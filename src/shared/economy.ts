@@ -42,7 +42,16 @@ export interface CustomerRequest {
   maxUnitPrice: number
 }
 
+export interface StoreRoute {
+  entrance: number
+  departments: number[]
+  joined: number
+  lane: 0 | 1
+  checkout: number
+}
+
 export interface Visit {
+  route?: StoreRoute
   id: string
   customerType: 'budget' | 'regular' | 'premium'
   serviceTimeMs: number
@@ -52,7 +61,7 @@ export interface Visit {
 // Четыре места ожидания и одно у прилавка. Время определяется тем же
 // расписанием при создании базы и при восстановлении старых сохранений.
 export function arrivalTime(plan: Visit[], index: number) {
-  return index < 5 ? index * 700 : plan[index - 5]!.serviceTimeMs
+  return plan[index]!.route?.entrance ?? (index < 5 ? index * 700 : plan[index - 5]!.serviceTimeMs)
 }
 
 export interface BatchItem {
@@ -73,6 +82,7 @@ export interface Recovery {
 }
 
 export interface VisitResult {
+  route?: StoreRoute
   serviceTimeMs: number
   outcome: string
   requests: (CustomerRequest & {

@@ -1,6 +1,7 @@
 import type { Visit } from '@shared/economy'
 import type { ProductId } from '@shared/product'
 import { CATALOG } from '../catalog'
+import { withRoutes } from './store-routes'
 
 type Draw = (count: number) => number
 type Weights = Partial<Record<ProductId, number>>
@@ -41,10 +42,11 @@ function pick<T extends Weights>(weights: T, draw: Draw) {
 
 export function planVisits(attendance: Draw, draw: Draw, store = false): Visit[] {
   const count = store ? 100 + attendance(41) : 50 + attendance(21)
-  const interval = 115_000 / (count - 1)
-  return Array.from({ length: count }, (_, index) => {
+  const first = store ? 6000 : 3000
+  const interval = (118_000 - first) / (count - 1)
+  const plan: Visit[] = Array.from({ length: count }, (_, index) => {
     const shift = index === 0 || index === count - 1 ? 0 : (attendance(301) - 150) / 1000
-    const serviceTimeMs = Math.round(3000 + (index + shift) * interval)
+    const serviceTimeMs = Math.round(first + (index + shift) * interval)
     const type = draw(100)
     const customerType = type < 30 ? 'budget' : type < 80 ? 'regular' : 'premium'
     const lower = type < 30 ? 85 : type < 80 ? 95 : 105
@@ -67,4 +69,5 @@ export function planVisits(attendance: Draw, draw: Draw, store = false): Visit[]
     })
     return { id: 'visit_' + String(index + 1).padStart(3, '0'), customerType, serviceTimeMs, requests }
   })
+  return store ? withRoutes(plan) : plan
 }

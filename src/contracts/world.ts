@@ -1,3 +1,4 @@
+import type { StoreRoute } from '@shared/economy'
 import type { ProductId } from '@shared/product'
 
 export interface Wish {
@@ -6,6 +7,7 @@ export interface Wish {
 }
 
 export interface Customer {
+  route?: StoreRoute
   number: number
   arrives: number
   service: number
@@ -13,6 +15,7 @@ export interface Customer {
 }
 
 export interface Outcome {
+  route?: StoreRoute
   number: number
   time: number
   revenue: number
@@ -42,6 +45,8 @@ export interface AccountRow {
 }
 
 export interface Street {
+  secondLane: Customer[]
+  browsing: Customer[]
   queue: Customer[]
   history: Outcome[]
   restored: boolean
@@ -53,6 +58,7 @@ export interface SceneProps {
   paused: boolean
   stock: number[]
   queue: Customer[]
+  departures?: Outcome[]
   last?: Outcome | undefined
   hall?: boolean
   secondLane?: Customer[]

@@ -21,6 +21,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   if ('visit' in e) {
     facts.push(['Визит', e.visit.id], ['Результат', e.type === 'visit_refused' ? 'Без покупки' :
       e.visit.outcome === 'full_purchase' ? 'Полная покупка' : 'Частичная покупка'])
+    if (e.visit.route) facts.push(['Касса', '№ ' + (e.visit.route.lane + 1)])
     for (const i of e.visit.requests) requests.push({
       product: i.productId, requested: i.requestedQuantity, sold: i.purchasedQuantity, limit: i.maxUnitPrice,
       reason: reasons[i.status] ?? i.status, offers: i.offers.map(o => ({

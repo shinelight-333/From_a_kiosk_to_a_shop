@@ -3,6 +3,11 @@ import { PRODUCT_IDS } from '@shared/product'
 import { box, cream, gradient, ink, label, line, oval, poly, product, type Pen } from './art'
 
 export function interior(c: Pen) {
+  // Тротуар и площадка разгрузки перед залом.
+  box(c,0,532,940,68,0,'#b8bbae')
+  for (let x=0; x<940; x+=78) box(c,x,536,76,45,3,'#e1ddc9')
+  box(c,0,583,940,17,0,'#909b93')
+  for (let x=390; x<545; x+=24) line(c,'#f9d776',7,x,577,x+16,554)
   box(c,20,110,900,450,28,'#926345')
   box(c,20,100,900,446,26,'#d5af84')
   for(let i=0;i<15;i++) for(let j=0;j<8;j++) {
@@ -34,7 +39,7 @@ export function interior(c: Pen) {
     label(c,String(i+1),x+58,344,30)
     label(c,'Касса '+(i+1),x+56,445,22,cream)
   }
-  for(const [text,x] of [['Вход ↓',125],['Разгрузка',470],['Выход ↓',810]] as const) {
+  for(const [text,x] of [['Вход ↑',125],['Разгрузка',470],['Выход ↓',810]] as const) {
     box(c,x-80,502,160,40,9,ink)
     label(c,text,x,529,21,cream)
   }

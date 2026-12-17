@@ -1,6 +1,6 @@
 import { firstMorning } from '@application/game/first-morning'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
-import { outcome, visibleQueue } from './street'
+import { outcome, visibleFloor } from './street'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
 import { snapshot } from '@application/journal/ledger'
 import { balanced, validateSave } from '@application/persistence/validate'
@@ -50,7 +50,7 @@ export function persistentWorker(notify: Notify) {
   const status = (payload: string) => notify({ type: 'storage_status', payload })
   function view(): SaveView {
     const save = current?.save
-    const street = { restored, queue: save ? visibleQueue(save, save.day.gameTimeMs) : [],
+    const street = { restored, ...visibleFloor(save),
       history: save?.results?.map(outcome) ?? [] }
     return { street, needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
       snapshot: save ? snapshot(save.day) : null, savedAt: save?.savedAt ?? '',

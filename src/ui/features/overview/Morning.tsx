@@ -6,6 +6,8 @@ import type { CartItem } from '@shared/economy'
 import { departments } from '@shared/hall'
 import { Welcome } from '../development/Welcome'
 import { Catalog } from './Catalog'
+import { Departments } from './Departments'
+import { Popup } from './Trading'
 import { remaining } from './Recovery'
 import styles from './Morning.module.css'
 
@@ -49,6 +51,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
   const quantity = (item: GameSnapshot['stock'][number]) => item.quantity + remaining(snapshot, item.id)
   const stocked = stock.filter(item => item.quantity + remaining(snapshot, item.id) > 0).length
 
+  const [department, inspect] = useState<number>()
   const [delivery, setDelivery] = useState(0)
   const [notice, setNotice] = useState('')
   useEffect(() => {
@@ -87,6 +90,9 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
         <span className={styles.day}>День {day} · Утро</span>
       </header>
       {controls}
+      {department !== undefined && <Popup title="Отделы" close={() => inspect(undefined)}>
+        <Departments game={snapshot} history={[]} focus={department} />
+      </Popup>}
       {welcome && <Welcome game={snapshot} command={command} disabled={disabled}
         close={() => greet(false)} catalog={() => { greet(false); open() }} />}
       <main className={styles.screen} data-store={isStore}>
@@ -95,8 +101,8 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
           <div className={styles.art}>
             <Scene hall={isStore} time={0} paused speed={1} stock={isStore ?
               departments.flatMap(d => d.ids.map(id => quantity(stock.find(i => i.id === id)!))) : stock.map(quantity)} queue={[]}
-              onVisitor={() => {}} onShelf={i => !disabled && open(isStore ?
-                stock.findIndex(row => row.id === departments[i]!.ids[0]) : i)} delivery={delivery} suppliers={suppliers} />
+              onVisitor={() => {}} onShelf={i => isStore ? inspect(i) : !disabled && open(i)}
+              delivery={delivery} suppliers={suppliers} />
           </div>
           <Goal stocked={stocked} />
           {!!delivery && <button className={styles.skip} onClick={() => setDelivery(0)}>Пропустить показ</button>}
@@ -108,6 +114,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
           </div>
           <div className={styles.heading}>
             <h2>На полках</h2>
+            {isStore && <button className={styles.demo} onClick={() => inspect(-1)}>Отделы</button>}
             <span>{stocked} из {stock.length} видов</span>
           </div>
           <ul className={styles.stock}>

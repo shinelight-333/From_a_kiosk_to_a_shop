@@ -1,3 +1,4 @@
+import { storeRoutes } from '@domain/customers/store-routes'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { snapshot } from '../journal/ledger'
 import { CATALOG } from '@domain/catalog'
@@ -62,16 +63,29 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
     (day.phase !== 'morning' || !nextVisit) && (day.phase === 'evening') === !!closed &&
     (!closed || nextVisit === plan.length) && [1, 2, 5].includes(day.speed) &&
     (day.phase === 'trading' ? day.gameTimeMs >= (plan[nextVisit - 1]?.serviceTimeMs ?? 0)
-      && day.gameTimeMs < (plan[nextVisit]?.serviceTimeMs ?? 120001)
+      && (day.gameTimeMs < (plan[nextVisit]?.serviceTimeMs ?? 120001) ||
+        (store && day.gameTimeMs === plan[nextVisit - 1]?.serviceTimeMs &&
+          day.gameTimeMs === plan[nextVisit]?.serviceTimeMs))
       : day.gameTimeMs === 0), 'Нарушена позиция в очереди покупателей.')
   intact(plan.length >= (store ? 100 : 50) && plan.length <= (store ? 140 : 70) && new Set(plan.map(row => row.id)).size === plan.length &&
     plan.every((visit, index) => visit.id && natural(visit.serviceTimeMs) &&
-      visit.serviceTimeMs > (plan[index - 1]?.serviceTimeMs ?? 0) && visit.serviceTimeMs <= 118000 &&
+      visit.serviceTimeMs > 0 && (store ? visit.serviceTimeMs >= (plan[index - 1]?.serviceTimeMs ?? 0)
+        : visit.serviceTimeMs > (plan[index - 1]?.serviceTimeMs ?? 0)) && visit.serviceTimeMs <= 118000 &&
       visit.requests.length > 0 && visit.requests.length <= 3 &&
       new Set(visit.requests.map(item => item.productId)).size === visit.requests.length &&
       visit.requests.every(item => catalog.some(row => row.id === item.productId) &&
-        natural(item.requestedQuantity) && item.requestedQuantity > 0 && natural(item.maxUnitPrice))),
+        natural(item.requestedQuantity) && item.requestedQuantity > 0 && item.requestedQuantity <= 3 && natural(item.maxUnitPrice))),
   'Повреждён план визитов.')
+  if (store) {
+    const routes = storeRoutes(plan)
+    intact(plan.every(({ route }, i) => {
+      const expected = routes[i]!
+      return route && route.entrance === expected.entrance && route.joined === expected.joined &&
+        route.lane === expected.lane && route.checkout === expected.checkout &&
+        Array.isArray(route.departments) && route.departments.length === expected.departments.length &&
+        route.departments.every((stop, index) => stop === expected.departments[index])
+    }), 'Нарушена последовательность отделов или касс.')
+  } else intact(plan.every(visit => !visit.route), 'В ларьке обнаружен маршрут магазина.')
   for (const id of ['attendance_store_001', 'customers_store_001', 'supplier_offers']) {
     const state = random.find(row => row.streamId === id)
     if (state && state.version !== 'xoshiro128ss-v1') {

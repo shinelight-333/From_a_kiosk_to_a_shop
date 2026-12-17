@@ -54,7 +54,8 @@ async function morning(page: Page) {
 
 async function screen(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const viewportOnly = ['progress18', 'confirm18', 'welcome18'].includes(name) || name.endsWith('17') || ['catalog16', 'period16', 'withdraw16', 'personal16'].includes(name)
+  const viewportOnly = name.endsWith('18-2') || ['progress18', 'confirm18', 'welcome18'].includes(name) ||
+    name.endsWith('17') || ['catalog16', 'period16', 'withdraw16', 'personal16'].includes(name)
   await page.screenshot({ path: test.info().outputPath(name + '.png'), fullPage: !viewportOnly })
 }
 
@@ -939,7 +940,7 @@ test('Этап 17. П303–П304. Запоздалые ответы не под�
   await expect(page.getByRole('button', { name: /supply_002/ })).toHaveCount(0)
 })
 
-test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', async ({ page }) => {
+async function reachStore(page: Page) {
   test.setTimeout(110000)
   await seed(page)
   await button(page, 'Начать игру').click()
@@ -962,6 +963,11 @@ test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и 
     game = await snapshot()
   }
   expect(game.upgrade.eligible).toBe(true)
+  return { game, snapshot, development }
+}
+
+test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', async ({ page }) => {
+  const { game, snapshot, development } = await reachStore(page)
   await development.click()
   await button(page, 'Открыть магазин →').click()
   await expect(page.getByRole('dialog')).toContainText('Лимит вывода после')
@@ -1012,4 +1018,128 @@ test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и 
   expect((await snapshot()).accrued).toBe(70000)
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
+
+test('18.2. П83–П85, П96, П247. Две очереди, отделы, возобновление и общий итог', async ({ page }) => {
+  const { game, snapshot } = await reachStore(page)
+  const click = (name: string) => button(page, name).click()
+  const floor = () => page.evaluate(() => (window as unknown as {
+    currentView: import('../../src/contracts/save').SaveView
+  }).currentView.street)
+  await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_upgrade')
+  await click('Следующее утро')
+  await click('Осмотреть зал')
+  await click('Отделы')
+  await expect(page.getByRole('dialog')).toContainText('Чай и сладости')
+  await click('Закрыть')
+  const shop = await snapshot()
+  const items = shop.stock.map(row => ({ productId: row.id, supplierId: 'city_warehouse',
+    quantity: 8, expectedUnitPrice: row.basePurchasePrice }))
+  await ask(page, 'purchase_products', { items }, 'cmd_stock')
+  const stocked = await snapshot()
+  await click('Начать торговлю')
+  await expect(page.locator('canvas')).toBeVisible()
+  const lane1 = page.getByRole('button', { name: /^Касса 1 · Визит/ })
+  const lane2 = page.getByRole('button', { name: /^Касса 2 · Визит/ })
+  await expect(lane2).toBeVisible({ timeout: 10000 })
+  await click('Пауза')
+  await expect(button(page, 'Продолжить')).toBeVisible()
+  const initial = await floor()
+  expect(initial.queue[0]?.number).toBe(1)
+  expect(initial.secondLane[0]?.number).toBe(2)
+  expect((await snapshot()).stock).toEqual(stocked.stock)
+  await lane2.click()
+  await expect(page.getByRole('dialog')).toContainText('До оплаты товар не резервируется')
+  await click('Закрыть')
+  await click('Продолжить')
+  await expect(page.getByRole('button', { name: /^Касса 1 · Визит № 3 / })).toBeVisible()
+  await click('Пауза')
+  await expect(button(page, 'Продолжить')).toBeVisible()
+  await expect(button(page, 'Завершить день')).toBeInViewport({ ratio: 1 })
+  const atPause = await floor()
+  expect(atPause.history[0]?.route?.lane).toBe(0)
+  expect(atPause.browsing.length).toBeGreaterThan(0)
+  await screen(page, 'hall18-2')
+  await lane1.click()
+  await expect(page.getByRole('dialog')).toContainText('→ Касса 1')
+  await screen(page, 'request18-2')
+  await click('Закрыть')
+  const box = (await page.locator('canvas').boundingBox())!
+  await page.locator('canvas').click({ position: { x: box.width * .5, y: box.height * .21 } })
+  const shelves = page.getByRole('dialog', { name: 'Отделы' })
+  await expect(shelves).toContainText('Молоко · Упаковка 1 л')
+  await expect(shelves).toContainText('Дефицит сегодня')
+  await expect(button(page, 'Закрыть')).toBeInViewport({ ratio: 1 })
+  await screen(page, 'shelves18-2')
+  await shelves.getByRole('button', { name: /^Йогурт/ }).click()
+  await expect(shelves.getByRole('heading', { name: /Йогурт · Стаканчик/ })).toBeInViewport()
+  await shelves.getByRole('button', { name: /^Шоколад/ }).click()
+  await expect(shelves.getByRole('heading', { name: /Шоколад · Плитка/ })).toBeInViewport()
+  await click('Закрыть')
+  await click('×5')
+  const paused = await snapshot()
+  await page.reload()
+  await expect(button(page, 'Посмотреть состояние')).toBeVisible()
+  await click('Посмотреть состояние')
+  expect(await snapshot()).toEqual(paused)
+  expect(await floor()).toMatchObject({ ...atPause, restored: true })
+  await click('Продолжить')
+  await expect(page.getByText(/^Визиты [1-9]\d+ из /)).toBeVisible()
+  await click('Завершить день')
+  await click('Подтвердить завершение')
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  const final = await floor()
+  expect(final.history.length).toBeGreaterThanOrEqual(100)
+  expect(final.history.length).toBeLessThanOrEqual(140)
+  expect(final.history.at(-1)?.time).toBe(118000)
+  const end = await snapshot()
+  expect(end.cashBalance).toBe(stocked.cashBalance + end.revenue - 70000)
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
+test('18.2. Расписание магазина из 18.1 восстанавливается без переноса первого расчёта', async ({ page }) => {
+  const { game, snapshot } = await reachStore(page)
+  await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_upgrade')
+  await button(page, 'Следующее утро').click()
+  await button(page, 'Осмотреть зал').click()
+  const shop = await snapshot()
+  // В изолированной базе этого сценария воспроизводим старый формат утреннего плана.
+  const first = await page.evaluate(({ gameId, day }) => new Promise<unknown>((resolve, reject) => {
+    const open = indexedDB.open('KioskToRetailNetworkDB')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('customerVisits', 'readwrite')
+      const table = tx.objectStore('customerVisits')
+      const rows = table.index('[gameId+day]').getAll([gameId, day])
+      let request: unknown
+      rows.onsuccess = () => {
+        const plan = rows.result.sort((a, b) => a.serviceTimeMs - b.serviceTimeMs)
+        request = plan[0].requests.map(({ productId, requestedQuantity }: { productId: string, requestedQuantity: number }) => ({ productId, requestedQuantity }))
+        plan.forEach((v, i) => {
+          delete v.route
+          v.serviceTimeMs = Math.round(3000 + 115000 * i / (plan.length - 1))
+          v.arrivalTimeMs = i < 5 ? i * 700 : plan[i - 5].serviceTimeMs
+          table.put(v)
+        })
+      }
+      tx.oncomplete = () => { db.close(); resolve(request) }
+      tx.onabort = () => { db.close(); reject(tx.error) }
+    }
+  }), { gameId: shop.gameId, day: shop.day })
+  await page.reload()
+  await button(page, 'Осмотреть зал').click({ timeout: 5000 })
+  await morning(page)
+  expect(await snapshot()).toEqual(shop)
+  await button(page, 'Начать торговлю').click()
+  await expect(page.getByRole('button', { name: /^Касса 1 · Визит/ })).toBeVisible()
+  await button(page, 'Пауза').click()
+  await expect(button(page, 'Продолжить')).toBeVisible()
+  const head = await page.evaluate(() => (window as unknown as {
+    currentView: import('../../src/contracts/save').SaveView
+  }).currentView.street.queue[0])
+  expect(head).toMatchObject({ number: 1, service: 3000, requests: first, route: { lane: 0 } })
+  await ask(page, 'finish_trading', {}, 'cmd_legacy_finish')
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
 

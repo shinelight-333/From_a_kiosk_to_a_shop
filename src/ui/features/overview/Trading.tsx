@@ -6,6 +6,7 @@ import { departments, names, labels, level } from '@shared/hall'
 import { JournalLink } from '../journal/Journal'
 import { clock, money, type Play } from './play'
 import { demoLanes, demoStock } from './demo'
+import { Departments } from './Departments'
 import s from './Trading.module.css'
 
 const reasons: Record<string, string> = {
@@ -44,6 +45,10 @@ function wishes(guest: Customer) {
   return guest.requests.map(r => names[r.productId] + ' ×' + r.requestedQuantity).join(' · ')
 }
 
+function path(guest: Customer | Outcome) {
+  return guest.route?.departments.map(i => departments[i]!.title).join(' → ')
+}
+
 function result(row: Outcome) {
   const issue = row.items.find(i => i.status !== 'sold')
   return '№ ' + row.number + ' · ' + (issue ? names[issue.productId] + ' · ' + reasons[issue.status] :
@@ -54,6 +59,7 @@ function Visit({ row, open }: { row: Outcome, open?: () => void }) {
   return <section className={s.visit}>
     <h3>{result(row)}</h3>
     <p>Запрос и результат · {clock(row.time)}</p>
+    {row.route && <p>{path(row)} → Касса {row.route.lane + 1} → Выход</p>}
     {row.items.map(i => <div key={i.productId} className={s.line}>
       <strong>{names[i.productId]} ×{i.requestedQuantity}</strong>
       <span>{i.purchasedQuantity > 0 && 'Куплено ' + i.purchasedQuantity + ' шт. '}
@@ -137,7 +143,14 @@ interface Props extends Omit<Play, 'report'> {
 }
 
 export function Trading({ game, street, total, save, disabled, Scene, command, history: read }: Props) {
-  const { queue, history } = street
+  const { queue, secondLane, browsing, history } = street
+  const [department, focus] = useState(-1)
+  const lanes = [queue, secondLane]
+  const departures = history.filter(row => game.gameTimeMs - row.time < 1800)
+  function inspect(index: number) {
+    focus(index)
+    setDetail('stock')
+  }
   const { isPaused, speed, gameTimeMs, stock } = game
   const units = (id: typeof stock[number]['id']) => game.recovery?.items.find(i => i.productId === id)?.quantity ?? 0
   const last = history.at(-1)
@@ -150,7 +163,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
   const visit = (row: Outcome) => <Visit row={row} open={() => setReceipt(row.number)} />
   const current = queue[0]
   function visitor(n: number) {
-    setDetail(queue.find(g => g.number === n) ?? history[n - 1] ?? null)
+    setDetail([...queue, ...secondLane, ...browsing].find(g => g.number === n) ?? history[n - 1] ?? null)
   }
   function toggle() {
     setBusy(isPaused ? 'Продолжаем…' : 'Завершаем текущий визит…')
@@ -172,19 +185,21 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
   const shelves = stock.map(row => <div className={s.line} key={row.id}>
     <strong>{row.name}</strong><span>{labels[level(row.quantity + units(row.id))]}</span><b>{row.quantity}{units(row.id) > 0 && ' + ' + units(row.id) + ' под реализацию'} шт.</b>
   </div>)
-  return <main className={s.root}>
+  return <main className={s.root} data-store={game.isStore}>
     <header className={s.bar}><h1>{game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
     <div className={s.grid}>
       <section className={s.scene} aria-label={game.isStore ? 'Зал магазина' : 'Улица у ларька'}>
         <div className={s.top}>
           <b>{busy || (isPaused ? 'На паузе · ×' + speed : game.isStore ? 'В зале' : 'У прилавка')}</b>
-          <span>В очереди · {Math.max(0, queue.length - 1)} из 4</span>
+          {game.isStore ? <span>У полок · {browsing.length} / У касс · {queue.length + secondLane.length}</span> :
+            <span>В очереди · {Math.max(0, queue.length - 1)} из 4</span>}
         </div>
         <div className={s.art}>
           <Scene hall={game.isStore} time={gameTimeMs} speed={speed} paused={isPaused}
             stock={game.isStore ? departments.flatMap(d => d.ids.map(id =>
               stock.find(item => item.id === id)!.quantity + units(id))) : stock.map(i => i.quantity + units(i.id))}
-            queue={queue} last={last} onShelf={() => setDetail('stock')} onVisitor={visitor} />
+            queue={queue} secondLane={secondLane} browsing={browsing} departures={departures}
+            last={last} onShelf={inspect} onVisitor={visitor} />
         </div>
         <div className={s.goal}>{first ? <button onClick={() => setDetail(first)}>Посмотреть первый чек →</button>
           : 'Цель дня · Провести первую продажу'}</div>
@@ -198,19 +213,39 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
           <strong>{clock(gameTimeMs)} из 02:00</strong><span>Визиты {history.length} из {total}</span>
         </div>
         <progress value={gameTimeMs} max={120000} />
-        <button className={s.request} disabled={!current} onClick={() => current && setDetail(current)}>
-          {current ? <><span>{game.isStore ? 'Запрос у кассы' : 'Запрос у прилавка'} · № {current.number}</span><strong>{wishes(current)}</strong></>
-            : 'Все визиты обработаны'}
-        </button>
-        <section className={s.stock}><h2>Остатки</h2>{shelves}</section>
+        {game.isStore ? <>
+          <div className={s.lanes}>
+            {lanes.map((lane, index) => {
+              const head = lane[0]
+              return <button key={index} className={s.request} disabled={!head}
+                onClick={() => head && setDetail(head)}>
+                <span>Касса {index + 1}{head && ' · Визит № ' + head.number} · Ждут {Math.max(0, lane.length - 1)}</span>
+                <strong>{head ? wishes(head) : 'Свободна'}</strong>
+              </button>
+            })}
+          </div>
+          <div className={s.browsing}>
+            <strong>В отделах</strong>
+            <div>{browsing.map(guest => <button key={guest.number}
+              onClick={() => setDetail(guest)}>№ {guest.number} · {wishes(guest)}</button>)}</div>
+            {!browsing.length && <small>У полок никого нет</small>}
+          </div>
+        </> : <>
+          <button className={s.request} disabled={!current} onClick={() => current && setDetail(current)}>
+            {current ? <><span>Запрос у прилавка · № {current.number}</span><strong>{wishes(current)}</strong></>
+              : 'Все визиты обработаны'}
+          </button>
+          <section className={s.stock}><h2>Остатки</h2>{shelves}</section>
+        </>}
         <div className={s.actions}>
-          <button className={s.light} onClick={() => setDetail('stock')}>Остатки</button>
+          <button className={s.light} onClick={() => inspect(-1)}>{game.isStore ? 'Отделы' : 'Остатки'}</button>
           <button className={s.light} onClick={() => { setSelected(last); setDetail('history') }}>История визитов</button>
         </div>
       </aside>
       <button className={s.last} disabled={!last} onClick={() => last && setDetail(last)}>
-        <span>{last ? last.items.map(i => names[i.productId] + ' ×' + i.requestedQuantity).join(' · ') :
-          'Последний визит'}</span><strong>{last ? result(last) : 'Ждём первого покупателя'}</strong>
+        <span>{last?.route && 'Касса ' + (last.route.lane + 1) + ' · '}
+          {last ? last.items.map(i => names[i.productId] + ' ×' + i.requestedQuantity).join(' · ') :
+            'Последний визит'}</span><strong>{last ? result(last) : 'Ждём первого покупателя'}</strong>
       </button>
     </div>
     <SpeedBar paused={isPaused} speed={speed} pause={toggle} disabled={disabled || !!busy}
@@ -226,11 +261,14 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
         command({ name: 'finish_trading' }, () => setBusy(''))
       }}>{busy || 'Подтвердить завершение'}</button>
     </Popup>}
-    {detail === 'stock' && <Popup title="Остатки" close={close}>{shelves}</Popup>}
+    {detail === 'stock' && <Popup title={game.isStore ? 'Отделы' : 'Остатки'} close={close}>
+      {game.isStore ? <Departments game={game} history={history} focus={department} /> : shelves}
+    </Popup>}
     {detail && typeof detail === 'object' && <Popup title={'Визит № ' + detail.number} close={close}>
       {'items' in detail ? visit(detail) : <><p>Запрос · {wishes(detail)}</p>
         {history[detail.number - 1] ? visit(history[detail.number - 1]!) :
-          <p>Окончательный результат будет известен после расчёта.</p>}</>}
+          <>{detail.route && <p>{path(detail)} → Касса {detail.route.lane + 1}. До оплаты товар не резервируется.</p>}
+            <p>Окончательный результат будет известен после расчёта.</p></>}</>}
     </Popup>}
     {detail === 'history' && <Popup title="История визитов" close={close}>
       {!last && <p>Здесь появятся покупки и отказы после первого расчёта.</p>}
