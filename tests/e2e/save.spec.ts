@@ -43,6 +43,16 @@ async function networkScreen(page: Page, name: string, ...actions: Locator[]) {
     expect.soft(await page.evaluate(() => [scrollX, scrollY]), name).toEqual([0, 0])
     expect.soft(await skipOverlapsScene(page), name).toBe(false)
   }
+  await checkViewport(page, name, ...actions)
+}
+
+async function automationScreen(dialog: Locator, name: string, ...actions: Locator[]) {
+  if (test.info().config.metadata.screenStep !== '22.3') return
+  await checkViewport(dialog.page(), name, ...actions)
+  expect.soft(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), name + ' · ширина окна').toBe(true)
+}
+
+async function checkViewport(page: Page, name: string, ...actions: Locator[]) {
   await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name).toBe(true)
   for (const action of actions) {
@@ -1234,7 +1244,7 @@ test('20.2. П128, П258. Пять дней из истории 20.1, шесто
   expect(await read()).toEqual(sixth)
 })
 
-test('20.3. П89, П129. Адаптивная цель, прогноз оплаты и возврат к ручному значению после загрузки', async ({ page }) => {
+test('20.3. П89, П129. Адаптивная цель, прогноз оплаты и возврат к ручному значению после загрузки', { tag: '@22.3' }, async ({ page }) => {
   const { game, snapshot } = await reachStore(page)
   await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_upgrade_adaptive')
   await button(page, 'Следующее утро').click()
@@ -1264,6 +1274,7 @@ test('20.3. П89, П129. Адаптивная цель, прогноз опла�
   await maximum.fill('2')
   await button(page, 'Перейти к включению').click()
   await expect(rules.getByRole('alert')).toContainText('от ' + initial + ' шт.')
+  await automationScreen(rules, 'maximum-error', maximum, rules.getByRole('alert'))
   expect(await snapshot()).toEqual(before)
   await maximum.fill('5')
   await expect(rules).toContainText('5 из 5')
@@ -1272,6 +1283,7 @@ test('20.3. П89, П129. Адаптивная цель, прогноз опла�
   await expect(rules).toContainText('Пополнить до ' + target + ' шт.')
   const confirm = rules.getByRole('button', { name: /^Включить · Сейчас/ })
   await expect(confirm).toContainText(String(target * 80))
+  await automationScreen(rules, 'adaptive-order', button(page, 'Назад к настройкам'), confirm)
   await confirm.scrollIntoViewIfNeeded()
   await expect(confirm).toBeInViewport({ ratio: 1 })
   await screen(page, 'order20-7')
@@ -1291,13 +1303,14 @@ test('20.3. П89, П129. Адаптивная цель, прогноз опла�
   await button(page, 'Фиксированная').click()
   await expect(rules.getByLabel(/Пополнить до/)).toHaveValue(String(initial))
   await button(page, 'Проверить изменения').click()
+  await automationScreen(rules, 'fixed-target', button(page, 'Назад к настройкам'), button(page, 'Применить · Без закупки'))
   await button(page, 'Применить · Без закупки').click()
   await expect(tea).toContainText('до ' + initial + ' шт.')
   expect(await snapshot()).toMatchObject({ cashBalance: paid.cashBalance, supplyCount: paid.supplyCount,
     demandTargets: paid.demandTargets, automationRules: [{ mode: 'fixed', initialTarget: initial }] })
 })
 
-test('20.4. П12, П289–П290. Карточка спроса, таблица и прогноз без оформления заказа', async ({ page }) => {
+test('20.4. П12, П289–П290. Карточка спроса, таблица и прогноз без оформления заказа', { tag: '@22.3' }, async ({ page }) => {
   const { game, snapshot } = await reachStore(page)
   await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_card_upgrade')
   await button(page, 'Следующее утро').click()
@@ -1331,6 +1344,7 @@ test('20.4. П12, П289–П290. Карточка спроса, таблица �
   await expect(card).toContainText('3 → ' + target + ' шт.')
   await expect(card).toContainText('Вечером заказов нет')
   await expect(card.getByRole('img')).toHaveCount(5)
+  await automationScreen(card, 'demand', card.getByLabel('Товар'), card.getByRole('button', { name: '← Назад' }))
   await screen(page, 'target20-7')
   await card.getByText('Как получилась цель ' + target + ' шт.').click()
   const table = card.getByRole('table', { name: 'Расчёт спроса по дням' })
@@ -1367,7 +1381,7 @@ test('20.4. П12, П289–П290. Карточка спроса, таблица �
   expect(await snapshot()).toEqual(before)
 })
 
-test('20.5. П13–П14, П133, П257. Отмена и подтверждение сброса, история после перезагрузки', async ({ page }) => {
+test('20.5. П13–П14, П133, П257. Отмена и подтверждение сброса, история после перезагрузки', { tag: '@22.3' }, async ({ page }) => {
   const { game, snapshot } = await reachStore(page)
   await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_reset_upgrade')
   await button(page, 'Следующее утро').click()
@@ -1392,11 +1406,13 @@ test('20.5. П13–П14, П133, П257. Отмена и подтверждени�
   await reset.getByRole('button', { name: /Все 10 товаров/ }).click()
   await button(page, 'Проверить выбор').click()
   await expect(reset).toContainText('Расчётов к сбросу 10')
+  await automationScreen(reset, 'reset-store', button(page, 'Отмена'), reset.getByRole('button', { name: /^Сбросить ·/ }))
   await button(page, 'Отмена').click()
   expect(await snapshot()).toEqual(before)
   await button(page, 'Сброс адаптации').click()
   await button(page, 'Проверить выбор').click()
   await expect(reset).toContainText('Дней 5 → 0')
+  await automationScreen(reset, 'reset-product', button(page, 'Отмена'), reset.getByRole('button', { name: /^Сбросить ·/ }))
   await screen(page, 'reset20-7')
   await reset.getByRole('button', { name: /Сбросить · Молоко · Магазин № 1/ }).click()
   await expect(card).toContainText('Адаптация сброшена')
@@ -1647,7 +1663,7 @@ test('19.1. Выключенное правило сохраняется пос�
     lastEventSequence: before.lastEventSequence + 2, automationRules: [{ ...rule, initialTarget: 60 }] })
 })
 
-test('19.4. Три действия при недоборе минимума и резерв до подтверждения', async ({ page }) => {
+test('19.4. Три действия при недоборе минимума и резерв до подтверждения', { tag: '@22.3' }, async ({ page }) => {
   const { game, snapshot } = await reachStore(page)
   await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_upgrade_limits')
   await button(page, 'Следующее утро').click()
@@ -1672,8 +1688,10 @@ test('19.4. Три действия при недоборе минимума и 
   const price = before.offers.find(o => o.productId === 'tea' && o.supplierId === 'wholesale_market')!.unitPrice
   await reserve.fill(((before.cashBalance - 30 * price + 1) / 100).toFixed(2))
   await expect(rules).toContainText('Не хватает 0,01')
+  await automationScreen(rules, 'wholesale')
   await button(page, 'Перейти к включению').click()
   await expect(button(page, 'Включить · Без закупки')).toBeVisible()
+  await automationScreen(rules, 'reserve', button(page, 'Назад к настройкам'), button(page, 'Включить · Без закупки'))
   await button(page, 'Включить · Без закупки').scrollIntoViewIfNeeded()
   await screen(page, 'reserve19-7')
   await button(page, 'Назад к настройкам').click()
@@ -1973,7 +1991,7 @@ async function reachNetwork(page: Page, fixedSecondStore = false, copyRule = fal
   return { click, run, snapshot, stocked }
 }
 
-test('19.6. П107, П114, П229. Копия после перезагрузки, фильтр и закупка второй точки', async ({ page }) => {
+test('19.6. П107, П114, П229. Копия после перезагрузки, фильтр и закупка второй точки', { tag: '@22.3' }, async ({ page }) => {
   const { click, snapshot, stocked } = await reachNetwork(page, false, true)
   const first = stocked.automationRules!.find(r => r.storeId === stocked.storeId)!
   const second = stocked.second!
@@ -1990,6 +2008,7 @@ test('19.6. П107, П114, П229. Копия после перезагрузки,
   await screen(page, 'network19-7')
   await rules.getByRole('navigation', { name: 'Правила магазинов' }).getByRole('button', { name: /^Магазин № 2/ }).click()
   await expect(stores.getByRole('button')).toHaveCount(10)
+  await automationScreen(rules, 'second-filter', rules.getByRole('navigation').getByRole('button', { name: /^Магазин № 2/ }))
   const milk = second.stock.find(row => row.id === 'milk')!
   const row = stores.getByRole('button', { name: /^Молоко/ })
   await row.click()
@@ -1997,6 +2016,8 @@ test('19.6. П107, П114, П229. Копия после перезагрузки,
   await rules.getByLabel(/Если осталось меньше/).fill(String(milk.quantity + 1))
   await rules.getByLabel(/Пополнить до/).fill(String(milk.quantity + 2))
   await click('Перейти к включению')
+  await automationScreen(rules, 'second-order', button(page, 'Назад к настройкам'),
+    rules.getByRole('button', { name: /^Включить · Сейчас/ }))
   await rules.getByRole('button', { name: /^Включить · Сейчас/ }).click()
   await expect(row).toContainText('Включено')
   await rules.getByRole('button', { name: 'Закрыть', exact: true }).click()

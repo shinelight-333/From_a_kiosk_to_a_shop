@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подтверждение автозакупки · Шаг 22.3</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1550px;padding:clamp(16px,3vw,48px);background:#f2f5ef;color:#123b32;font:17px/1.5 "Segoe UI",sans-serif}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.03em}
+p{max-width:92ch;margin:8px 0 16px}
+nav,.links{display:flex;gap:12px 24px;flex-wrap:wrap}
+a{color:#165644;text-underline-offset:4px;font-weight:650}
+section{margin-top:32px;padding-top:24px;border-top:1px solid #becfbe}
+.pair{display:grid;grid-template-columns:360fr 1080fr;gap:24px}
+figure{min-width:0}figcaption,header>b{font-weight:650;font-size:14px;letter-spacing:.03em}
+svg{display:block;width:100%;margin-top:8px;border-radius:12px;font-variant-numeric:tabular-nums;box-shadow:0 4px 16px #123b321a}
+@media(max-width:980px){.pair{grid-template-columns:100%}figure:first-child{width:min(360px,100%);margin:auto}figure:last-child{overflow:auto}figure:last-child svg{min-width:940px}}
+</style>
+<header>
+<b>ОТ ЛАРЬКА ДО ТОРГОВОЙ СЕТИ　 /　 22.3</b>
+<h1>Включить автозакупку чая?</h1>
+<p>Утро дня 13 из сценария 20.3. Сравните, можно ли без прокрутки узнать магазин, сумму списания, остаток в кассе и найти обе кнопки. На всех макетах первый заказ одинаковый. Кнопки на рисунках неактивны.</p>
+<nav><a href="#summary">1. Итог сверху</a><a href="#compare">2. До и после</a><a href="#steps">3. Шаг оплаты</a><a href="#before">Снимки игры</a></nav>
+</header>
+<section id="summary">
+<h2>1. Итог сверху, кнопки закреплены</h2>
+<p>На телефоне первым виден расчёт, ниже идут условия. На ноутбуке расчёт слева, условия справа. Кнопки остаются внизу, пока игрок прокручивает подробности. Сумма и остаток видны сразу. Панель кнопок занимает часть высоты.</p>
+<div class="pair">
+<figure><figcaption>Телефон · 360 × 640</figcaption><svg role="img" aria-label="Подтверждение автозакупки, телефон, вариант 1" viewBox="0 0 360 640">
+<rect x="0" y="0" width="360" height="640" rx="0" fill="#27473e"/>
+<rect x="0" y="0" width="360" height="73" rx="0" fill="#092b23"/>
+<rect x="8" y="18" width="344" height="604" rx="18" fill="#fffdf7"/>
+<rect x="8" y="18" width="344" height="50" rx="18" fill="#123b32"/>
+<rect x="8" y="38" width="344" height="30" rx="0" fill="#123b32"/>
+<text x="24" y="49" text-anchor="start" font-size="15" font-weight="700" fill="white">Магазин № 1</text>
+<text x="336" y="49" text-anchor="end" font-size="14" font-weight="500" fill="white">День 13 · Утро</text>
+<text x="24" y="104" text-anchor="start" font-size="23" font-weight="700" fill="#123b32">Чай</text>
+<text x="336" y="103" text-anchor="end" font-size="14" font-weight="600" fill="#47645b">Адаптивная цель</text>
+<rect x="24" y="122" width="312" height="158" rx="12" fill="#e1efdf"/>
+<text x="40" y="150" text-anchor="start" font-size="15" font-weight="600" fill="#123b32">Сейчас спишется</text>
+<text x="320" y="153" text-anchor="end" font-size="23" font-weight="700" fill="#123b32">400 ₽</text>
+<text x="40" y="180" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Городской склад · 5 × 80 ₽</text>
+<text x="40" y="211" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Касса</text>
+<text x="320" y="211" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">6 640 → 6 240 ₽</text>
+<text x="40" y="237" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Запас</text>
+<text x="320" y="237" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">0 → 5 шт.</text>
+<text x="40" y="263" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Резерв</text>
+<text x="320" y="263" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">0 ₽</text>
+<text x="24" y="310" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Если осталось меньше</text>
+<text x="336" y="310" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">1 шт.</text>
+<rect x="24" y="320" width="312" height="1" rx="0" fill="#c7dac9"/>
+<text x="24" y="343" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Пополнить до</text>
+<text x="336" y="343" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">5 шт.</text>
+<rect x="24" y="353" width="312" height="1" rx="0" fill="#c7dac9"/>
+<text x="24" y="376" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Подходящие дни</text>
+<text x="336" y="376" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">5 из 5</text>
+<rect x="24" y="386" width="312" height="1" rx="0" fill="#c7dac9"/>
+<text x="24" y="409" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Начальная цель</text>
+<text x="336" y="409" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">3 шт.</text>
+<rect x="24" y="419" width="312" height="1" rx="0" fill="#c7dac9"/>
+<text x="24" y="442" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Максимум</text>
+<text x="336" y="442" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">5 шт.</text>
+<rect x="24" y="452" width="312" height="1" rx="0" fill="#c7dac9"/>
+<text x="24" y="484" text-anchor="start" font-size="14" font-weight="500" fill="#47645b">Следующие заказы могут пройти</text>
+<text x="24" y="503" text-anchor="start" font-size="14" font-weight="500" fill="#47645b">автоматически. Сумма может измениться.</text>
+<rect x="8" y="536" width="344" height="1" rx="0" fill="#c7dac9"/>
+<rect x="24" y="554" width="104" height="48" rx="12" fill="#e8f1e4"/>
+<text x="76" y="584" text-anchor="middle" font-size="15" font-weight="700" fill="#123b32">Назад</text>
+<rect x="136" y="554" width="200" height="48" rx="12" fill="#bc3614"/>
+<text x="236" y="584" text-anchor="middle" font-size="15" font-weight="700" fill="white">Включить · 400 ₽</text>
+</svg></figure>
+<figure><figcaption>Ноутбук · 1366 × 768</figcaption><svg role="img" aria-label="Подтверждение автозакупки, ноутбук, вариант 1" viewBox="0 0 1366 768">
+<rect x="0" y="0" width="1366" height="768" rx="0" fill="#27473e"/>
+<rect x="0" y="0" width="1366" height="98" rx="0" fill="#092b23"/>
+<rect x="163" y="34" width="1040" height="700" rx="18" fill="#fffdf7"/>
+<rect x="163" y="34" width="1040" height="64" rx="18" fill="#123b32"/>
+<rect x="163" y="54" width="1040" height="44" rx="0" fill="#123b32"/>
+<text x="195" y="74" text-anchor="start" font-size="20" font-weight="700" fill="white">Магазин № 1</text>
+<text x="1171" y="74" text-anchor="end" font-size="18" font-weight="500" fill="white">День 13 · Утро</text>
+<text x="195" y="153" text-anchor="start" font-size="29" font-weight="700" fill="#123b32">Чай · Адаптивная цель</text>
+<text x="1171" y="152" text-anchor="end" font-size="19" font-weight="600" fill="#47645b">Включение правила</text>
+<rect x="195" y="190" width="444" height="350" rx="12" fill="#e1efdf"/>
+<text x="221" y="233" text-anchor="start" font-size="21" font-weight="600" fill="#123b32">Сейчас спишется</text>
+<text x="613" y="236" text-anchor="end" font-size="30" font-weight="700" fill="#123b32">400 ₽</text>
+<text x="221" y="277" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Городской склад · 5 × 80 ₽</text>
+<text x="221" y="341" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Запас</text>
+<text x="613" y="341" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">0 → 5 шт.</text>
+<rect x="221" y="351" width="392" height="1" rx="0" fill="#c7dac9"/>
+<text x="221" y="399" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Касса</text>
+<text x="613" y="399" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">6 640 → 6 240 ₽</text>
+<rect x="221" y="409" width="392" height="1" rx="0" fill="#c7dac9"/>
+<text x="221" y="457" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Резерв</text>
+<text x="613" y="457" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">0 ₽</text>
+<rect x="221" y="467" width="392" height="1" rx="0" fill="#c7dac9"/>
+<text x="693" y="229" text-anchor="start" font-size="23" font-weight="700" fill="#123b32">Условия автозакупки</text>
+<text x="693" y="282" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Если осталось меньше</text>
+<text x="1171" y="282" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">1 шт.</text>
+<rect x="693" y="292" width="478" height="1" rx="0" fill="#c7dac9"/>
+<text x="693" y="334" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Пополнить до</text>
+<text x="1171" y="334" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">5 шт.</text>
+<rect x="693" y="344" width="478" height="1" rx="0" fill="#c7dac9"/>
+<text x="693" y="386" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Подходящие дни</text>
+<text x="1171" y="386" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">5 из 5</text>
+<rect x="693" y="396" width="478" height="1" rx="0" fill="#c7dac9"/>
+<text x="693" y="438" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Начальная цель</text>
+<text x="1171" y="438" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">3 шт.</text>
+<rect x="693" y="448" width="478" height="1" rx="0" fill="#c7dac9"/>
+<text x="693" y="490" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Максимум</text>
+<text x="1171" y="490" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">5 шт.</text>
+<rect x="693" y="500" width="478" height="1" rx="0" fill="#c7dac9"/>
+<text x="195" y="588" text-anchor="start" font-size="19" font-weight="500" fill="#47645b">Следующие заказы могут пройти автоматически. Сумма может измениться.</text>
+<rect x="195" y="617" width="976" height="1" rx="0" fill="#c7dac9"/>
+<rect x="195" y="643" width="246" height="58" rx="12" fill="#e8f1e4"/>
+<text x="318" y="679" text-anchor="middle" font-size="19" font-weight="700" fill="#123b32">Назад к настройкам</text>
+<rect x="881" y="643" width="290" height="58" rx="12" fill="#bc3614"/>
+<text x="1026" y="679" text-anchor="middle" font-size="19" font-weight="700" fill="white">Включить · Сейчас 400 ₽</text>
+</svg></figure>
+</div></section>
+<section id="compare">
+<h2>2. До и после</h2>
+<p>На телефоне под сравнением запаса и кассы идут условие и кнопки. На ноутбуке условие и ссылка на расчёт справа от таблицы. Удобно сверить изменения. Чтобы увидеть исходную цель и максимум, нужно раскрыть расчёт.</p>
+<div class="pair">
+<figure><figcaption>Телефон · 360 × 640</figcaption><svg role="img" aria-label="Подтверждение автозакупки, телефон, вариант 2" viewBox="0 0 360 640">
+<rect x="0" y="0" width="360" height="640" rx="0" fill="#27473e"/>
+<rect x="0" y="0" width="360" height="73" rx="0" fill="#092b23"/>
+<rect x="8" y="18" width="344" height="604" rx="18" fill="#fffdf7"/>
+<rect x="8" y="18" width="344" height="50" rx="18" fill="#123b32"/>
+<rect x="8" y="38" width="344" height="30" rx="0" fill="#123b32"/>
+<text x="24" y="49" text-anchor="start" font-size="15" font-weight="700" fill="white">Магазин № 1</text>
+<text x="336" y="49" text-anchor="end" font-size="14" font-weight="500" fill="white">День 13 · Утро</text>
+<text x="24" y="104" text-anchor="start" font-size="23" font-weight="700" fill="#123b32">Чай</text>
+<text x="336" y="103" text-anchor="end" font-size="14" font-weight="600" fill="#47645b">Адаптивная цель</text>
+<text x="24" y="136" text-anchor="start" font-size="16" font-weight="600" fill="#123b32">Городской склад · 5 × 80 ₽</text>
+<rect x="24" y="156" width="312" height="114" rx="12" fill="#e1efdf"/>
+<text x="38" y="184" text-anchor="start" font-size="14" font-weight="500" fill="#47645b"></text>
+<text x="207" y="184" text-anchor="end" font-size="14" font-weight="500" fill="#47645b">Сейчас</text>
+<text x="320" y="184" text-anchor="end" font-size="14" font-weight="700" fill="#47645b">После</text>
+<text x="38" y="217" text-anchor="start" font-size="16" font-weight="500" fill="#123b32">Запас</text>
+<text x="207" y="217" text-anchor="end" font-size="16" font-weight="500" fill="#123b32">0 шт.</text>
+<text x="320" y="217" text-anchor="end" font-size="16" font-weight="700" fill="#123b32">5 шт.</text>
+<text x="38" y="250" text-anchor="start" font-size="16" font-weight="500" fill="#123b32">Касса</text>
+<text x="207" y="250" text-anchor="end" font-size="16" font-weight="500" fill="#123b32">6 640 ₽</text>
+<text x="320" y="250" text-anchor="end" font-size="16" font-weight="700" fill="#123b32">6 240 ₽</text>
+<text x="24" y="303" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Резерв</text>
+<text x="336" y="303" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">0 ₽</text>
+<text x="24" y="340" text-anchor="start" font-size="15" font-weight="600" fill="#123b32">При остатке меньше 1 шт. пополнять</text>
+<text x="24" y="361" text-anchor="start" font-size="15" font-weight="600" fill="#123b32">до 5 шт. по спросу за пять дней.</text>
+<text x="24" y="400" text-anchor="start" font-size="14" font-weight="500" fill="#47645b">Следующие заказы могут пройти</text>
+<text x="24" y="419" text-anchor="start" font-size="14" font-weight="500" fill="#47645b">автоматически. Сумма может измениться.</text>
+<rect x="24" y="448" width="104" height="48" rx="12" fill="#e8f1e4"/>
+<text x="76" y="478" text-anchor="middle" font-size="15" font-weight="700" fill="#123b32">Назад</text>
+<rect x="136" y="448" width="200" height="48" rx="12" fill="#bc3614"/>
+<text x="236" y="478" text-anchor="middle" font-size="15" font-weight="700" fill="white">Включить · 400 ₽</text>
+<rect x="24" y="526" width="312" height="48" rx="12" fill="#e8f1e4"/>
+<text x="180" y="556" text-anchor="middle" font-size="15" font-weight="700" fill="#123b32">Как рассчитана цель  ›</text>
+</svg></figure>
+<figure><figcaption>Ноутбук · 1366 × 768</figcaption><svg role="img" aria-label="Подтверждение автозакупки, ноутбук, вариант 2" viewBox="0 0 1366 768">
+<rect x="0" y="0" width="1366" height="768" rx="0" fill="#27473e"/>
+<rect x="0" y="0" width="1366" height="98" rx="0" fill="#092b23"/>
+<rect x="163" y="34" width="1040" height="700" rx="18" fill="#fffdf7"/>
+<rect x="163" y="34" width="1040" height="64" rx="18" fill="#123b32"/>
+<rect x="163" y="54" width="1040" height="44" rx="0" fill="#123b32"/>
+<text x="195" y="74" text-anchor="start" font-size="20" font-weight="700" fill="white">Магазин № 1</text>
+<text x="1171" y="74" text-anchor="end" font-size="18" font-weight="500" fill="white">День 13 · Утро</text>
+<text x="195" y="153" text-anchor="start" font-size="29" font-weight="700" fill="#123b32">Чай · Адаптивная цель</text>
+<text x="1171" y="152" text-anchor="end" font-size="19" font-weight="600" fill="#47645b">Включение правила</text>
+<text x="195" y="207" text-anchor="start" font-size="22" font-weight="600" fill="#123b32">Городской склад · 5 × 80 ₽</text>
+<rect x="195" y="233" width="538" height="211" rx="12" fill="#e1efdf"/>
+<text x="222" y="275" text-anchor="start" font-size="18" font-weight="500" fill="#47645b"></text>
+<text x="516" y="275" text-anchor="end" font-size="18" font-weight="500" fill="#47645b">Сейчас</text>
+<text x="702" y="275" text-anchor="end" font-size="18" font-weight="700" fill="#47645b">После</text>
+<text x="222" y="321" text-anchor="start" font-size="21" font-weight="500" fill="#123b32">Запас</text>
+<text x="516" y="321" text-anchor="end" font-size="21" font-weight="500" fill="#123b32">0 шт.</text>
+<text x="702" y="321" text-anchor="end" font-size="21" font-weight="700" fill="#123b32">5 шт.</text>
+<text x="222" y="367" text-anchor="start" font-size="21" font-weight="500" fill="#123b32">Касса</text>
+<text x="516" y="367" text-anchor="end" font-size="21" font-weight="500" fill="#123b32">6 640 ₽</text>
+<text x="702" y="367" text-anchor="end" font-size="21" font-weight="700" fill="#123b32">6 240 ₽</text>
+<text x="222" y="413" text-anchor="start" font-size="21" font-weight="500" fill="#123b32">Резерв</text>
+<text x="516" y="413" text-anchor="end" font-size="21" font-weight="500" fill="#123b32">0 ₽</text>
+<text x="702" y="413" text-anchor="end" font-size="21" font-weight="700" fill="#123b32">0 ₽</text>
+<text x="772" y="266" text-anchor="start" font-size="22" font-weight="700" fill="#123b32">Когда заказывать</text>
+<text x="772" y="312" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">При остатке меньше 1 шт. пополнять</text>
+<text x="772" y="342" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">до 5 шт. по спросу за пять дней.</text>
+<rect x="772" y="383" width="399" height="58" rx="12" fill="#e8f1e4"/>
+<text x="971.5" y="419" text-anchor="middle" font-size="19" font-weight="700" fill="#123b32">Как рассчитана цель  ›</text>
+<text x="195" y="500" text-anchor="start" font-size="19" font-weight="500" fill="#47645b">Следующие заказы могут пройти автоматически. Сумма может измениться.</text>
+<rect x="195" y="549" width="246" height="58" rx="12" fill="#e8f1e4"/>
+<text x="318" y="585" text-anchor="middle" font-size="19" font-weight="700" fill="#123b32">Назад к настройкам</text>
+<rect x="881" y="549" width="290" height="58" rx="12" fill="#bc3614"/>
+<text x="1026" y="585" text-anchor="middle" font-size="19" font-weight="700" fill="white">Включить · Сейчас 400 ₽</text>
+<rect x="195" y="647" width="976" height="1" rx="0" fill="#c7dac9"/>
+<text x="195" y="690" text-anchor="start" font-size="22" font-weight="500" fill="#123b32">К оплате сразу после включения</text>
+<text x="1171" y="690" text-anchor="end" font-size="22" font-weight="700" fill="#123b32">400 ₽</text>
+</svg></figure>
+</div></section>
+<section id="steps">
+<h2>3. Отдельный шаг оплаты</h2>
+<p>Сначала игрок проверяет условия. Здесь показан второй шаг. На телефоне оплата над возвратом, на ноутбуке обе кнопки под расчётом. Сумма и товар в центре внимания. Для сверки порога придётся вернуться на шаг назад.</p>
+<div class="pair">
+<figure><figcaption>Телефон · 360 × 640</figcaption><svg role="img" aria-label="Подтверждение автозакупки, телефон, вариант 3" viewBox="0 0 360 640">
+<rect x="0" y="0" width="360" height="640" rx="0" fill="#27473e"/>
+<rect x="0" y="0" width="360" height="73" rx="0" fill="#092b23"/>
+<rect x="8" y="18" width="344" height="604" rx="18" fill="#fffdf7"/>
+<rect x="8" y="18" width="344" height="50" rx="18" fill="#123b32"/>
+<rect x="8" y="38" width="344" height="30" rx="0" fill="#123b32"/>
+<text x="24" y="49" text-anchor="start" font-size="15" font-weight="700" fill="white">Магазин № 1</text>
+<text x="336" y="49" text-anchor="end" font-size="14" font-weight="500" fill="white">День 13 · Утро</text>
+<text x="24" y="104" text-anchor="start" font-size="23" font-weight="700" fill="#123b32">Чай</text>
+<text x="336" y="103" text-anchor="end" font-size="14" font-weight="600" fill="#47645b">Адаптивная цель</text>
+<text x="24" y="143" text-anchor="start" font-size="15" font-weight="600" fill="#47645b">2 из 2    /    Первый заказ</text>
+<rect x="24" y="160" width="312" height="6" rx="3" fill="#237759"/>
+<text x="180" y="226" text-anchor="middle" font-size="42" font-weight="700" fill="#123b32">400 ₽</text>
+<text x="180" y="256" text-anchor="middle" font-size="16" font-weight="600" fill="#123b32">Городской склад · 5 × 80 ₽</text>
+<text x="24" y="300" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Запас</text>
+<text x="336" y="300" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">0 → 5 шт.</text>
+<rect x="24" y="310" width="312" height="1" rx="0" fill="#c7dac9"/>
+<text x="24" y="336" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Касса</text>
+<text x="336" y="336" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">6 640 → 6 240 ₽</text>
+<rect x="24" y="346" width="312" height="1" rx="0" fill="#c7dac9"/>
+<text x="24" y="372" text-anchor="start" font-size="15" font-weight="500" fill="#123b32">Резерв</text>
+<text x="336" y="372" text-anchor="end" font-size="15" font-weight="700" fill="#123b32">0 ₽</text>
+<rect x="24" y="382" width="312" height="1" rx="0" fill="#c7dac9"/>
+<text x="24" y="420" text-anchor="start" font-size="14" font-weight="500" fill="#47645b">Следующие заказы могут пройти</text>
+<text x="24" y="439" text-anchor="start" font-size="14" font-weight="500" fill="#47645b">автоматически. Сумма может измениться.</text>
+<rect x="24" y="482" width="312" height="48" rx="12" fill="#bc3614"/>
+<text x="180" y="512" text-anchor="middle" font-size="15" font-weight="700" fill="white">Включить и оплатить 400 ₽</text>
+<rect x="24" y="542" width="312" height="48" rx="12" fill="#e8f1e4"/>
+<text x="180" y="572" text-anchor="middle" font-size="15" font-weight="700" fill="#123b32">Вернуться к условиям</text>
+</svg></figure>
+<figure><figcaption>Ноутбук · 1366 × 768</figcaption><svg role="img" aria-label="Подтверждение автозакупки, ноутбук, вариант 3" viewBox="0 0 1366 768">
+<rect x="0" y="0" width="1366" height="768" rx="0" fill="#27473e"/>
+<rect x="0" y="0" width="1366" height="98" rx="0" fill="#092b23"/>
+<rect x="343" y="88" width="680" height="592" rx="18" fill="#fffdf7"/>
+<rect x="343" y="88" width="680" height="64" rx="18" fill="#123b32"/>
+<rect x="343" y="108" width="680" height="44" rx="0" fill="#123b32"/>
+<text x="375" y="128" text-anchor="start" font-size="20" font-weight="700" fill="white">Магазин № 1</text>
+<text x="991" y="128" text-anchor="end" font-size="18" font-weight="500" fill="white">День 13 · Утро</text>
+<text x="375" y="207" text-anchor="start" font-size="29" font-weight="700" fill="#123b32">Чай · Адаптивная цель</text>
+<text x="991" y="206" text-anchor="end" font-size="19" font-weight="600" fill="#47645b">2 из 2</text>
+<rect x="375" y="232" width="616" height="7" rx="3" fill="#237759"/>
+<text x="683" y="302" text-anchor="middle" font-size="44" font-weight="700" fill="#123b32">400 ₽</text>
+<text x="683" y="339" text-anchor="middle" font-size="21" font-weight="600" fill="#123b32">Городской склад · 5 × 80 ₽</text>
+<text x="375" y="390" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Запас</text>
+<text x="991" y="390" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">0 → 5 шт.</text>
+<rect x="375" y="400" width="616" height="1" rx="0" fill="#c7dac9"/>
+<text x="375" y="433" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Касса</text>
+<text x="991" y="433" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">6 640 → 6 240 ₽</text>
+<rect x="375" y="443" width="616" height="1" rx="0" fill="#c7dac9"/>
+<text x="375" y="476" text-anchor="start" font-size="19" font-weight="500" fill="#123b32">Резерв</text>
+<text x="991" y="476" text-anchor="end" font-size="19" font-weight="700" fill="#123b32">0 ₽</text>
+<rect x="375" y="486" width="616" height="1" rx="0" fill="#c7dac9"/>
+<text x="375" y="530" text-anchor="start" font-size="18" font-weight="500" fill="#47645b">Следующие заказы могут пройти</text>
+<text x="375" y="555" text-anchor="start" font-size="18" font-weight="500" fill="#47645b">автоматически. Сумма может измениться.</text>
+<rect x="375" y="589" width="260" height="58" rx="12" fill="#e8f1e4"/>
+<text x="505" y="625" text-anchor="middle" font-size="19" font-weight="700" fill="#123b32">Вернуться к условиям</text>
+<rect x="657" y="589" width="334" height="58" rx="12" fill="#bc3614"/>
+<text x="824" y="625" text-anchor="middle" font-size="19" font-weight="700" fill="white">Включить и оплатить 400 ₽</text>
+</svg></figure>
+</div></section>
+<section id="before">
+<h2>Снимки игры до правок</h2>
+<p>Окно подтверждения сразу после перехода из настроек. На четырёх размерах кнопка «Включить · Сейчас 400 ₽» не видна целиком.</p>
+<div class="links"><a href="adaptive-order-compact.png">360 × 640</a><a href="adaptive-order-mobile.png">390 × 844</a><a href="adaptive-order-tablet.png">768 × 1024</a><a href="adaptive-order-laptop.png">1366 × 768</a></div>
+</section>
+</html>
