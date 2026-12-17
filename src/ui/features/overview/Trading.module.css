@@ -1,6 +1,6 @@
 .root { display:flex; flex-direction:column; min-height:100svh; background:#f5f4e9 }
 .bar,.time,.line,.controls,.top,.cash,.actions { display:flex; align-items:center; justify-content:space-between; gap:.75rem }
-.bar { background:var(--ink); color:white; font-weight:700; padding:1rem 3vw; font-size:1.15rem }
+.bar { background:var(--ink); color:white; font-weight:700; padding:1rem 3vw; font-size:1.15rem; flex-wrap:wrap }
 .bar h1 { font-size:1.65rem }
 .bar>span { margin-right:auto }
 .grid { flex:1; display:grid; grid-template-columns:minmax(0,1fr) clamp(26rem,35%,36rem);

@@ -20,6 +20,7 @@ import { withRoutes } from '@domain/customers/store-routes'
 import type { ProductId } from '@shared/product'
 import { feedback, visibleFloor } from '@worker/street'
 import { receiveFeedback } from '@ui/store/feedback'
+import { supplies } from '@ui/features/simulation/period'
 import type { SaveView } from '@contracts/save'
 import type { Selection } from '@shared/journal'
 import { createKiosk, restoreKiosk } from '@application/game/kiosk'
@@ -1895,6 +1896,13 @@ it('21.4. После сбоя между чеком и закупкой заве
     'sale', 'rule_checked', 'purchase', 'sale', 'rule_checked', 'purchase',
   ])
   expect(loaded.reconciliation().ok).toBe(true)
+})
+
+it('21.5. В предупреждении учтены запасы и включённые правила обеих точек', () => {
+  const game = lastSales().snapshot()
+  expect(supplies(game)).toMatchObject({ enabled: 2, total: 20, empty: 18 })
+  for (const item of game.stock) item.quantity = 1
+  expect(supplies(game).risk).toMatchObject({ quantity: 0, label: expect.stringContaining('№ 2') })
 })
 
 function sixDaysOfDemand() {

@@ -9,12 +9,14 @@ import { Finance, FinanceButton } from '../overview/Finance'
 import { Development } from '../development/Development'
 import { NetworkPlay } from '../overview/NetworkPlay'
 import { Morning } from '../overview/Morning'
+import { SimulationSetup, SimulationProgressScreen, type SimulationCommand } from '../simulation/Simulation'
 import s from './SaveScreens.module.css'
 
 import type { Play } from '../overview/play'
 import { Trading, Hall, History } from '../overview/Trading'
 
 interface Props extends Play {
+  command: Play['command'] & SimulationCommand
   view: SaveView | null
   pending: string
   error: SaveFailure | null
@@ -47,6 +49,7 @@ const failures: Record<string, string> = {
 }
 
 export function SaveScreens({ view, pending, error, retry, send, Scene, command, history, report }: Props) {
+  const [setup, setSetup] = useState(false)
   const [fromStop, setFromStop] = useState(false)
   const [records, showRecords] = useState(false)
   const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'hall'>('game')
@@ -58,8 +61,10 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const button = (label: string, run: () => void, secondary = false) =>
     <button className={secondary ? s.secondary : undefined} disabled={busy} onClick={run}>{label}</button>
   const back = button('К игре', () => setPage('game'), true)
-  const saveButton = <button className={s.badge} disabled={busy} aria-label={state + ' · Сведения о сохранении'} onClick={() =>
-    setPage(page === 'details' ? 'game' : 'details')}><span role="status">{state}</span>  ›</button>
+  const saveButton = <button className={s.badge} disabled={busy} aria-label={state + ' · Сведения о сохранении'} onClick={() => {
+    setSetup(false)
+    setPage(page === 'details' ? 'game' : 'details')
+  }}><span role="status">{state}</span>  ›</button>
 
   function layout(title: string, left: ReactNode, right: ReactNode, primary: ReactNode, secondary?: ReactNode) {
     return <div className={s.wrap}>
@@ -167,10 +172,25 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     <p>Показаны данные последней успешной записи.</p>
   </>, transfer, button('Остаться в режиме просмотра', () => setPage('inspect'), true))
 
+  const run = view.simulation
+  if (!readOnly && run && (run.status === 'running' || run.status === 'paused')) {
+    return <SimulationProgressScreen key={run.status} game={game} run={run} command={command}
+      close={() => { setSetup(false); setPage('inspect') }} />
+  }
+  const canStart = !readOnly && !game.bankrupt && (game.phase !== 'trading' || game.isPaused)
+  if (setup && canStart) return <SimulationSetup game={game} view={view} command={command} badge={saveButton}
+    close={() => setSetup(false)} />
+  const simulation = canStart && <button className={s.secondary} disabled={busy} onClick={() => setSetup(true)}>Симуляция</button>
+  const result = run && (run.status === 'completed' || run.status === 'bankrupt') &&
+    <div role="status" className={s.note}><strong>{run.status === 'completed' ? 'Симуляция завершена' :
+      'Симуляция остановлена из-за банкротства'}</strong>
+      Завершено дней — {run.completedDays} из {run.requestedDays}. Визитов — {run.processedVisits}.
+      Чеков — {run.receipts}. Поставок — {run.supplies}.</div>
   const finance = { game, disabled: busy || readOnly, command, history, report }
   const development = <Development key={game.day} game={game} disabled={busy || readOnly} command={command} Scene={Scene} />
   const access = <FinanceButton {...finance} />
   const aid = <>
+    {result}
     <RecoveryPanel game={game} report={report} command={command} disabled={busy || readOnly} />
     {game.isStore && <PausedRules game={game} command={command} disabled={busy || readOnly} />}
   </>
@@ -184,7 +204,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     {access}<JournalLink start={game.day}>Журнал →</JournalLink>{journal}
   </>, restart)
   const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
-    Scene={Scene} disabled={busy || readOnly} remember={send} tools={<>{access}{saveButton}</>}
+    Scene={Scene} disabled={busy || readOnly} remember={send} tools={<>{access}{simulation}{saveButton}</>}
     controls={<>{quota}{aid}</>} />
   if (network && (game.phase === 'morning' ||
     (game.phase === 'trading' && (!view.street.restored || page === 'inspect')))) return network
@@ -192,7 +212,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
     disabled={busy || readOnly} demo={() => setPage('hall')} controls={<>
     <div className={s.strip}>
-      {quota}{access}{journal}{saveButton}{!game.isStore && development}
+      {quota}{access}{journal}{simulation}{saveButton}{!game.isStore && development}
     </div>{aid}</>} />
 
   if (game.phase === 'evening') return layout('Итоги дня', <>
@@ -203,10 +223,10 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     <div className={s.today}><span>Сегодня · Обработано визитов</span>
       <b>{view.processed} из {view.total}</b><span>Сохранено в {time}</span></div>
   </>, null, game.bankrupt ? restart : <button disabled={busy || readOnly}
-    onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>, journal)
+    onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>, <>{journal}{simulation}</>)
 
   if (!view.street.restored || page === 'inspect') return <Trading history={history} Scene={Scene} command={command}
-    game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={<>{access}{saveButton}</>} />
+    game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={<>{access}{simulation}{saveButton}</>} />
 
   return layout('Продолжение', <>
     <div className={s.clock}>
@@ -219,5 +239,5 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   </>, <>{cash}<Note title={game.isStore ? 'Магазин на паузе' : 'Ларёк на паузе'}>
     За время отсутствия игра не продвинулась. До продолжения можно посмотреть запасы.</Note></>,
   button('Продолжить торговлю · ×' + game.speed, () => command({ name: 'resume_trading' })),
-  button('Посмотреть состояние', () => setPage('inspect'), true))
+  <>{button('Посмотреть состояние', () => setPage('inspect'), true)}{simulation}</>)
 }

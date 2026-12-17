@@ -10,6 +10,26 @@ import type { Delta } from '@application/ports/save'
 import { recoverSimulation, simulatePeriod } from '@application/simulation/day'
 import { prepareMorning } from '@infrastructure/random/morning'
 import { randomStream } from '@infrastructure/random/xoshiro'
+import { duration, period, storageForecast } from '@ui/features/simulation/period'
+
+it('21.5. Срок учитывает остаток дня и границу вечера. Дробные сроки и ввод вне диапазона отклоняются', () => {
+  expect(period('7', { day: 24, phase: 'trading' })).toEqual({ days: 7, start: 24, end: 30 })
+  expect(period('30', { day: 24, phase: 'evening' })).toEqual({ days: 30, start: 25, end: 54 })
+  expect(period('365', { day: 1, phase: 'morning' })?.end).toBe(365)
+  for (const value of ['', '0', '-1', '1.5', '2,5', '1e2', '366']) {
+    expect(period(value, { day: 1, phase: 'morning' })).toBeUndefined()
+  }
+  expect([1, 2, 11, 21, 365].map(duration)).toEqual(['1 день', '2 дня', '11 дней', '21 день', '365 дней'])
+})
+
+it('21.5. Учтены пороги 75% и 90%, рост журнала и отсутствие оценки браузера', () => {
+  const estimate = (usage: number, visits = 0) => storageForecast({ usage: usage * 1_000_000, quota: 100_000_000 }, visits)
+  expect(estimate(74)).toMatchObject({ info: false, warn: false })
+  expect(estimate(75)).toMatchObject({ info: true, warn: false })
+  expect(estimate(90)).toMatchObject({ info: true, warn: true })
+  expect(estimate(80, 9000)).toMatchObject({ projected: 112, warn: true })
+  expect(storageForecast(undefined, 9000)).toBeUndefined()
+})
 
 function morning() {
   const game = firstMorning('simulation', () => 0, () => 0)
