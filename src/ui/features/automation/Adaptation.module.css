@@ -18,7 +18,7 @@ button.open:hover { background: #d3e6cf; }
 .tools select { max-width: 100%; }
 .grid, .orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .grid { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
-.goal, .chart, .orders > div {
+.goal, .chart, .orders > div, .store {
   margin: 0;
   background: #edf3ea;
   padding: clamp(1rem, 2vw, 1.5rem);
@@ -67,6 +67,9 @@ details.details:first-of-type:not([open]) summary { color: white; }
 .orders { margin: .8rem 0; }
 .orders strong { display: block; margin: .55rem 0; font-size: 1.18em; }
 .orders > div:last-child { background: #e1efdc; }
+.store { min-width: 0; border-top: .25rem solid #218059; }
+.store:last-child { border-color: #166e65; }
+.store small { margin-bottom: .6rem; }
 .reset { padding: .5rem clamp(.8rem, 3vw, 2rem) 1rem; }
 .options { display: grid; gap: .55rem; }
 .options button { text-align: left; }

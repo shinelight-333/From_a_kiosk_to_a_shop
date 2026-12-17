@@ -142,6 +142,8 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       <strong>{game.second ? 'Сеть восстановлена' : game.isStore ? 'Магазин восстановлен' : 'Ларёк восстановлен'}</strong>
       <p>Действуют обычные цены. Содержание · {money(charge)} в день.
         Самостоятельных дней · {game.regularDays} из 3. До этого новая помощь доступна без льготы.</p>
+      {game.isStore && !game.regularDays && <p>Спрос за дни восстановления остался в истории.
+        Расчёт цели продолжится с первого полного обычного дня.</p>}
     </section>}
     {notice}
   </>
@@ -192,6 +194,8 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       {game.bankrupt && !wait && <p>Можно принять {units} шт. без предоплаты. За проданные товары вы рассчитаетесь с поставщиком из выручки.</p>}
       {wait && <p>Повторная помощь доступна с утра дня {r.eligibleDay} при банкротстве. Срок льготы не продлевается.</p>}
       {r && <>
+        {game.isStore && <p>Данные для адаптации сохранены{game.second ? ' в обоих магазинах' : ''}.
+          Пока идёт восстановление, спрос записывается только в историю, в том числе после окончания льготы.</p>}
         <strong>Чистые оборотные средства · {money(game.netAssets)} из {money(target)}</strong>
         <progress value={Math.max(0, game.netAssets)} max={target} aria-label="Цель восстановления" />
         <small>Кассы + стоимость своего товара − долг. Личные деньги и партия в расчёт не входят.</small>
@@ -216,6 +220,8 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       {open && <Popup title={title} close={() => show(false)} busy={busy} cancel="Отмена">
         {game.bankrupt && !wait ? <>
           <strong>{units} шт. · Предоплата 0 ₽</strong>
+          {game.isStore && <p>Сохранённые дни и цели останутся на месте.
+            Восстановительные дни не войдут в расчёт{game.second ? ' обоих магазинов' : ''}.</p>}
           {game.automationRules?.some(rule => rule.enabled) && <section>
             <p>До приёмки приостановим включённые автозакупки, чтобы поставка не вызвала расходов.
               Утром можно включить нужные правила по отдельности.</p>

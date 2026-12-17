@@ -7,6 +7,11 @@ import { adaptiveTarget, DEFAULT_MAXIMUM, WINDOW_DAYS, type DemandDay } from '@s
 import type { Entry, Transaction } from '../journal/ledger'
 import { dailyDemand } from './demand'
 
+interface RecoveryDay {
+  storeId: string
+  maintenanceWaived: boolean
+}
+
 interface Calculation {
   algorithmVersion: string
   observations: DemandDay[]
@@ -16,6 +21,7 @@ interface Calculation {
   reasonCode: 'recovery' | 'partial' | 'collecting' | 'fixed' | 'unconfigured' |
     ReturnType<typeof adaptiveTarget>['reason']
   excluded?: DemandDay
+  recovery?: RecoveryDay
   previousTarget?: number
   newTarget?: number
   threshold?: number
@@ -35,10 +41,10 @@ export type AdaptationEvent =
   | { type: 'adaptation_reset', scope: ResetAdaptation['scope'], resetThroughDay: number, affected: ResetItem[] }
 
 // Подготавливаем итоги вместе с закрытием. Они попадут в игру только после сверки всей транзакции.
-export function prepareDemand(tx: Transaction, history: readonly Entry[], recovery: boolean) {
+export function prepareDemand(tx: Transaction, history: readonly Entry[], recovery?: RecoveryDay) {
   const { day, adaptation } = tx
   if (!isStore(day)) return
-  const rows = dailyDemand(day, history, recovery)
+  const rows = dailyDemand(day, history, !!recovery)
   for (const row of rows) {
     const state = adaptation.find(s => s.storeId === row.storeId && s.productId === row.productId)
     if (row.day <= (state?.resetThroughDay ?? 0)) row.eligible = false
@@ -60,6 +66,7 @@ export function prepareDemand(tx: Transaction, history: readonly Entry[], recove
     }
     if (!row.eligible) {
       details.reasonCode = recovery ? 'recovery' : 'partial'
+      if (recovery) details.recovery = recovery
       details.excluded = { day: row.day, soldQuantity, shortageQuantity, demandQuantity }
     } else {
       if (before?.observations.length === WINDOW_DAYS) details.replacedDay = before.observations[0]!.day

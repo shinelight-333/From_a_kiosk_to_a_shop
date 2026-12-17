@@ -12,6 +12,7 @@ import { Sheet, signed } from '../journal/Documents'
 import { JournalLink } from '../journal/Journal'
 import { money } from '../overview/play'
 import { AdaptationHistory } from './AdaptationHistory'
+import { useGame } from '../../store/morning'
 import s from './Adaptation.module.css'
 
 const units = (n: number) => (n > 0 ? '+' : '') + n + ' шт.'
@@ -103,6 +104,45 @@ interface Props {
   draft?: RuleSettings | null
 }
 
+// В отделе и форме правила передаётся только касса выбранной точки.
+// Для сравнения берём обе кассы и партию получателя из общего снимка.
+function storeForecast(game: GameSnapshot, storeId: string, rule: RuleSettings) {
+  const point = storeId === SECOND && game.second ? game.second : game
+  const product = point.stock.find(row => row.id === rule.productId)!
+  const batch = batchFor(game.recovery, storeId)?.items.find(item => item.productId === product.id)
+  return forecast(rule, product, batch?.quantity ?? 0, point.cashBalance, game.offers,
+    demandFor(game.demandTargets, storeId, product.id))
+}
+
+function NetworkComparison({ game, productId }: { game: GameSnapshot, productId: ProductId }) {
+  const name = game.stock.find(row => row.id === productId)!.name
+  return <details className={s.details}>
+    <summary>Сравнить магазины · {name}</summary>
+    <small>Прогноз по сохранённым правилам. У каждого магазина свои наблюдения, остатки, касса и резерв.</small>
+    <div className={s.orders}>
+      {[FIRST, SECOND].map((id, i) => {
+        const demand = demandFor(game.demandTargets, id, productId)
+        const rule = game.automationRules?.find(r => r.storeId === id && r.productId === productId)
+        const f = rule && storeForecast(game, id, rule)
+        return <section className={s.store} key={id} aria-label={'Расчёт магазина № ' + (i + 1)}>
+          <div className={s.line}><b>Магазин № {i + 1}</b><span>{demand?.days ?? 0} из {WINDOW_DAYS} дней</span></div>
+          <p>{demand?.days ? 'Спрос · ' + demand.observations.map(row => row.demandQuantity).join(', ') + ' шт.' :
+            'Подходящих дней пока нет.'}</p>
+          {rule && f ? <>
+            <strong>{rule.mode === 'adaptive' ? 'Адаптивная цель' : 'Ручная цель'} · {f.targetQuantity} шт.</strong>
+            <small>{rule.enabled ? 'Включено' : rule.pausedByRecovery ? 'Приостановлено при получении помощи' : 'Выключено'}</small>
+            <div className={s.line}>На полке / порог <b>{f.currentQuantity} / {rule.threshold} шт.</b></div>
+            <div className={s.line}>Касса <b>{money(f.cashBefore)}</b></div>
+            <div className={s.line}>Резерв <b>{money(rule.cashReserve)}</b></div>
+            {!!f.orderQuantity && <b>Прогноз · {f.orderQuantity} шт. за {money(f.orderCost)}</b>}
+            <p><Outcome value={f} /></p>
+          </> : <p>Автозакупка не настроена.</p>}
+        </section>
+      })}
+    </div>
+  </details>
+}
+
 export function AdaptationButton(props: Props) {
   const [open, show] = useState(false)
   return <>
@@ -114,6 +154,7 @@ export function AdaptationButton(props: Props) {
 }
 
 function Adaptation({ game, productId, draft }: Props) {
+  const business = useGame(state => state.view?.snapshot) ?? game
   const network = game.second && game.second.activationDay <= game.day
   const first = game.automationRules?.find(r => r.mode === 'adaptive' && (r.storeId === game.storeId || network))
   const [scope, setScope] = useState(first?.storeId ?? game.storeId)
@@ -132,8 +173,7 @@ function Adaptation({ game, productId, draft }: Props) {
     saved.initialTarget === adaptive.initialTarget &&
     (saved.maximumTarget ?? DEFAULT_MAXIMUM) === (adaptive.maximumTarget ?? DEFAULT_MAXIMUM)
     ? demand?.previousTarget : undefined
-  const consigned = batchFor(game.recovery, storeId)?.items.find(i => i.productId === product.id)?.quantity ?? 0
-  const preview = (settings: RuleSettings) => forecast(settings, product, consigned, point.cashBalance, game.offers, demand)
+  const preview = (settings: RuleSettings) => storeForecast(business, storeId, settings)
   const current = adaptive && preview(adaptive)
   const start = storeId === SECOND ? game.second?.activationDay : game.storeOpeningDay
   const skipped = demand && demand.lastProcessedDay > Math.max(demand.observations.at(-1)?.day ?? 0, demand.resetThroughDay ?? 0)
@@ -163,6 +203,11 @@ function Adaptation({ game, productId, draft }: Props) {
           draft === null ? 'Заполните условия правила для прогноза.' : 'Правило не задано. Спрос накапливается и без автозакупок.'}</p>}
         {draft && <small>Предпросмотр условий из формы. Открытие карточки не сохраняет изменения.</small>}
         {saved && !saved.enabled && <small>{saved.pausedByRecovery ? 'Правило приостановлено.' : 'Автозакупка выключена.'}</small>}
+        {business.recovery && <p className={s.warning}>
+          <b>{network ? 'Восстановление сети' : 'Восстановление магазина'}</b>
+          {' · '}Накопленные дни сохранены. Спрос во время восстановления останется в истории и не изменит цель
+          {network ? ' ни в одном магазине' : ''}, даже после окончания льготы.
+        </p>}
         {skipped && <p>День {demand.lastProcessedDay} исключён из расчёта из-за восстановления.</p>}
         {demand?.resetAtDay && <small>Последний сброс · День {demand.resetAtDay}. Учитываются полные обычные дни с дня {demand.resetThroughDay! + 1}.</small>}
       </section>
@@ -183,6 +228,7 @@ function Adaptation({ game, productId, draft }: Props) {
         </section>}
       {demand && days > 0 && <Calculation demand={demand} target={target} rule={adaptive} />}
       {adaptive && current && <Comparison initial={preview({ ...adaptive, mode: 'fixed' })} current={current} rule={adaptive} />}
+      {network && <NetworkComparison game={business} productId={product.id} />}
     </div>
     <AdaptationHistory key={storeId + product.id} game={game} storeId={storeId} productId={product.id} />
     <div className={s.tools}>

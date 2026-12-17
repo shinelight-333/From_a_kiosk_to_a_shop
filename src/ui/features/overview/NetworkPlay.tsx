@@ -10,6 +10,7 @@ import { useGame } from '../../store/morning'
 import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from '../automation/Notices'
 import { Rules } from '../automation/Rules'
+import { AdaptationButton } from '../automation/Adaptation'
 import { Morning } from './Morning'
 import { Trading, Popup } from './Trading'
 import { Transfer } from './Transfer'
@@ -126,7 +127,10 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
       <Stat label="Личные деньги" value={money(game.personalBalance)} />
     </div>
     {!evening && <Notices />}
-    {morning && <button className={s.automation} onClick={() => configure('network')}>Автозакупки сети · Включено {points[0]!.active + points[1]!.active}</button>}
+    {morning && <div className={s.automation}>
+      <button onClick={() => configure('network')}>Автозакупки сети · Включено {points[0]!.active + points[1]!.active}</button>
+      <AdaptationButton game={game} />
+    </div>}
     <div className={s.cards}>
       {([0, 1] as const).map(i => {
         const point = points[i]!

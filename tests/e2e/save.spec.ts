@@ -2136,6 +2136,74 @@ async function reachBankruptcy(page: Page, snapshot: () => Promise<Snapshot>) {
   return state
 }
 
+test('20.6. П114, П125, П131–П132. Цели магазинов и партия получателя после загрузки', async ({ page }) => {
+  const { click, run, snapshot, stocked } = await reachNetwork(page, true)
+  test.setTimeout(240000)
+  const ids = [stocked.storeId, stocked.second!.storeId]
+  for (const storeId of ids) {
+    await run('enable_automation_rule', { storeId, expectedRevision: (await snapshot()).revision,
+      settings: { productId: 'milk', mode: 'adaptive', threshold: 10, initialTarget: 20, maximumTarget: 100,
+        supplierId: 'city_warehouse', cashReserve: 5000000, wholesaleFallback: 'skip' } }, 'adaptive_' + storeId)
+  }
+  await click('Сеть')
+  await click('Адаптация')
+  const card = page.getByRole('dialog', { name: 'Адаптация', exact: true })
+  const compare = card.getByText('Сравнить магазины · Молоко', { exact: true })
+  const first = card.getByRole('region', { name: 'Расчёт магазина № 1' })
+  const second = card.getByRole('region', { name: 'Расчёт магазина № 2' })
+  await compare.click()
+  await expect(second).toContainText('0 из 5 дней')
+  await expect(second).toContainText('Адаптивная цель · 20 шт.')
+  await expect(first).toContainText('Спрос ·')
+  await card.getByRole('button', { name: '← Назад' }).click()
+  const stopped = await reachBankruptcy(page, snapshot)
+  const milk = stopped.demandTargets!.filter(row => row.productId === 'milk')
+  expect(milk).toHaveLength(2)
+  await click('Товар под реализацию')
+  const offer = page.getByRole('dialog', { name: 'Товар под реализацию' })
+  await offer.getByRole('radio').last().check()
+  await click('Принять 180 шт. в магазин № 2')
+  await click('Следующее утро')
+  const paused = page.getByRole('region', { name: 'Приостановленные автозакупки' })
+  await expect(paused).toContainText('На паузе · 2')
+  await page.reload()
+  await expect(paused).toContainText('На паузе · 2')
+  const before = await snapshot()
+  expect(before.demandTargets).toEqual(stopped.demandTargets)
+  await paused.locator('summary').filter({ hasText: 'Магазин № 1' }).click()
+  await click('Проверить · Молоко · № 1')
+  const rules = page.getByRole('dialog', { name: 'Автозакупки', exact: true })
+  await rules.getByRole('button', { name: 'Карточка адаптации' }).click()
+  await expect(card).toContainText('Восстановление сети')
+  await compare.click()
+  for (const [index, section] of [first, second].entries()) {
+    const demand = milk.find(row => row.storeId === ids[index])!
+    const target = demand.days < 5 ? 20 : Math.min(100, Math.max(11, Math.ceil(2 * demand.weightedSum / 15)))
+    await expect(section).toContainText('Адаптивная цель · ' + target + ' шт.')
+    await expect(section).toContainText('Приостановлено при получении помощи')
+    await expect(section).toContainText((index ? '27' : '0') + ' / 10 шт.')
+  }
+  expect(await card.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await card.getByRole('button', { name: '← Назад' }).click()
+  await rules.getByRole('button', { name: 'Отмена', exact: true }).click()
+  await rules.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  expect(await snapshot()).toEqual(before)
+  await run('start_trading', {}, 'aid_start')
+  await run('finish_trading', {}, 'aid_finish')
+  await page.reload()
+  await click('Адаптация')
+  await expect(card).toContainText('День ' + before.day + ' исключён из расчёта из-за восстановления')
+  expect((await snapshot()).demandTargets).toEqual(before.demandTargets!.map(row => ({
+    ...row, lastProcessedDay: before.day,
+  })))
+  await click('История пересчётов')
+  const log = page.getByRole('dialog', { name: 'История пересчётов' })
+  await log.getByRole('button', { name: /День восстановления исключён.*С льготой/ }).first().click()
+  const entry = page.getByRole('dialog', { name: /^Расчёт спроса/ })
+  await expect(entry).toContainText('Получатель помощи')
+  await expect(entry).toContainText('Магазин № 2')
+})
+
 test('19.6. П125. Приостановка в двух магазинах и выборочное включение после загрузки', async ({ page }) => {
   const { click, run, snapshot, stocked } = await reachNetwork(page, true)
   test.setTimeout(240000)

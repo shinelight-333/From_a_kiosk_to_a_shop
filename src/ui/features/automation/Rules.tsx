@@ -40,6 +40,9 @@ export function PausedRules({ game, command, disabled }: Pick<Props, 'game' | 'c
   return <>
     {!!paused.length && <section className={s.resume} aria-label="Приостановленные автозакупки">
       <strong>{game.recovery ? 'При получении помощи автозакупки приостановлены' : 'Вернуть автозакупки после восстановления?'}</strong>
+      <p>На паузе · {paused.length}. {game.recovery ?
+        'Приёмка партии не вызвала закупок. Можно возобновить отдельные правила ещё до окончания восстановления.' :
+        'В расчёте снова учитываются полные обычные дни.'}</p>
       <p>Настройки сохранены. {morning ? 'Выберите товар и проверьте сумму перед включением.' :
         'Утром можно выбрать, какие правила включить.'} Без вашего подтверждения заказов по этим правилам не будет.</p>
       {(game.second ? [FIRST, SECOND] : [FIRST]).map((id, i) => {
@@ -50,9 +53,13 @@ export function PausedRules({ game, command, disabled }: Pick<Props, 'game' | 'c
           <summary>{title}</summary>
           {rules.map(rule => {
             const name = game.stock.find(row => row.id === rule.productId)!.name
-            const target = ruleTarget(rule, demandFor(game.demandTargets, id, rule.productId))
+            const demand = demandFor(game.demandTargets, id, rule.productId)
+            const target = ruleTarget(rule, demand)
             return <div key={rule.id} className={s.line}>
-              <span>{name} · Порог {rule.threshold} шт. · {rule.mode === 'adaptive' ? 'Адаптивная цель' : 'Цель'} {target.currentTarget} шт. · Резерв {money(rule.cashReserve)}</span>
+              <span>{name} · Порог {rule.threshold} шт. · {rule.mode === 'adaptive' ? 'Адаптивная цель' : 'Цель'} {target.currentTarget} шт. · Резерв {money(rule.cashReserve)}
+                {rule.mode === 'adaptive' && <small>Сохранено {demand?.days ?? 0} из {WINDOW_DAYS} дней
+                  {demand?.lastCalculatedDay && ' · Последний расчёт за день ' + demand.lastCalculatedDay}</small>}
+              </span>
               {morning && <button disabled={disabled} onClick={() => select(rule)}>Проверить · {name} · № {i + 1}</button>}
             </div>
           })}
@@ -126,7 +133,12 @@ export function Rules({ game: business, disabled, command, initial, close, arriv
         </div>
       </section>}
       {product ? <div hidden={removing}>
-        {previous?.copiedFrom && <p>Правило скопировано из магазина № 1. Изменения действуют только в магазине № 2.</p>}
+        {previous?.copiedFrom && <p>Правило скопировано из магазина № 1. Изменения действуют только в магазине № 2.
+          Спрос собирается со дня открытия этой точки.</p>}
+        {business.recovery && <p className={s.saved}>Дни восстановления не меняют расчёт спроса.
+          При включении адаптивного правила магазин использует сохранённую цель или начальную, если подходящих дней меньше пяти.
+          {network && ' Партия под реализацию учитывается только в магазине № ' +
+            (business.recovery.storeId === SECOND ? 2 : 1) + '.'}</p>}
         {previous?.pausedByRecovery && <p className={s.saved}>После получения помощи это правило ждёт вашего решения.
           Можно включить его сейчас или оставить выключенным с сохранением настроек.</p>}
         <Editor key={product.id} game={game} product={product} rule={previous}

@@ -40,6 +40,7 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
   else if (e.type === 'adaptation_calculated') {
     const { previousTarget, newTarget, observations, reasonCode } = e.details
     label = names[e.productId] + ' · ' + adaptationReasons[reasonCode]
+    if (e.details.recovery) label += e.details.recovery.maintenanceWaived ? ' · С льготой' : ' · Без льготы'
     if (previousTarget !== undefined && newTarget !== undefined) {
       label += ' · ' + previousTarget + ' → ' + newTarget + ' шт. (' +
         (newTarget > previousTarget ? '+' : '') + (newTarget - previousTarget) + ')'

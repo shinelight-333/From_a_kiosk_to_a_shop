@@ -62,7 +62,8 @@ function closeDay(tx: Transaction, history: readonly Entry[]) {
   day.isPaused = false
   day.gameTimeMs = 0
   completeRecovery(tx)
-  prepareDemand(tx, history, !!recovery)
+  // В последний день партия может закрыться до записи наблюдений.
+  prepareDemand(tx, history, recovery ? { storeId: recovery.storeId ?? day.storeId, maintenanceWaived: free } : undefined)
   tx.event({ type: 'day_closed', ...(recovery ? { recoveryDay: true as const } : {}) }, 'system')
 }
 

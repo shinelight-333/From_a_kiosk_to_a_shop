@@ -2,6 +2,7 @@ import { decisions, type JournalCard } from '@shared/journal'
 import { fallbacks } from '@shared/automation'
 import { DEFAULT_MAXIMUM, WEIGHT_SUM, WINDOW_DAYS } from '@shared/target'
 import { names } from '@shared/hall'
+import { SECOND } from '@shared/network'
 import { riskFacts } from '@shared/replenishment'
 import type { Entry } from './ledger'
 import { adaptationReasons, documentMatches, normalize, summary } from './search'
@@ -48,7 +49,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     })
   }
   if ('expansionId' in e && e.expansionId) {
-    facts.push(['Расширение', e.expansionId], ['Точка', e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1'])
+    facts.push(['Расширение', e.expansionId], ['Точка', e.storeId === SECOND ? 'Магазин 2' : 'Магазин 1'])
     if ('transferId' in e) facts.push(['Перевод', e.transferId])
     if (e.type === 'network_created') {
       facts.push(['Открытие', 'День ' + e.activationDay], ['Цены', e.copyPrices ? 'Скопированы' : 'Начальные'],
@@ -90,6 +91,9 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       const d = e.details
       facts.push(['Основание', adaptationReasons[d.reasonCode]], ['Версия алгоритма', d.algorithmVersion],
         ['Подходящие дни', d.observations.length + ' из ' + WINDOW_DAYS])
+      if (d.recovery) facts.push(['Получатель помощи', d.recovery.storeId === SECOND ? 'Магазин № 2' : 'Магазин № 1'],
+        ['Содержание', d.recovery.maintenanceWaived ? 'Льготный день' : 'Обычный тариф'],
+        ['Адаптация', 'Сохранены прежние наблюдения. Спрос этого дня не повлиял на цель.'])
       if (d.excluded) facts.push(['Вне расчёта', 'Продано ' + d.excluded.soldQuantity + ', не хватило ' +
         d.excluded.shortageQuantity + ' шт.'])
       if (d.replacedDay !== undefined) facts.push(['Сдвиг окна', 'День ' + e.day + ' заменил день ' + d.replacedDay])

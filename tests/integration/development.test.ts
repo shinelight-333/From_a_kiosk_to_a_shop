@@ -1563,11 +1563,12 @@ function tradeDay(game: ReturnType<typeof evening>) {
   expect(game.command('close_recovery_' + d, { name: 'finish_trading' }).status).toBe('accepted')
 }
 
-function depletedNetwork(configure?: (game: ReturnType<typeof evening>) => void) {
+function depletedNetwork(configure?: (game: ReturnType<typeof evening>) => void,
+  plan: (day: number) => Visit[] = () => []) {
   const game = openNetwork(networkEvening())
   game.command('personal', { name: 'withdraw_money', amount: 100000 })
   for (let d = 11; d <= 20; d++) {
-    nextNetwork(game)
+    nextNetwork(game, plan(d))
     if (d === 11) expect(game.command('even', transfer(game, 200000)).status).toBe('accepted')
     if (d === 11) configure?.(game)
     tradeDay(game)
@@ -1576,6 +1577,137 @@ function depletedNetwork(configure?: (game: ReturnType<typeof evening>) => void)
     cashBalance: 0, second: { cashBalance: 0 } })
   return game
 }
+
+const networkDemand = [[12, 14, 16, 22, 26], [24, 22, 18, 14, 12]]
+
+function networkMilkVisits(index: number) {
+  return [FIRST, SECOND].map((storeId, i) => ({
+    ...visit('pair_' + storeId + '_' + index, [['milk', networkDemand[i]![index]!]]), storeId,
+  }))
+}
+
+it('20.6. П107, П114, П131. Копия без наблюдений, две цели и две оплаты из разных касс', () => {
+  const game = networkEvening(false, g => {
+    expect(g.command('original_milk', { ...milkRule, settings: adaptiveMilk }).status).toBe('accepted')
+  })
+  openNetwork(game, false, true)
+  const pending = game.snapshot()
+  expect(demandFor(pending.demandTargets, FIRST, 'milk')?.days).toBe(5)
+  expect(demandFor(pending.demandTargets, SECOND, 'milk')).toBeUndefined()
+  for (let i = 0; i < 5; i++) {
+    nextNetwork(game, networkMilkVisits(i))
+    const morning = game.snapshot()
+    expect(demandFor(morning.demandTargets, SECOND, 'milk')?.days ?? 0).toBe(i)
+    expect(morning.automationRules!.map(r => r.enabled)).toEqual([false, false])
+    for (const [j, storeId] of [FIRST, SECOND].entries()) {
+      expect(game.command('manual_' + storeId + '_' + i, { name: 'purchase_products', storeId, items: [{
+        productId: 'milk', supplierId: 'city_warehouse', expectedUnitPrice: 6000,
+        quantity: networkDemand[j]![i]! + (i === 4 ? 8 : 0),
+      }] }).status).toBe('accepted')
+    }
+    tradeDay(game)
+    expect(game.delta(morning.lastEventSequence).demandObservations).toHaveLength(20)
+  }
+  const end = game.snapshot()
+  expect(end.supplyCount).toBe(pending.supplyCount + 10)
+  for (const [j, point] of [end, end.second!].entries()) {
+    expect(point.stock.find(i => i.id === 'milk')?.quantity).toBe(8)
+    const demand = demandFor(end.demandTargets, point.storeId, 'milk')!
+    expect(demand.observations.map(row => row.demandQuantity)).toEqual(networkDemand[j])
+    expect(demand).toMatchObject({ weightedSum: j ? 238 : 306, calculatedTarget: j ? 32 : 41 })
+  }
+  const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  nextNetwork(copy)
+  for (const storeId of [SECOND, FIRST]) {
+    const before = copy.snapshot()
+    expect(copy.command('enable_' + storeId, { name: 'enable_automation_rule', storeId, settings: adaptiveMilk,
+      expectedRevision: before.revision }).status).toBe('accepted')
+    const second = storeId === SECOND
+    const target = second ? 32 : 41
+    const cost = second ? 144000 : 198000
+    expect(copy.delta(before.lastEventSequence).entries).toMatchObject([
+      { type: 'rule_saved', storeId, evaluation: { currentQuantity: 8, targetQuantity: target,
+        orderQuantity: target - 8, orderCost: cost, result: 'order' } },
+      { type: 'purchase', storeId, totalPayment: cost },
+    ])
+    const after = copy.snapshot()
+    expect(after.cashBalance).toBe(before.cashBalance - (second ? 0 : cost))
+    expect(after.second!.cashBalance).toBe(before.second!.cashBalance - (second ? cost : 0))
+    expect(after.demandTargets).toEqual(end.demandTargets)
+  }
+  const both = copy.snapshot()
+  expect(copy.command('reset_first', { name: 'reset_adaptation', confirmed: true, scope: 'product',
+    storeId: FIRST, productId: 'milk', expectedRevision: both.revision }).status).toBe('accepted')
+  const reset = copy.snapshot()
+  expect(adaptiveTarget(demandFor(reset.demandTargets, FIRST, 'milk'), adaptiveMilk).currentTarget).toBe(20)
+  expect(demandFor(reset.demandTargets, SECOND, 'milk')).toEqual(demandFor(end.demandTargets, SECOND, 'milk'))
+  expect(reset).toMatchObject({ stock: both.stock, second: both.second, cashBalance: both.cashBalance,
+    automationRules: both.automationRules, supplyCount: both.supplyCount })
+  expect(copy.reconciliation().ok).toBe(true)
+})
+
+it('20.6. П125, П132, П181. Обе цели сохраняются до полного восстановления, включая день без льготы', () => {
+  const settings = { ...adaptiveMilk, cashReserve: 5000000 }
+  const stopped = depletedNetwork(g => {
+    for (const storeId of [FIRST, SECOND]) {
+      expect(g.command('active_' + storeId, { name: 'enable_automation_rule', storeId,
+        settings, expectedRevision: g.snapshot().revision }).status).toBe('accepted')
+    }
+  }, day => day < 16 ? [] : networkMilkVisits(day - 16))
+  const before = stopped.snapshot()
+  expect([FIRST, SECOND].map(id => demandFor(before.demandTargets, id, 'milk')?.calculatedTarget)).toEqual([41, 32])
+  expect(stopped.command('aid', { name: 'accept_consignment', storeId: SECOND }).status).toBe('accepted')
+  const game = restoreKiosk(stopped.progress(), { history: stopped.delta(0).entries, commands: [] })
+  const aid = game.snapshot()
+  expect(aid.automationRules!.every(rule => !rule.enabled && rule.pausedByRecovery === aid.recovery!.id)).toBe(true)
+  expect(aid.demandTargets).toEqual(before.demandTargets)
+  const otherGoods = aid.recovery!.items.filter(item => item.productId !== 'milk').map(item =>
+    ({ ...visit('batch_' + item.productId, [[item.productId, item.quantity]]), storeId: SECOND }))
+  for (const day of [21, 22, 23]) {
+    const sales = day === 21 ? otherGoods : [
+      { ...visit('batch_milk_' + day, [['milk', day === 22 ? 19 : 8]]), storeId: SECOND },
+    ]
+    nextNetwork(game, [visit('missing_milk_' + day, [['milk', 1]]), ...sales])
+    const morning = game.snapshot()
+    if (day === 21) {
+      expect(game.command('resume_second', { name: 'enable_automation_rule', storeId: SECOND,
+        settings: { ...settings, cashReserve: 0 }, expectedRevision: morning.revision }).status).toBe('accepted')
+      expect(game.delta(morning.lastEventSequence).entries).toMatchObject([
+        { type: 'rule_saved', evaluation: { targetQuantity: 32, currentQuantity: 27, result: 'threshold' } },
+      ])
+    }
+    tradeDay(game)
+    const closed = game.snapshot()
+    expect(closed.accrued).toBe(day === 23 ? 140000 : 0)
+    expect(closed.demandTargets).toEqual(before.demandTargets!.map(row => ({ ...row, lastProcessedDay: day })))
+    const delta = game.delta(morning.lastEventSequence)
+    expect(delta.demandObservations).toHaveLength(20)
+    expect(delta.demandObservations!.every(row => row.isRecoveryDay && !row.eligible)).toBe(true)
+    const changes = delta.entries.filter(e => e.type === 'adaptation_calculated' && e.productId === 'milk')
+    expect(changes).toMatchObject([41, 32].map(target => ({ recoveryDay: true,
+      details: { reasonCode: 'recovery', previousTarget: target, newTarget: target,
+        recovery: { storeId: SECOND, maintenanceWaived: day !== 23 } } })))
+    const purchases = delta.entries.filter(e => e.type === 'purchase')
+    if (day === 22) {
+      expect(purchases).toMatchObject([{ storeId: SECOND, totalPayment: 144000, items: [{ quantity: 24 }] }])
+    } else expect(purchases).toHaveLength(0)
+    expect(game.command('close_recovery_' + day, { name: 'finish_trading' }).status).toBe('accepted')
+    expect(game.delta(closed.lastEventSequence).entries).toHaveLength(0)
+    expect(game.snapshot()).toEqual(closed)
+    if (day === 21) expect(game.command('fund_first', transfer(game, 70000, true)).status).toBe('accepted')
+  }
+  expect(game.snapshot()).toMatchObject({ recovery: null, regularDays: 0, netAssets: 338500 })
+  expect(game.snapshot().automationRules!.filter(r => r.pausedByRecovery)).toMatchObject([{ storeId: FIRST }])
+  const resumed = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  nextNetwork(resumed, [FIRST, SECOND].map(storeId => ({ ...visit('ordinary_' + storeId, [['milk', 10]]), storeId })))
+  tradeDay(resumed)
+  for (const [i, id] of [FIRST, SECOND].entries()) {
+    const demand = demandFor(resumed.snapshot().demandTargets, id, 'milk')!
+    expect(demand.observations.map(row => row.day)).toEqual([17, 18, 19, 20, 24])
+    expect(demand).toMatchObject({ previousTarget: i ? 32 : 41, calculatedTarget: i ? 27 : 36 })
+  }
+  expect(resumed.reconciliation().ok).toBe(true)
+})
 
 it('19.6. П107. Копирование правил независимо от цен, повтор открытия и правка копии', () => {
   const settings = { ...milkRule.settings, cashReserve: 5000000 }

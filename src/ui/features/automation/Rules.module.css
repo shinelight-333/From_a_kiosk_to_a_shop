@@ -82,6 +82,8 @@
 .resume button { padding: .65rem .85rem; }
 .resume details { margin-top: .75rem; }
 .resume summary { cursor: pointer; font-weight: 700; }
+.resume .line { align-items: center; gap: .6rem; }
+.resume .line small { display: block; margin-top: .2rem; color: var(--muted); }
 .remove { color: var(--accent); background: transparent; padding: .75rem; }
 .remove:hover { color: white; background: var(--accent); }
 .arrival { max-width: 24rem; margin: .5rem auto; position: relative; }
