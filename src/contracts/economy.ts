@@ -115,6 +115,8 @@ function action(value: unknown): value is PlayerAction {
   if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
   if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
   switch (value.name) {
+    case 'disable_automation_rule':
+      return fields(value, 'storeId', 'ruleId') && id(value.storeId) && id(value.ruleId)
     case 'enable_automation_rule':
       return fields(value, 'storeId', 'settings', 'expectedRevision') && id(value.storeId) &&
         positive(value.expectedRevision) && validSettings(value.settings) && Object.keys(value.settings).length === 6

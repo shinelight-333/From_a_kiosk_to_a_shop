@@ -110,7 +110,7 @@ function Preview({ rule, calculation: f, review }: { rule: RuleSettings, calcula
     {order && <div className={s.line}>Сверх резерва <b>{money(f.cashBefore - f.orderCost - rule.cashReserve)}</b></div>}
     <p>{reason(f)}</p>
     {f.result === 'loss' && <p>После закупки свой запас стоил бы {money(f.projectedStockCost)} при розничной цене {money(f.retailUnitPrice)} за шт.</p>}
-    {review && <small>Проверка выполняется при включении или применении настроек. Повторные закупки в течение дня пока недоступны.</small>}
+    {review && <small>Утром и в течение дня магазин проверит запас и сможет повторить заказ без подтверждения. Отключить правило можно в отделе товара.</small>}
   </aside>
 }
 

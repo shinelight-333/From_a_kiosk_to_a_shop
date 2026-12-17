@@ -34,7 +34,18 @@ function changes(before: GameSnapshot, after: GameSnapshot) {
   return values
 }
 
-export function createHandler(game: Kiosk, sessionId: string) {
+export function commitBatch(game: Kiosk, before: GameSnapshot, after: GameSnapshot,
+  result: CommitBatch['commandResult']): CommitBatch {
+  const events = game.changes(before.lastEventSequence)
+  const range = { fromRevision: before.revision, toRevision: after.revision }
+  return {
+    ...range, batchId: after.gameId + ':' + after.revision, commandResult: result,
+    statePatch: { ...range, changes: changes(before, after) },
+    events, operationIds: events.flatMap(row => row.operationId ? [row.operationId] : []),
+  }
+}
+
+export function createHandler(game: Kiosk, sessionId: string, saveBeforeChecks = false) {
   return (data: unknown, before = game.snapshot(), morning?: MorningPlan) => {
     const { gameId, revision } = before
     const base = { protocolVersion: PROTOCOL_VERSION, messageId: crypto.randomUUID(),
@@ -57,19 +68,13 @@ export function createHandler(game: Kiosk, sessionId: string) {
           ('end' in range && range.end > before.day)) return error('invalid_period')
         return { ...response, type: 'query_result' as const, revision, payload: read(game, data.payload) }
       }
-      const result = game.command(data.commandId, data.payload, morning)
+      const result = game.command(data.commandId, data.payload, morning, saveBeforeChecks)
       const after = game.snapshot()
       const message = { ...response, commandId: data.commandId, revision: after.revision }
       if (revision === after.revision) {
         return { ...message, type: 'command_result' as const, payload: result }
       }
-      const events = game.changes(before.lastEventSequence)
-      const range = { fromRevision: revision, toRevision: after.revision }
-      return { ...message, type: 'commit_batch' as const, payload: {
-        ...range, batchId: gameId + ':' + after.revision, commandResult: result,
-        statePatch: { ...range, changes: changes(before, after) },
-        events, operationIds: events.flatMap(row => row.operationId ? [row.operationId] : []),
-      } satisfies CommitBatch }
+      return { ...message, type: 'commit_batch' as const, payload: commitBatch(game, before, after, result) }
     } catch (reason) {
       return reason instanceof JournalError ? error('journal_mismatch', reason.issues) : error('internal_error')
     }

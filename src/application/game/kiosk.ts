@@ -7,6 +7,7 @@ import { Refusal } from '@domain/inventory/stock'
 import { firstDayOffers } from '@domain/purchasing/purchase'
 import type { MorningPlan } from '../ports/save'
 import { checkout, execute } from '../commands/execute'
+import { checkKey, checkPending, queueRuleChecks } from '../commands/automation'
 import { snapshot, Transaction, type Entry } from '../journal/ledger'
 import type { JournalRequest } from '@shared/journal'
 import { journalPage, journalTotals } from '../journal/search'
@@ -62,12 +63,30 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
   }
   const commands = new Map<string, CommandRecord>(archive.commands)
   const history: Entry[] = structuredClone(archive.history)
+  const checked = new Set(history.filter(e => e.type === 'rule_checked').map(e => e.commandId))
+  // В сохранениях 19.2 доступная сумма при пропуске есть только в записи включения.
+  for (const rule of day.automationRules ?? []) {
+    if (!rule.enabled || rule.retryAvailableCash !== undefined) continue
+    const last = history.findLast(e => (e.type === 'rule_saved' || e.type === 'rule_checked') && e.rule.id === rule.id)
+    if (last?.type === 'rule_saved' && last.evaluation?.result === 'cash') {
+      rule.retryAvailableCash = last.evaluation.availableCash
+    }
+  }
+  for (const task of day.pendingRuleChecks ?? []) {
+    const parent = history.find(e => e.id === task.parentEventId)
+    if (!parent || parent.day !== day.day || parent.phase !== day.phase ||
+      (parent.type !== 'morning_opened' && (parent.storeId !== task.storeId ||
+        !['sale', 'purchase', 'transfer_in', 'transfer_out'].includes(parent.type)))) {
+      throw new JournalError(['rule_trigger'])
+    }
+  }
   let current = day
   let nextVisit = cursor
   let failure: JournalError | undefined
   let closed = settlement
 
   function commit(tx: Transaction) {
+    queueRuleChecks(tx)
     const check = reconcile(tx.day, [...history, ...tx.entries])
     if (!check.ok) {
       failure = new JournalError(check.issues)
@@ -77,18 +96,36 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     current = tx.day
   }
 
-  function serveNext() {
+  function checkNextRule() {
     if (failure) throw failure
+    const task = current.pendingRuleChecks?.[0]
+    if (!task) return false
+    const key = checkKey(task)
+    const tx = new Transaction(current, key)
+    checkPending(tx, task, checked.has(key))
+    commit(tx)
+    checked.add(key)
+    return true
+  }
+
+  function completeChecks() {
+    while (checkNextRule()) { /* В режиме без IndexedDB проводим очередь синхронно. */ }
+  }
+
+  function serveNext(saveBeforeChecks = false) {
+    if (failure) throw failure
+    completeChecks()
     const visit = visits[nextVisit]
     if (!visit || current.phase !== 'trading') return false
     const tx = new Transaction(current, 'sale:' + visit.id)
     checkout(tx, visit)
     commit(tx)
     nextVisit++
+    if (!saveBeforeChecks) completeChecks()
     return true
   }
 
-  function command(commandId: string, input: PlayerAction, morning?: MorningPlan): CommandResult {
+  function command(commandId: string, input: PlayerAction, morning?: MorningPlan, saveBeforeChecks = false): CommandResult {
     const key = signature(input)
     const previous = commands.get(commandId)
     if (previous) {
@@ -97,6 +134,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
         operationIds: [], reason: 'command_conflict' }
     }
     if (failure) throw failure
+    completeChecks()
     const action = structuredClone(input)
     if (action.name === 'finish_trading') {
       if (closed) {
@@ -139,6 +177,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     }
     commands.set(commandId, { signature: key, result })
     if (action.name === 'finish_trading' && !refusal) closed = result
+    if (!saveBeforeChecks) completeChecks()
     return structuredClone(result)
   }
 
@@ -182,7 +221,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
   }
 
   return {
-    command, page, details, serveNext, journal,
+    command, page, details, serveNext, checkNextRule, journal,
     compareDays: (stored: Parameters<typeof compareDays>[1], storeId?: string) =>
       compareDays(storeId ? history.filter(e => e.storeId === storeId) : history, stored),
     dayEntries: (number: number) => structuredClone(history.filter(row => row.day === number)),

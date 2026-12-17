@@ -44,6 +44,14 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const progress = await db.table('storeDayStates').get([gameId, storeId, day])
   const cart = await db.table('purchaseCarts').get([gameId, storeId])
   check(progress && cart?.day === day, 'Нет данных дня или корзины.')
+  const pendingRuleChecks: NonNullable<SavedGame['day']['pendingRuleChecks']> = []
+  function readChecks(tasks: typeof pendingRuleChecks | undefined, point: string) {
+    if (tasks === undefined) return
+    check(Array.isArray(tasks) && tasks.length <= PRODUCT_IDS.length && tasks.every(t => t?.storeId === point),
+      'Повреждена очередь автозакупок магазина.')
+    pendingRuleChecks.push(...tasks)
+  }
+  readChecks(progress.pendingRuleChecks, storeId)
   const inventory = await rows(db, 'stockPositions', gameId).toArray()
   const stock = inventory.filter(row => row.storeId === storeId)
   stock.sort((a, b) => PRODUCT_IDS.indexOf(a.productId) - PRODUCT_IDS.indexOf(b.productId))
@@ -53,6 +61,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
     const other = stores[1]
     const transfer = await db.table('transfers').get([gameId, START_TRANSFER])
     const otherDay = await db.table('storeDayStates').get([gameId, SECOND, day])
+    readChecks(otherDay?.pendingRuleChecks, SECOND)
     check(otherDay?.isTradingDay === (active && game.phase !== 'morning') &&
       otherDay.purchasedToday === other?.purchasedToday, 'Неверное состояние дня второй точки.')
     const otherCart = await db.table('purchaseCarts').get([gameId, SECOND])
@@ -102,9 +111,10 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const achievements = await rows(db, 'achievements', gameId).toArray()
   const automationRules = (await rows(db, 'automationRules', gameId).toArray())
     .map(({ id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
-      wholesaleFallback, mode, enabled, createdDay, updatedDay }) => ({
+        wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash }) => ({
       id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
       wholesaleFallback, mode, enabled, createdDay, updatedDay,
+      ...(retryAvailableCash !== undefined ? { retryAvailableCash } : {}),
     }))
   achievements.sort((a, b) => goals.findIndex(g => g.code === a.code) - goals.findIndex(g => g.code === b.code))
   const settlement = await db.table('dailySettlements').get([gameId, storeId, day])
@@ -143,6 +153,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
     ...(needsAudit ? { needsAudit } : {}),
     day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
       ...(automationRules.length ? { automationRules } : {}),
+      ...(pendingRuleChecks.length ? { pendingRuleChecks } : {}),
       ...(expansion ? { storeOpeningDay } : {}), ...(second ? { second } : {}),
       recovery, regularDays: game.business.regularDays ?? 3, priorProfit: progress.priorProfit ?? 0,
       purchasedToday: progress.purchasedToday ?? (day === 1 && supplyCount > 0),

@@ -165,7 +165,8 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
     const point = points[i]!
     return <Popup title={point.title} close={() => show(undefined)}>
       <div className={s.menu}>
-        {page === 'stock' ? <Departments game={point.snapshot} history={point.visits} focus={-1} /> : <>
+        {page === 'stock' ? <Departments game={point.snapshot} history={point.visits} focus={-1}
+          {...(trading ? { trading: { command, disabled } } : {})} /> : <>
           {page === 'alerts' && point.alerts.map(alert => <div key={alert.text} data-tone={alert.tone}>
             <strong>{alert.text}</strong><p>{alert.reason}</p>
           </div>)}

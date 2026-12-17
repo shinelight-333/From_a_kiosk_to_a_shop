@@ -16,7 +16,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   if (!e) return null
   const group = entries.filter(row => row.eventSequence <= through && row.commandId === e.commandId &&
     (('sequence' in row && 'sequence' in e) || ('expansionId' in row && 'expansionId' in e) ||
-      row.type === 'rule_saved' || e.type === 'rule_saved')).map(summary)
+      ('rule' in row && row.supplyId) || ('rule' in e && e.supplyId))).map(summary)
   const facts: JournalCard['facts'] = []
   const lines: JournalCard['lines'] = []
   const requests: JournalCard['requests'] = []
@@ -47,7 +47,9 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     })
   }
   switch (e.type) {
+    case 'rule_checked':
     case 'rule_saved': {
+      if (e.type === 'rule_checked') facts.push(['Повод проверки', e.parentEventId])
       const r = e.rule
       const wholesale = r.supplierId === 'wholesale_market'
       facts.push(['Правило', r.id], ['Состояние', r.enabled ? 'Включено' : 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],

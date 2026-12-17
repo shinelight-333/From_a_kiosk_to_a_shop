@@ -21,6 +21,7 @@ export interface AutomationRule extends RuleSettings {
   id: string
   storeId: string
   enabled: boolean
+  retryAvailableCash?: number
   mode: 'fixed'
   createdDay: number
   updatedDay: number

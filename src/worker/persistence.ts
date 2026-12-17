@@ -15,7 +15,7 @@ import { readJournal } from './journal'
 import { database } from '@infrastructure/storage/database'
 import { SaveStore } from '@infrastructure/storage/save-store'
 import { alive, owns, registerSession, type Owner } from '@infrastructure/session/ownership'
-import { createHandler } from './message-handler'
+import { commitBatch, createHandler } from './message-handler'
 
 type Session = { save: SavedGame, owner: Owner }
 type Notify = (message: SaveMessage) => void
@@ -75,6 +75,15 @@ export function persistentWorker(notify: Notify) {
     }
     restored = current?.save.day.phase === 'trading'
     kiosk = null
+    if (current && owner() && !current.save.needsAudit && current.save.day.pendingRuleChecks?.length) {
+      const game = restoreKiosk(current.save, await store.archive(current.save.day.gameId, current.save.day.revision))
+      if (!game.reconciliation().ok) current.save.needsAudit = true
+      else {
+        await completeChecks(current, game)
+        kiosk = game
+        signal()
+      }
+    }
   }
 
   async function recoverRequest() {
@@ -172,10 +181,19 @@ export function persistentWorker(notify: Notify) {
     void store.cleanup().catch(() => { /* Незавершённое задание сохранено. */ })
   }
 
+  async function completeChecks(active: Session, game: Kiosk) {
+    // Удаляем задание той же записью, которой сохраняем его расчёт и возможную оплату.
+    while (game.checkNextRule()) {
+      active.save = await store.commit(active.save, active.owner, game.delta(active.save.day.lastEventSequence))
+      lastWrite = performance.now()
+    }
+  }
+
   async function serve(active: Session, game: Kiosk, until: number) {
     while ((active.save.plan[active.save.nextVisit]?.serviceTimeMs ?? Infinity) <= until) {
-      if (!game.serveNext()) break
+      if (!game.serveNext(true)) break
       active.save = await store.commit(active.save, active.owner, game.delta(active.save.day.lastEventSequence))
+      await completeChecks(active, game)
       lastWrite = performance.now()
     }
   }
@@ -239,7 +257,7 @@ export function persistentWorker(notify: Notify) {
         operationIds: [], processedRevision: day.revision } }
     }
     const game = kiosk
-    const handle = createHandler(game, sessionId)
+    const handle = createHandler(game, sessionId, true)
     if (data.type === 'query' && data.payload.name === 'audit_period') {
       const result = handle(data)
       if (result.type !== 'query_result' || !record(result.payload)) return result
@@ -272,6 +290,7 @@ export function persistentWorker(notify: Notify) {
     const delta = game.delta(active.save.day.lastEventSequence, data.commandId)
     if (morning && delta.day.day !== active.save.day.day) delta.morning = morning
     active.save = await store.commit(active.save, active.owner, delta)
+    await completeChecks(active, game)
     lastWrite = performance.now()
     if (response.type === 'commit_batch' && response.payload.commandResult.status === 'accepted') {
       const state = active.save.day
@@ -283,6 +302,10 @@ export function persistentWorker(notify: Notify) {
     }
     signal()
     show()
+    if (response.type === 'commit_batch' && response.revision !== active.save.day.revision) {
+      return { ...response, revision: active.save.day.revision,
+        payload: commitBatch(game, before, game.snapshot(), response.payload.commandResult) }
+    }
     return response
   }
 

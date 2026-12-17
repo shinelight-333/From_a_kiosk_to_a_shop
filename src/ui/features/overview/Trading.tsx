@@ -270,7 +270,8 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
       }}>{busy || 'Подтвердить завершение'}</button>
     </Popup>}
     {detail === 'stock' && <Popup title={game.isStore ? 'Отделы' : 'Остатки'} close={close}>
-      {game.isStore ? <Departments game={game} history={history} focus={department} /> : shelves}
+      {game.isStore ? <Departments game={game} history={history} focus={department}
+        trading={{ command, disabled: disabled || !!busy }} /> : shelves}
     </Popup>}
     {detail && typeof detail === 'object' && <Popup title={'Визит № ' + detail.number} close={close}>
       {'items' in detail ? visit(detail) : <><p>Запрос · {wishes(detail)}</p>

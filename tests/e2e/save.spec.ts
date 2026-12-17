@@ -1223,6 +1223,41 @@ test('19.2. Возврат из прогноза, включение и един
   expect(await snapshot()).toMatchObject({ cashBalance: paid.cashBalance, supplyCount: paid.supplyCount })
 })
 
+test('19.3. Автопоставка в торговле, отключение на паузе и восстановление без повторной оплаты', async ({ page }) => {
+  const { game, snapshot } = await reachStore(page)
+  await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_upgrade_day_rules')
+  await button(page, 'Следующее утро').click()
+  await button(page, 'Осмотреть зал').click()
+  await ask(page, 'purchase_products', { items: [
+    { productId: 'water', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 2000 },
+  ] }, 'cmd_one_water')
+  await ask(page, 'set_retail_price', { productId: 'water', price: 2000 }, 'cmd_water_price')
+  const before = await snapshot()
+  const quantity = before.stock.find(i => i.id === 'water')!.quantity
+  await ask(page, 'enable_automation_rule', { storeId: before.storeId, expectedRevision: before.revision,
+    settings: { productId: 'water', supplierId: 'city_warehouse', threshold: quantity,
+      initialTarget: quantity + 2, cashReserve: 0, wholesaleFallback: 'skip' } }, 'cmd_enable_day')
+  expect((await snapshot()).supplyCount).toBe(before.supplyCount)
+  await button(page, 'Начать торговлю').click()
+  await button(page, '×5').click()
+  await expect.poll(async () => (await snapshot()).supplyCount, { timeout: 22000 }).toBeGreaterThan(before.supplyCount)
+  await button(page, 'Пауза').click()
+  await expect(button(page, 'Продолжить')).toBeVisible()
+  await button(page, 'Отделы').click()
+  const panel = page.getByRole('dialog', { name: 'Отделы' })
+  await panel.getByRole('button', { name: /^Вода/ }).click()
+  await button(page, 'Отключить автозакупку').click()
+  await expect(panel).toContainText('Автозакупка выключена')
+  const paused = await snapshot()
+  await page.reload()
+  await expect(button(page, 'Продолжить')).toBeVisible()
+  expect(await snapshot()).toMatchObject({ cashBalance: paused.cashBalance, supplyCount: paused.supplyCount,
+    stock: paused.stock, automationRules: [{ productId: 'water', enabled: false }] })
+  await ask(page, 'finish_trading', {}, 'cmd_end_day_rules')
+  expect((await snapshot()).supplyCount).toBe(paused.supplyCount)
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
 async function reachNetwork(page: Page, fixedSecondStore = false) {
   const { game, snapshot, development } = await reachStore(page)
   test.setTimeout(180000)

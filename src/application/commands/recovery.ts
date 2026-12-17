@@ -22,6 +22,17 @@ export function receive(tx: Transaction, storeId?: string) {
   day.recovery = { storeId: tx.point.storeId, batchId, items, id: old?.id ?? serial('recovery', day.supplyCount),
     grace: old?.grace ?? (day.regularDays >= 3 ? 2 : 0), soldToday: false, idleDays: 0, eligibleDay: day.day }
   day.regularDays = 0
+  // Помощь не должна запустить старые заказы ни в одной из точек.
+  const recipient = tx.point
+  if (day.automationRules) day.automationRules = day.automationRules.map(previous => {
+    if (!previous.enabled) return previous
+    const rule = { ...previous, enabled: false, updatedDay: day.day }
+    delete rule.retryAvailableCash
+    tx.point = rule.storeId === day.storeId ? day : day.second!
+    tx.event({ type: 'rule_saved', productId: rule.productId, rule }, 'system')
+    return rule
+  })
+  tx.point = recipient
   tx.post({ type: 'consignment_received', stage, batchId, items: structuredClone(items) }, 'player', 0)
 }
 

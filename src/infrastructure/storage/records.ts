@@ -51,6 +51,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
   await db.table('stores').put({ gameId, id: storeId, status: 'active', cashBalance,
     maintenanceDebt, paidReceiptCount, supplyCount })
   await db.table('storeDayStates').put({ ...scope, isTradingDay: phase !== 'morning',
+    pendingRuleChecks: state.pendingRuleChecks?.filter(task => task.storeId === storeId) ?? [],
     ...(delta.summary ? { summary: delta.stores?.[0] ?? delta.summary } : {}),
     ...(delta.stores ? { networkSummary: delta.summary } : {}),
     revenue, accrued, costOfGoodsSold, nextVisit, closed,
@@ -67,6 +68,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     const other = state.second
     const active = day >= other.activationDay
     await db.table('storeDayStates').put({ gameId, day, storeId: SECOND, isTradingDay: active && phase !== 'morning',
+      pendingRuleChecks: state.pendingRuleChecks?.filter(task => task.storeId === SECOND) ?? [],
       purchasedToday: other.purchasedToday, ...(delta.stores ? { summary: delta.stores[1] } : {}) })
     await db.table('stores').put({ gameId, id: SECOND, status: active ? 'active' : 'pending',
       cashBalance: other.cashBalance, maintenanceDebt: other.maintenanceDebt, purchasedToday: other.purchasedToday })
@@ -100,12 +102,17 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
         })))
       }
     } else await db.table('gameEvents').add(entry)
-    if (entry.type === 'rule_saved') {
+    if (entry.type === 'rule_saved' || entry.type === 'rule_checked') {
       await db.table('automationRules').put({ gameId, ...entry.rule })
+      if (entry.type === 'rule_checked') {
+        await db.table('commands').add({ gameId, id: entry.commandId, systemKey: entry.commandId,
+          processedRevision: revision, eventId: entry.id })
+      }
       if (entry.evaluation) {
         await db.table('ruleEvaluations').add({
           ...entry.rule, ...entry.evaluation, gameId, id: entry.id, ruleId: entry.rule.id,
-          triggerEventId: entry.id, commandId: entry.commandId, day: entry.day, phase: entry.phase,
+          triggerEventId: entry.type === 'rule_checked' ? entry.parentEventId : entry.id,
+          commandId: entry.commandId, day: entry.day, phase: entry.phase,
           gameTimeMs: entry.gameTimeMs, executionMode: entry.executionMode, supplyId: entry.supplyId,
         })
       }

@@ -48,6 +48,8 @@ export type Operation = Header & Document & {
 }
 
 export type EventData =
+  | { type: 'rule_checked', productId: AutomationRule['productId'], rule: AutomationRule,
+      parentEventId: string, evaluation: Forecast, supplyId?: string }
   | { type: 'rule_saved', productId: AutomationRule['productId'], rule: AutomationRule,
       evaluation?: Forecast, supplyId?: string }
   | { type: 'visit_refused', visit: Sale['visit'] }
@@ -58,6 +60,12 @@ export type EventData =
   | { type: 'trading_started' | 'day_closed' | 'morning_opened' | 'waiting_completed' | 'recovery_completed' }
 
 export type Entry = Operation | (Header & EventData)
+
+export interface PendingRuleCheck {
+  storeId: string
+  ruleId: string
+  parentEventId: string
+}
 
 export interface Branch {
   storeId: string
@@ -73,6 +81,7 @@ export interface Branch {
 
 export interface Day extends Accounts {
   automationRules?: AutomationRule[]
+  pendingRuleChecks?: PendingRuleCheck[]
   second?: Branch
   speed: Speed
   isPaused: boolean

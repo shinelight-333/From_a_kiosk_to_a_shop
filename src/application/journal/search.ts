@@ -54,6 +54,7 @@ function refusal(code: string) {
 }
 
 function visible(e: Entry, view: Selection['view']) {
+  if (e.type === 'rule_checked' && e.evaluation.result === 'threshold' && view !== 'automation') return false
   switch (view) {
     case 'all': return true
     case 'automation': return e.type === 'rule_saved' || e.source === 'automation'

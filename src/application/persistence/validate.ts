@@ -40,12 +40,21 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
       rule.storeId === SECOND && network ? other?.activationDay : undefined
     const key = rule.storeId + '/' + rule.productId
     intact(store && opening !== undefined && validSettings(rule) && typeof rule.enabled === 'boolean' &&
+      (rule.retryAvailableCash === undefined || (rule.enabled && natural(rule.retryAvailableCash))) &&
       rule.mode === 'fixed' && typeof rule.id === 'string' && !!rule.id && !ids.has(rule.id) &&
       !pairs.has(key) && natural(rule.createdDay) && natural(rule.updatedDay) &&
       opening <= rule.createdDay && rule.createdDay <= rule.updatedDay && rule.updatedDay <= day.day,
     'Повреждены настройки автозакупки.')
     pairs.add(key)
     ids.add(rule.id)
+  }
+  const queued = new Set<string>()
+  for (const task of day.pendingRuleChecks ?? []) {
+    const rule = day.automationRules?.find(r => r.id === task.ruleId && r.storeId === task.storeId)
+    intact(day.phase !== 'evening' && rule?.enabled && !queued.has(task.ruleId) &&
+      typeof task.parentEventId === 'string' && /^(op|event)_\d+$/.test(task.parentEventId),
+    'Нарушена связь ожидающей проверки с правилом.')
+    queued.add(task.ruleId)
   }
   if (other) {
     intact(store && other.storeId === SECOND && natural(other.activationDay) && natural(other.cashBalance) &&

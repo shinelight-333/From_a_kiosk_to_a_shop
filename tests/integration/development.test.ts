@@ -96,11 +96,11 @@ it('П79–П80. Вложение проводится один раз, меня
   expect(copy.period(3, 3)).toMatchObject({ accrued: 70000, invested: 0, verified: true })
 })
 
-function store(plan: Visit[]) {
+function store(plan: Visit[], discount = 1500) {
   const game = evening()
   game.command('expand', { name: 'upgrade_to_store', expectedRevision: game.snapshot().revision })
   const paid = game.snapshot()
-  const offers = firstDayOffers(stockForMorning(paid.stock, paid), () => 1500)
+  const offers = firstDayOffers(stockForMorning(paid.stock, paid), () => discount)
   game.command('shop', { name: 'next_morning' }, { plan, offers, random: [] })
   return game
 }
@@ -229,6 +229,115 @@ function visit(id: string, lines: [ProductId, number][]): Visit {
   return { id, customerType: 'regular', serviceTimeMs: 6000,
     requests: lines.map(([productId, requestedQuantity]) => ({ productId, requestedQuantity, maxUnitPrice: 30000 })) }
 }
+
+function sameTimeShop() {
+  const plan = withRoutes(['one', 'two'].map(id => ({ ...visit(id, [['milk', 1]]), serviceTimeMs: 45000 })))
+  const game = store(plan, 1000)
+  game.command('stock', { name: 'purchase_products', items: [
+    { productId: 'milk', quantity: 1, supplierId: 'city_warehouse', expectedUnitPrice: 6000 },
+    { productId: 'water', quantity: 22, supplierId: 'city_warehouse', expectedUnitPrice: 2000 },
+  ] })
+  expect(game.snapshot().cashBalance).toBe(500000)
+  const settings = { ...milkRule.settings, threshold: 1, initialTarget: 30, cashReserve: 200000 }
+  game.command('on', { name: 'enable_automation_rule', storeId: FIRST, settings, expectedRevision: game.snapshot().revision })
+  game.command('start', { name: 'start_trading' })
+  return game
+}
+
+it('19.3. П196, П205, П250. Между двумя кассами на 45 000 мс одна поставка даже после двух загрузок', () => {
+  const game = sameTimeShop()
+  const before = game.snapshot()
+  game.serveNext(true)
+  const pending = game.progress()
+  const sale = game.delta(before.lastEventSequence).entries[0]!
+  expect(pending.day).toMatchObject({ cashBalance: 509000, gameTimeMs: 45000,
+    pendingRuleChecks: [{ storeId: FIRST, parentEventId: sale.id, ruleId: before.automationRules![0]!.id }] })
+  const loaded = restoreKiosk(pending, { history: game.delta(0).entries, commands: [] })
+  expect(loaded.checkNextRule()).toBe(true)
+  expect(loaded.snapshot().cashBalance).toBe(347000)
+  expect(loaded.progress().day.pendingRuleChecks).toBeUndefined()
+  const repeated = loaded.progress()
+  repeated.day.pendingRuleChecks = pending.day.pendingRuleChecks!
+  const duplicate = restoreKiosk(repeated, { history: loaded.delta(0).entries, commands: [] })
+  duplicate.checkNextRule()
+  expect(duplicate.snapshot()).toMatchObject({ cashBalance: 347000, supplyCount: before.supplyCount + 1,
+    lastEventSequence: loaded.snapshot().lastEventSequence })
+  const paid = restoreKiosk(loaded.progress(), { history: loaded.delta(0).entries, commands: [] })
+  expect(paid.checkNextRule()).toBe(false)
+  paid.serveNext()
+  const after = paid.snapshot()
+  expect(after).toMatchObject({ cashBalance: 356000, paidReceiptCount: before.paidReceiptCount + 2,
+    supplyCount: before.supplyCount + 1, lastOperationSequence: before.lastOperationSequence + 3 })
+  expect(after.stock.find(row => row.id === 'milk')?.quantity).toBe(29)
+  expect(paid.delta(before.lastEventSequence).entries).toMatchObject([
+    { type: 'sale' }, { type: 'rule_checked', parentEventId: sale.id, evaluation: { result: 'order' } },
+    { type: 'purchase', source: 'automation', totalPayment: 162000 }, { type: 'sale' },
+    { type: 'rule_checked', evaluation: { result: 'threshold' } },
+  ])
+  expect(paid.reconciliation().ok).toBe(true)
+})
+
+it('19.3. П87, П198. После нехватки одной копейки продажа другого товара запускает одну проверку', () => {
+  const game = store(withRoutes([visit('bread', [['bread', 1]])]), 1000)
+  game.command('stock', { name: 'purchase_products', items: [
+    { productId: 'bread', quantity: 1, supplierId: 'city_warehouse', expectedUnitPrice: 3000 },
+  ] })
+  const before = game.snapshot()
+  const settings = { ...milkRule.settings, cashReserve: before.cashBalance - 270000 + 1 }
+  game.command('on', { name: 'enable_automation_rule', storeId: FIRST, settings, expectedRevision: before.revision })
+  expect(game.snapshot().automationRules![0]!.retryAvailableCash).toBe(269999)
+  const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  copy.command('start', { name: 'start_trading' })
+  copy.command('speed', { name: 'set_game_speed', speed: 5 })
+  expect(copy.snapshot().supplyCount).toBe(before.supplyCount)
+  copy.serveNext()
+  expect(copy.snapshot()).toMatchObject({ cashBalance: before.cashBalance + 4000 - 270000,
+    supplyCount: before.supplyCount + 1 })
+  expect(copy.snapshot().automationRules![0]!.retryAvailableCash).toBeUndefined()
+  expect(copy.checkNextRule()).toBe(false)
+})
+
+it('19.3. П88. На паузе правило можно отключить без изменения настроек', () => {
+  const game = sameTimeShop()
+  const before = game.snapshot()
+  const rule = before.automationRules![0]!
+  game.command('pause', { name: 'pause_trading' })
+  expect(game.command('edit', milkRule).reason).toBe('wrong_phase')
+  expect(game.command('off', { name: 'disable_automation_rule', storeId: FIRST, ruleId: rule.id }).status).toBe('accepted')
+  game.command('finish', { name: 'finish_trading' })
+  expect(game.snapshot()).toMatchObject({ phase: 'evening', automationRules: [{ ...rule, enabled: false }],
+    paidReceiptCount: before.paidReceiptCount + 1, supplyCount: before.supplyCount })
+  expect(game.command('late', { name: 'disable_automation_rule', storeId: FIRST, ruleId: rule.id }).reason).toBe('wrong_phase')
+})
+
+it('19.3. П209. При досрочном завершении оплата поставки предшествует закрытию дня', () => {
+  const game = sameTimeShop()
+  const before = game.snapshot()
+  game.command('finish', { name: 'finish_trading' })
+  const entries = game.delta(before.lastEventSequence).entries
+  expect(entries.filter(e => e.type === 'purchase')).toMatchObject([{ phase: 'trading', totalPayment: 162000 }])
+  expect(entries.at(-1)?.type).toBe('day_closed')
+  expect(game.snapshot()).toMatchObject({ phase: 'evening', cashBalance: 286000, supplyCount: before.supplyCount + 1 })
+  expect(game.reconciliation().ok).toBe(true)
+})
+
+it('19.3. Приёмка вручную и новое утро дают по одной проверке, без заказа при точном пороге', () => {
+  const game = store([])
+  const settings = { ...milkRule.settings, cashReserve: 600000 }
+  game.command('on', { name: 'enable_automation_rule', storeId: FIRST, settings, expectedRevision: game.snapshot().revision })
+  const before = game.snapshot()
+  game.command('stock', { name: 'purchase_products', items: [
+    { productId: 'milk', quantity: 10, supplierId: 'city_warehouse', expectedUnitPrice: 6000 },
+  ] })
+  game.command('start', { name: 'start_trading' })
+  game.command('finish', { name: 'finish_trading' })
+  game.command('new_day', { name: 'next_morning' }, { plan: [], offers: firstDayOffers(game.snapshot().stock), random: [] })
+  const checks = game.delta(before.lastEventSequence).entries.filter(e => e.type === 'rule_checked')
+  expect(checks).toMatchObject([before.day, before.day + 1].map(day => ({
+    day, phase: 'morning', evaluation: { result: 'threshold', currentQuantity: 10 },
+  })))
+  expect(game.snapshot().supplyCount).toBe(before.supplyCount + 1)
+})
 
 it('П84, П195. При одновременной оплате последний товар получает первый по номеру визита', () => {
   const plan = withRoutes(['one', 'two'].map(id => visit(id, [['milk', 1]])))

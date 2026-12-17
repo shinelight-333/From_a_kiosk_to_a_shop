@@ -3,15 +3,19 @@ import type { GameSnapshot } from '@contracts/economy'
 import type { Outcome } from '@contracts/world'
 import type { ProductId } from '@shared/product'
 import { departments, level, names } from '@shared/hall'
-import { money } from './play'
+import { fallbacks } from '@shared/automation'
+import { money, type Play } from './play'
 import s from './Trading.module.css'
 
 const states = ['Пустая полка', 'Критический остаток', 'Низкий запас', 'Достаточный запас', 'Полная полка']
 
-export function Departments({ game, history, focus, configure }: {
+export function Departments({ game, history, focus, configure, trading }: {
   game: GameSnapshot, history: Outcome[], focus: number, configure?: (id: ProductId) => void
+  trading?: Pick<Play, 'command'> & { disabled: boolean }
 }) {
   const list = useRef<HTMLElement>(null)
+  const [pending, lock] = useState(false)
+  const [failure, fail] = useState(false)
   const [selected, select] = useState<ProductId | undefined>(departments[focus]?.ids[0])
   const product = (id: ProductId) => game.stock.find(row => row.id === id)!
   const batch = (id: ProductId) => game.recovery?.items.find(i => i.productId === id && i.quantity)
@@ -35,6 +39,20 @@ export function Departments({ game, history, focus, configure }: {
       <div className={s.line}>Продано сегодня<b>{lines.reduce((sum, i) => sum + i.purchasedQuantity, 0)} шт.</b></div>
       <div className={s.line}>Дефицит сегодня<b>{lines.reduce((sum, i) => sum + i.shortageQuantity, 0)} шт.</b></div>
       <small>Автозакупка {rule?.enabled ? 'включена' : 'выключена'} · {rule ? 'Порог ' + rule.threshold + ' шт. · Цель ' + rule.initialTarget + ' шт.' : 'Порог не задан'}</small>
+      {rule && trading && <>
+        <small>{rule.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'} · Резерв {money(rule.cashReserve)}</small>
+        {rule.supplierId === 'wholesale_market' && <small>При недоборе минимума · {fallbacks[rule.wholesaleFallback]}</small>}
+        {rule.enabled && rule.retryAvailableCash !== undefined && <small>Не хватает денег. Повторная проверка при изменении доступной суммы.</small>}
+        {rule.enabled && <button disabled={pending || trading.disabled} onClick={() => {
+          lock(true)
+          fail(false)
+          trading.command({ name: 'disable_automation_rule', storeId: game.storeId, ruleId: rule.id }, result => {
+            lock(false)
+            fail(result.status !== 'accepted')
+          })
+        }}>Отключить автозакупку</button>}
+        {failure && <small role="alert">Не удалось отключить правило. Проверьте состояние магазина.</small>}
+      </>}
       {configure && <button onClick={() => configure(item.id)}>
         {rule ? 'Изменить правило' : 'Настроить автозакупку'}
       </button>}
@@ -44,10 +62,13 @@ export function Departments({ game, history, focus, configure }: {
       {dept.ids.map(id => {
         const n = quantity(id)
         return <button key={id} aria-pressed={id === selected} onClick={() => {
+          fail(false)
           select(id)
           list.current?.scrollTo(0, 0)
         }}>
-          <b>{names[id]}</b><span>{states[level(n)]}</span><b>{n} шт.</b>
+          <b>{names[id]}</b><span>{states[level(n)]}
+            {game.automationRules?.some(r => r.enabled && r.storeId === game.storeId && r.productId === id) &&
+              ' · Автозакупка'}</span><b>{n} шт.</b>
         </button>
       })}
     </section>)}
