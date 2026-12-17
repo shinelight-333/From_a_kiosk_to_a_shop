@@ -1,5 +1,5 @@
 import { kopecks } from '@shared/money'
-import type { CommandResult, PlayerAction, Visit } from '@shared/economy'
+import type { CommandResult, PlayerAction, SimulationStart, Visit } from '@shared/economy'
 import type { ProductId } from '@shared/product'
 import { CATALOG } from '@domain/catalog'
 import type { DemandObservation } from '@domain/adaptation/target'
@@ -38,7 +38,7 @@ function start(gameId: string, catalog: Catalog) {
   return tx
 }
 
-function signature(action: PlayerAction) {
+function signature(action: PlayerAction | SimulationStart) {
   // Порядок свойств объекта не меняет смысл повторно доставленной команды.
   return JSON.stringify(action, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value)
@@ -113,7 +113,10 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     const task = current.pendingRuleChecks?.[0]
     if (!task) return false
     const key = checkKey(task)
-    const tx = new Transaction(current, key, adaptation)
+    // После загрузки решение сохраняет режим вызвавшего его чека или поставки.
+    const parent = history.findLast(entry => entry.id === task.parentEventId)
+    if (!parent) throw new JournalError(['rule_trigger'])
+    const tx = new Transaction(current, key, adaptation, parent.executionMode)
     checkPending(tx, task, checked.has(key))
     commit(tx)
     checked.add(key)
@@ -124,12 +127,12 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     while (checkNextRule()) { /* В режиме без IndexedDB проводим очередь синхронно. */ }
   }
 
-  function serveNext(saveBeforeChecks = false) {
+  function serveNext(saveBeforeChecks = false, mode: Entry['executionMode'] = 'normal') {
     if (failure) throw failure
     completeChecks()
     const visit = visits[nextVisit]
     if (!visit || current.phase !== 'trading') return false
-    const tx = new Transaction(current, 'sale:' + visit.id)
+    const tx = new Transaction(current, 'sale:' + visit.id, adaptation, mode)
     checkout(tx, visit)
     commit(tx)
     nextVisit++
@@ -137,8 +140,11 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     return true
   }
 
-  function command(commandId: string, input: PlayerAction, morning?: MorningPlan, saveBeforeChecks = false): CommandResult {
-    const key = signature(input)
+  function command(commandId: string, input: PlayerAction, morning?: MorningPlan, saveBeforeChecks = false,
+    simulation?: SimulationStart): CommandResult {
+    // Закрытие фиксирует результат исходного запроса симуляции в той же транзакции.
+    const key = signature(simulation && input.name === 'finish_trading' ? simulation : input)
+    const mode = simulation ? 'simulation' : 'normal'
     const previous = commands.get(commandId)
     if (previous) {
       if (previous.signature === key) return structuredClone(previous.result)
@@ -155,16 +161,16 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
         return structuredClone(result)
       }
       // Касса обслуживает очередь последовательно. Закрытие дня — отдельное действие.
-      while (serveNext()) { /* очередной визит уже проведён */ }
+      while (serveNext(false, mode)) { /* очередной визит уже проведён */ }
     }
-    let tx = new Transaction(current, commandId, adaptation)
+    let tx = new Transaction(current, commandId, adaptation, mode)
     let refusal: Refusal | undefined
     try {
       execute(tx, action, morning, history)
     } catch (error) {
       if (!(error instanceof Refusal || error instanceof RangeError)) throw error
       refusal = error instanceof Refusal ? error : new Refusal('number_out_of_range')
-      tx = new Transaction(current, commandId)
+      tx = new Transaction(current, commandId, adaptation, mode)
       if (action.name === 'transfer_money' && tx.day.second && tx.day.day >= tx.day.second.activationDay &&
         action.fromStoreId === tx.day.second.storeId) tx.point = tx.day.second
       if ('storeId' in action && tx.day.second && tx.day.day >= tx.day.second.activationDay &&
@@ -245,6 +251,8 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
 
   return {
     command, page, details, serveNext, checkNextRule, journal,
+    nextServiceTime: () => visits[nextVisit]?.serviceTimeMs,
+    lastEventSequence: () => current.lastEventSequence,
     compareDays: (stored: Parameters<typeof compareDays>[1], storeId?: string) =>
       compareDays(storeId ? history.filter(e => e.storeId === storeId) : history, stored),
     dayEntries: (number: number) => structuredClone(history.filter(row => row.day === number)),

@@ -3,6 +3,12 @@ import type { RuleSettings } from './automation'
 
 export type Phase = 'morning' | 'trading' | 'evening'
 export type Speed = 1 | 2 | 5
+export interface SimulationStart {
+  name: 'start_simulation'
+  days: 1
+  confirmed: true
+  expectedRevision: number
+}
 export type SupplierId = 'city_warehouse' | 'wholesale_market'
 
 export interface CartItem {

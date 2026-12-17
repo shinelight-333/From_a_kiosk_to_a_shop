@@ -1,5 +1,6 @@
 import { businessStopped, type RecoveryStage } from '@shared/recovery'
 import type { AutomationRule } from '@shared/automation'
+import type { modes } from '@shared/journal'
 import type { Forecast } from '@shared/replenishment'
 import type { BatchItem, CartItem, Phase, Recovery, Speed } from '@shared/economy'
 import type { AdaptationEvent } from '../adaptation/history'
@@ -36,7 +37,7 @@ interface Header {
   phase: Phase
   gameTimeMs: number
   source: 'player' | 'customer' | 'system' | 'automation'
-  executionMode: 'normal'
+  executionMode: keyof typeof modes
   recoveryDay?: true
 }
 
@@ -143,7 +144,8 @@ export class Transaction {
 
   point: Day | Branch
 
-  constructor(current: Day, readonly commandId: string, readonly adaptation: readonly AdaptationState[] = []) {
+  constructor(current: Day, readonly commandId: string, readonly adaptation: readonly AdaptationState[] = [],
+    readonly executionMode: Header['executionMode'] = 'normal') {
     this.day = { ...current, revision: current.revision + 1, stock: [...current.stock],
       ...(current.second ? { second: { ...current.second, stock: [...current.second.stock] } } : {}),
       recovery: structuredClone(current.recovery),
@@ -154,7 +156,7 @@ export class Transaction {
   private header(source: Header['source']) {
     const { gameId, day, phase, gameTimeMs } = this.day
     const { storeId } = this.point
-    return { gameId, day, storeId, phase, gameTimeMs, source, executionMode: 'normal' as const,
+    return { gameId, day, storeId, phase, gameTimeMs, source, executionMode: this.executionMode,
       ...(this.day.recovery ? { recoveryDay: true as const } : {}),
       commandId: this.commandId, eventSequence: ++this.day.lastEventSequence }
   }

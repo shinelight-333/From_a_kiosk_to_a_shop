@@ -11,6 +11,8 @@ import { changePrice } from '@domain/inventory/stock'
 import { financials, withdraw } from '@domain/finance/kiosk'
 import { expect, it } from 'vitest'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
+import { simulateDay } from '@application/simulation/day'
+import type { Delta } from '@application/ports/save'
 import { validateSave } from '@application/persistence/validate'
 import { planVisits } from '@domain/customers/visits'
 import { withRoutes } from '@domain/customers/store-routes'
@@ -1707,6 +1709,36 @@ it('20.6. П125, П132, П181. Обе цели сохраняются до по�
     expect(demand).toMatchObject({ previousTarget: i ? 32 : 41, calculatedTarget: i ? 27 : 36 })
   }
   expect(resumed.reconciliation().ok).toBe(true)
+})
+
+it('21.1. П209. Обе последние продажи в 118 000 мс и автопоставки предшествуют общему закрытию', async () => {
+  const game = openNetwork(networkEvening())
+  const stores = [FIRST, SECOND]
+  nextNetwork(game, Array.from({ length: 6 }, (_, i) => stores.map(storeId => ({
+    ...visit('last_' + i + '_' + storeId, [['milk', 2]]), storeId, serviceTimeMs: 18000 + i * 20000,
+  }))).flat())
+  for (const storeId of stores) {
+    expect(game.command('enable_' + storeId, { name: 'enable_automation_rule', storeId,
+      settings: { ...adaptiveMilk, cashReserve: 0 }, expectedRevision: game.snapshot().revision }).status).toBe('accepted')
+  }
+  const normal = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  normal.command('open:cmd_sim', { name: 'start_trading' })
+  normal.command('cmd_sim', { name: 'finish_trading' })
+  const writes: Delta[] = []
+  const result = await simulateDay(game, 'cmd_sim', { name: 'start_simulation', days: 1, confirmed: true,
+    expectedRevision: game.snapshot().revision }, async d => { writes.push(d) }, () => { throw new Error('Лишнее утро') })
+  expect(result.status).toBe('accepted')
+  expect(game.progress()).toEqual(normal.progress())
+  const events = writes.flatMap(d => d.entries)
+  expect(events.every(e => e.executionMode === 'simulation')).toBe(true)
+  expect(events.filter(e => e.gameTimeMs === 118000).map(e => [e.storeId, e.type])).toEqual(
+    stores.flatMap(id => [[id, 'sale'], [id, 'rule_checked'], [id, 'purchase']]))
+  expect(writes.filter(d => d.entries.some(e => e.type === 'purchase')).map(d => d.entries.map(e => e.type)))
+    .toEqual([['rule_checked', 'purchase'], ['rule_checked', 'purchase']])
+  expect(events.filter(e => e.type === 'day_closed')).toHaveLength(1)
+  expect(writes.at(-1)?.demandObservations).toHaveLength(20)
+  expect(writes.at(-1)?.stores).toEqual(normal.delta(0).stores)
+  expect(game.reconciliation().ok).toBe(true)
 })
 
 it('20.7. П134. Спрос, цели, закупки и кассы двух точек совпадают на ×1 и ×5 после загрузки', () => {

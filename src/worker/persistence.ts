@@ -1,12 +1,13 @@
 import { isNetworkMode, SECOND } from '@shared/network'
 import { firstMorning } from '@application/game/first-morning'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
+import { completeChecks, serveUntil, simulateDay } from '@application/simulation/day'
 import { feedback, outcome, visibleFloor } from './street'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
 import { snapshot } from '@application/journal/ledger'
 import { balanced, validateSave } from '@application/persistence/validate'
 import { SaveError, type Delta, type SavedGame } from '@application/ports/save'
-import { isEconomyRequest, record } from '@contracts/economy'
+import { isEconomyRequest, isSimulationRequest, record } from '@contracts/economy'
 import type { Feedback, SaveMessage, SaveView } from '@contracts/save'
 import { isSnapshotQuery, PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { prepareMorning } from '@infrastructure/random/morning'
@@ -67,7 +68,8 @@ export function persistentWorker(notify: Notify) {
   const messages: Feedback[] = []
   async function commit(active: Session, delta: Delta) {
     active.save = await store.commit(active.save, active.owner, delta)
-    messages.push(...feedback(delta.entries))
+    lastWrite = performance.now()
+    if (delta.entries[0]?.executionMode !== 'simulation') messages.push(...feedback(delta.entries))
   }
   function show() {
     const payload = view()
@@ -90,7 +92,8 @@ export function persistentWorker(notify: Notify) {
       const game = restoreKiosk(current.save, await store.archive(current.save.day.gameId, current.save.day.revision))
       if (!game.reconciliation().ok) current.save.needsAudit = true
       else {
-        await completeChecks(current, game)
+        const active = current
+        await completeChecks(game, delta => commit(active, delta))
         kiosk = game
         signal()
       }
@@ -193,28 +196,12 @@ export function persistentWorker(notify: Notify) {
     void store.cleanup().catch(() => { /* Незавершённое задание сохранено. */ })
   }
 
-  async function completeChecks(active: Session, game: Kiosk) {
-    // Удаляем задание той же записью, которой сохраняем его расчёт и возможную оплату.
-    while (game.checkNextRule()) {
-      await commit(active, game.delta(active.save.day.lastEventSequence))
-      lastWrite = performance.now()
-    }
-  }
-
-  async function serve(active: Session, game: Kiosk, until: number) {
-    while ((active.save.plan[active.save.nextVisit]?.serviceTimeMs ?? Infinity) <= until) {
-      if (!game.serveNext(true)) break
-      await commit(active, game.delta(active.save.day.lastEventSequence))
-      await completeChecks(active, game)
-      lastWrite = performance.now()
-    }
-  }
-
   async function advance(now: number) {
     if (!current || !kiosk || !clock.running || !owner()) return
     const target = clock.at(now)
     const count = current.save.nextVisit
-    await serve(current, kiosk, target)
+    const active = current
+    await serveUntil(kiosk, target, delta => commit(active, delta))
     kiosk.setTime(target)
     current.save.day.gameTimeMs = target
     if (target === DAY_MS) {
@@ -241,7 +228,7 @@ export function persistentWorker(notify: Notify) {
     if (isSnapshotQuery(data) && !('sessionId' in data) && !('gameId' in data)) {
       return { ...reply, type: 'query_result', payload: snapshot(day, active.save.adaptationStates) }
     }
-    if (!isEconomyRequest(data)) return error('invalid_request')
+    if (!isEconomyRequest(data) && !isSimulationRequest(data)) return error('invalid_request')
     if (data.gameId !== day.gameId || data.sessionId !== sessionId) return error('wrong_session')
     if (data.type === 'command' && !owner()) return error('read_only')
     if (data.type === 'query' && data.payload.name === 'get_game_snapshot') {
@@ -272,6 +259,19 @@ export function persistentWorker(notify: Notify) {
         operationIds: [], processedRevision: day.revision } }
     }
     const game = kiosk
+    const save = (delta: Delta) => commit(active, delta)
+    if (isSimulationRequest(data)) {
+      const before = game.snapshot()
+      if (clock.running && !game.result(data.commandId)) return error('pause_required')
+      const result = await simulateDay(game, data.commandId, data.payload, save, () => prepareMorning(active.save))
+      const after = game.snapshot()
+      const response = { ...reply, commandId: data.commandId, revision: after.revision }
+      if (before.revision === after.revision) return { ...response, type: 'command_result', payload: result }
+      restored = false
+      signal()
+      show()
+      return { ...response, type: 'commit_batch', payload: commitBatch(game, before, after, result) }
+    }
     const handle = createHandler(game, sessionId, true)
     if (data.type === 'query' && data.payload.name === 'audit_period') {
       const result = handle(data)
@@ -297,7 +297,7 @@ export function persistentWorker(notify: Notify) {
     const before = game.snapshot()
     if (name === 'finish_trading' && before.phase === 'trading') {
       clock.running = false
-      await serve(active, game, DAY_MS)
+      await serveUntil(game, DAY_MS, save)
     }
     const morning = name === 'next_morning' || name === 'wait_for_morning' ? prepareMorning(active.save) : undefined
     const response = handle(data, before, morning)
@@ -305,8 +305,7 @@ export function persistentWorker(notify: Notify) {
     const delta = game.delta(active.save.day.lastEventSequence, data.commandId)
     if (morning && delta.day.day !== active.save.day.day) delta.morning = morning
     await commit(active, delta)
-    await completeChecks(active, game)
-    lastWrite = performance.now()
+    await completeChecks(game, save)
     if (response.type === 'commit_batch' && response.payload.commandResult.status === 'accepted') {
       const state = active.save.day
       if (state.phase !== 'trading' || state.isPaused) clock.running = false

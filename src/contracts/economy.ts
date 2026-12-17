@@ -1,5 +1,5 @@
 import { decisions, levels, modes, sources, titles, views, type JournalRequest } from '@shared/journal'
-import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, Speed, SupplierId } from '@shared/economy'
+import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationStart, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import { validRuleInput, type AutomationRule } from '@shared/automation'
@@ -243,10 +243,26 @@ function query(value: unknown): value is Query {
   }
 }
 
+function envelope(value: unknown): value is Envelope & Record<string, unknown> {
+  return record(value) && value.protocolVersion === PROTOCOL_VERSION &&
+    id(value.messageId) && id(value.requestId) && id(value.gameId) && id(value.sessionId)
+}
+
+function commandId(value: unknown) {
+  return id(value) && value.startsWith('cmd_') && value.length > 4
+}
+
+type SimulationRequest = Envelope & { type: 'command', commandId: string, payload: SimulationStart }
+
+export function isSimulationRequest(value: unknown): value is SimulationRequest {
+  if (!envelope(value) || value.type !== 'command' || !commandId(value.commandId)) return false
+  const action = value.payload
+  return record(action) && action.name === 'start_simulation' && fields(action, 'days', 'confirmed', 'expectedRevision')
+    && action.days === 1 && action.confirmed === true && positive(action.expectedRevision)
+}
+
 export function isEconomyRequest(value: unknown): value is EconomyRequest {
-  if (!record(value) || value.protocolVersion !== PROTOCOL_VERSION ||
-    !id(value.messageId) || !id(value.requestId) || !id(value.gameId) || !id(value.sessionId)) return false
+  if (!envelope(value)) return false
   if (value.type === 'query') return query(value.payload)
-  return value.type === 'command' && id(value.commandId) && value.commandId.startsWith('cmd_')
-    && value.commandId.length > 4 && action(value.payload)
+  return value.type === 'command' && commandId(value.commandId) && action(value.payload)
 }
