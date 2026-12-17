@@ -1,4 +1,4 @@
-import type { JournalCard } from '@shared/journal'
+import { decisions, type JournalCard } from '@shared/journal'
 import { fallbacks } from '@shared/automation'
 import { riskFacts } from '@shared/replenishment'
 import type { Entry } from './ledger'
@@ -6,9 +6,6 @@ import { documentMatches, normalize, summary } from './search'
 
 const formatted = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 const rub = (value: number) => formatted.format(value / 100) + ' ₽'
-const decisions = { order: 'Заказ проведён', threshold: 'Условие не выполнено',
-  minimum: 'Меньше оптового минимума', cash: 'Недостаточно денег с учётом резерва',
-  loss: 'Риск убытка', range: 'Слишком большая сумма' }
 const reasons: Record<string, string> = {
   sold: 'Продано', cancelled: 'Без основного товара', partial: 'Не хватило запаса',
   price_refusal: 'Отказ по цене', out_of_stock: 'Нет товара',
@@ -20,7 +17,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   if (!e) return null
   const group = entries.filter(row => row.eventSequence <= through && row.commandId === e.commandId &&
     (('sequence' in row && 'sequence' in e) || ('expansionId' in row && 'expansionId' in e) ||
-      ('rule' in row && row.supplyId) || ('rule' in e && e.supplyId))).map(summary)
+      ('evaluation' in row && row.supplyId) || ('evaluation' in e && e.supplyId))).map(row => summary(row))
   const facts: JournalCard['facts'] = []
   const lines: JournalCard['lines'] = []
   const requests: JournalCard['requests'] = []
@@ -28,12 +25,18 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   if (e.type === 'rule_checked') {
     const trigger = entries.find(row => row.id === e.parentEventId && row.eventSequence <= through)
     if (trigger) related.trigger = summary(trigger)
+    if (trigger?.type === 'sale') {
+      const sold = trigger.items.filter(i => i.productId === e.productId).reduce((sum, i) => sum + i.quantity, 0)
+      const after = e.evaluation.currentQuantity
+      facts.push(['Запас при продаже', (after + sold) + ' → ' + after + ' шт.'],
+        ['Касса при продаже', rub(trigger.cashBefore) + ' → ' + rub(trigger.cashAfter)])
+    }
   }
   if (e.type === 'rule_checked' || e.type === 'sale') {
     const cause = e.type === 'sale' ? e.id : e.parentEventId
     // Учитываем только проведённые проверки одной точки в пределах открытого журнала.
     const peers = entries.filter((row): row is Extract<Entry, { type: 'rule_checked' }> =>
-      row.type === 'rule_checked' && row.parentEventId === cause &&
+      row.type === 'rule_checked' && row.parentEventId === cause && (e.type !== 'sale' || row.evaluation.result !== 'threshold') &&
       row.storeId === e.storeId && row.eventSequence <= through).sort((a, b) => a.eventSequence - b.eventSequence)
     if (peers.length > (e.type === 'sale' ? 0 : 1)) related.checks = peers.map(row => {
       const f = row.evaluation
@@ -68,16 +71,20 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     })
   }
   switch (e.type) {
+    case 'rule_deleted':
     case 'rule_checked':
     case 'rule_saved': {
       if (e.type === 'rule_checked' && !related.trigger) facts.push(['Повод проверки', e.parentEventId])
       const r = e.rule
       const wholesale = r.supplierId === 'wholesale_market'
-      facts.push(['Правило', r.id], ['Состояние', r.enabled ? 'Включено' : 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
+      facts.push(['Правило', r.id], ['Режим правила', 'Фиксированная цель'],
+        ['Состояние', e.type === 'rule_deleted' ? 'Удалено' : r.enabled ? 'Включено' : 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
         ['Пополнить до', r.initialTarget + ' шт.'], ['Оставить в кассе', rub(r.cashReserve)],
         ['Поставщик', wholesale ? 'Оптовая база' : 'Городской склад'])
       if (wholesale) facts.push(['При недоборе минимума', fallbacks[r.wholesaleFallback]])
+      if (e.type === 'rule_deleted') break
       const f = e.evaluation
+      if (e.type === 'rule_saved' && f) facts.push(['Повод проверки', 'Применение настроек'])
       if (f) {
         facts.push(['На полке', f.currentQuantity + ' шт.'], ['Касса до проверки', rub(f.cashBefore)],
           ['Доступно сверх резерва', rub(f.availableCash)], ['Результат', decisions[f.result]])
@@ -101,6 +108,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
         facts.push(['Списано', rub(paid)], ['Касса после проверки', rub(f.cashBefore - paid)],
           ['Итоговый запас', (f.currentQuantity + (e.supplyId ? f.orderQuantity : 0)) + ' шт.'])
         if (e.supplyId) facts.push(['Поставка', e.supplyId])
+        if (f.orderQuantity && !f.loss) facts.push(['Стоимость своего запаса с заказом', rub(f.projectedStockCost)])
       }
       break
     }
@@ -156,7 +164,9 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       facts.push(['Результат', 'Деньги и запасы не изменились'])
       break
   }
-  return { row: summary(e), group, facts, lines, requests, ...related, ...('sequence' in e ? {
+  facts.push(['Команда', e.commandId])
+  if (e.type === 'purchase') facts.push(['Группа закупки', e.purchaseGroupId])
+  return { row: summary(e, 'automation'), group, facts, lines, requests, ...related, ...('sequence' in e ? {
     cash: [e.cashBefore, e.cashAfter] as [number, number], debt: [e.debtBefore, e.debtAfter] as [number, number],
   } : {}) }
 }

@@ -4,7 +4,7 @@ import type { Customer, SceneProps } from '@contracts/world'
 import { departments, level } from '@shared/hall'
 import { oval, street, type Pen } from './art'
 import { arm, balloon, body, leg } from './people'
-import { interior, shelves, van } from './shop'
+import { interior, parcel, shelves, van } from './shop'
 
 function picture(w: number, h: number, draw: (c: Pen) => void) {
   const resource = document.createElement('canvas')
@@ -81,7 +81,25 @@ function build(app: Application, latest: () => SceneProps) {
     if (!warehouse.destroyed) warehouse.destroy(true)
     if (!market.destroyed) market.destroy(true)
   })
+  const parcelTexture = picture(56,48,parcel)
+  const crates = [0,1,2].map(() => stage.addChild(new Sprite(parcelTexture)))
   const truck = stage.addChild(new Sprite(warehouse))
+  const highlight = picture(158,49,c => {
+    c.beginPath()
+    c.roundRect(2,2,154,45,10)
+    c.strokeStyle = '#ffdb69'
+    c.lineWidth = 4
+    c.stroke()
+  })
+  const markers = hall ? departments.flatMap((department, index) => department.ids.map((id, row) => {
+    const sprite = stage.addChild(new Sprite(highlight))
+    sprite.position.set(48 + index * 172,124 + row * 50)
+    return { id, sprite }
+  })) : []
+  stage.once('destroyed', () => {
+    if (!highlight.destroyed) highlight.destroy(true)
+    if (!parcelTexture.destroyed) parcelTexture.destroy(true)
+  })
   truck.visible = false
   for (let i=0;i<(hall?5:6);i++) {
     const zone = stage.addChild(new Container())
@@ -99,7 +117,8 @@ function build(app: Application, latest: () => SceneProps) {
     const now = performance.now()
     const age = now - (state.delivery ?? 0)
     const elapsed = age % 4200
-    const supplier = state.suppliers?.[Math.floor(age / 4200)]
+    const trip = Math.floor(age / 4200)
+    const supplier = state.suppliers?.[trip]
     const delivery = !!state.delivery && !!supplier && !reduced.matches
     if (delivery) truck.texture = supplier === 'wholesale_market' ? market : warehouse
     if (source===state && (state.paused || reduced.matches) && !truck.visible && !delivery) return
@@ -191,7 +210,22 @@ function build(app: Application, latest: () => SceneProps) {
       people.delete(key)
     }
     truck.visible=delivery
-    if (delivery) truck.position.set(632+350*(1-clamp(elapsed/900))-930*clamp((elapsed-2800)/1400),367)
+    const y = hall ? 449 : 367
+    if (delivery) truck.position.set(612 + 370 * (1 - clamp(elapsed / 900)) ** 2 -
+      900 * clamp((elapsed - 2800) / 1400) ** 2, y)
+    crates.forEach((box, i) => {
+      const progress = (elapsed - 950 - 440 * i) / 550
+      box.visible = delivery && progress >= 0
+      if (!box.visible) return
+      const t = clamp(progress)
+      box.position.set(786 + (i === 0 ? 43 : i === 1 ? 94 : 69) * t,
+        y + 28 + (i === 2 ? 10 : 47) * t * t)
+      box.alpha = clamp((3600 - elapsed) / 550)
+    })
+    for (const { id, sprite } of markers) {
+      sprite.visible = delivery && elapsed > 1500 && !!state.deliveredProducts?.[trip]?.includes(id)
+      sprite.alpha = clamp((elapsed - 1500) / 350) * clamp((4100 - elapsed) / 750)
+    }
     app.render()
   }
   frame()

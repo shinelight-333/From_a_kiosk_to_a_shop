@@ -4,7 +4,7 @@ import type { AccountRow } from '@contracts/world'
 import type { SaveAction } from '@contracts/save'
 import type { PlayerAction, CommandResult } from '@shared/economy'
 import { connect } from '@ui/bridge/worker-client'
-import { useGame } from '@ui/store/morning'
+import { receiveView, useGame } from '@ui/store/morning'
 
 let client: ReturnType<typeof connect> | undefined
 
@@ -14,7 +14,7 @@ export function bootstrap() {
   try {
     const worker = new Worker(new URL('../worker/game.worker.ts', import.meta.url), { type: 'module' })
     client = connect(worker,
-      view => useGame.setState({ view, pending: '', error: null }),
+      receiveView,
       pending => useGame.setState({ pending }),
       error => {
         client?.close()

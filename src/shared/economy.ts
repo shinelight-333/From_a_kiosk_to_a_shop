@@ -15,6 +15,7 @@ export interface CartItem {
 // Суммы на входе проверяются до проведения команды. Все цены в копейках.
 export type PlayerAction =
   | { name: 'disable_automation_rule', storeId: string, ruleId: string }
+  | { name: 'delete_automation_rule', storeId: string, ruleId: string }
   | { name: 'enable_automation_rule', storeId: string, settings: RuleSettings, expectedRevision: number }
   | { name: 'save_automation_rule', storeId: string, settings: RuleSettings }
   | { name: 'update_purchase_cart', storeId?: string, items: CartItem[] }

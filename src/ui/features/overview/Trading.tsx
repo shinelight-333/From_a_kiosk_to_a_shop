@@ -4,6 +4,8 @@ import type { AccountRow, Customer, Outcome, Street } from '@contracts/world'
 import type { Speed } from '@shared/economy'
 import { departments, names, labels, level } from '@shared/hall'
 import { JournalLink } from '../journal/Journal'
+import { skipDelivery, useGame } from '../../store/morning'
+import { CheckHistory, Notices } from '../automation/Notices'
 import { clock, money, type Play } from './play'
 import { demoLanes, demoStock } from './demo'
 import { Departments } from './Departments'
@@ -146,6 +148,7 @@ interface Props extends Omit<Play, 'report'> {
 }
 
 export function Trading({ game, street, total, save, network, disabled, Scene, command, history: read }: Props) {
+  const run = useGame(state => state.feed.deliveries[game.storeId])
   const { queue, secondLane, browsing, history } = street
   const [department, focus] = useState(-1)
   const lanes = [queue, secondLane]
@@ -202,12 +205,13 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
             <span>В очереди · {Math.max(0, queue.length - 1)} из 4</span>}
         </div>
         <div className={s.art}>
-          <Scene hall={game.isStore} time={gameTimeMs} speed={speed} paused={isPaused}
+          <Scene hall={game.isStore} time={gameTimeMs} speed={speed} paused={isPaused} {...run}
             stock={game.isStore ? departments.flatMap(d => d.ids.map(id =>
               stock.find(item => item.id === id)!.quantity + units(id))) : stock.map(i => i.quantity + units(i.id))}
             queue={queue} secondLane={secondLane} browsing={browsing} departures={departures}
             last={last} onShelf={inspect} onVisitor={visitor} />
         </div>
+        {run && <button className={s.skip} onClick={() => skipDelivery(game.storeId)}>Пропустить показ</button>}
         {!network && <div className={s.goal}>{first ? <button onClick={() => setDetail(first)}>Посмотреть первый чек →</button>
           : 'Цель дня · Провести первую продажу'}</div>}
       </section>
@@ -221,6 +225,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
         </div>
         <progress value={gameTimeMs} max={120000} />
         {game.isStore ? <>
+          <Notices />
           <div className={s.lanes}>
             {lanes.map((lane, index) => {
               const head = lane[0]
@@ -232,6 +237,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
             })}
           </div>
           {network?.neighbor}
+          <CheckHistory storeId={game.storeId} />
           <div className={s.browsing}>
             <strong>В отделах</strong>
             <div>{browsing.map(guest => <button key={guest.number}

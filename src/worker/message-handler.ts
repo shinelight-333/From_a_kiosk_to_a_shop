@@ -26,6 +26,7 @@ function read(game: Kiosk, query: Query) {
 
 function changes(before: GameSnapshot, after: GameSnapshot) {
   const values: Partial<GameSnapshot> = {}
+  if (before.automationRules && !after.automationRules) values.automationRules = []
   for (const key of Object.keys(after) as (keyof GameSnapshot)[]) {
     if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
       Object.assign(values, { [key]: after[key] })

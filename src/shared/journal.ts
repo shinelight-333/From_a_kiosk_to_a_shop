@@ -1,4 +1,12 @@
 import type { ProductId } from './product'
+import type { Forecast } from './replenishment'
+
+export const decisions = {
+  order: 'Заказ проведён', threshold: 'Условие не выполнено', minimum: 'Меньше оптового минимума',
+  cash: 'Недостаточно денег с учётом резерва', loss: 'Риск убытка', range: 'Слишком большая сумма',
+} satisfies Record<Forecast['result'], string>
+export const levels = { info: 'Информация', warning: 'Предупреждение', critical: 'Критическое событие' }
+export const modes = { normal: 'Обычная игра', simulation: 'Массовая симуляция' }
 
 export const views = {
   all: 'Все записи', finance: 'Финансы', sales: 'Продажи', purchases: 'Закупки', expenses: 'Расходы',
@@ -8,6 +16,7 @@ export const views = {
 
 export const sources = { player: 'Игрок', system: 'Система', customer: 'Покупатель', automation: 'Автозакупка' }
 export const titles = {
+  rule_deleted: 'Удаление автозакупки',
   rule_checked: 'Проверка автозакупки',
   rule_saved: 'Настройка автозакупки',
   initial_capital: 'Стартовый капитал', purchase: 'Закупка', sale: 'Продажа',
@@ -32,6 +41,10 @@ export interface Selection extends Period {
   products: ProductId[]
   sources: (keyof typeof sources)[]
   types: (keyof typeof titles)[]
+  results?: (keyof typeof decisions)[]
+  checksOnly?: boolean
+  levels?: (keyof typeof levels)[]
+  modes?: (keyof typeof modes)[]
   kind: 'any' | 'operation' | 'event'
 }
 
@@ -42,6 +55,8 @@ export type JournalRequest =
   | ({ name: 'audit_period' } & Period)
 
 export interface JournalRow {
+  level: keyof typeof levels
+  mode: keyof typeof modes
   storeId: string
   id: string
   number: number
@@ -71,6 +86,10 @@ export interface JournalCard {
 }
 
 export interface Totals {
+  checks: number
+  orders: number
+  skipped: number
+  orderedCost: number
   count: number
   documents: number
   incoming: number

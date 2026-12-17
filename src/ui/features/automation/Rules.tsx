@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { fallbacks, validSettings, type AutomationRule, type RuleSettings } from '@shared/automation'
 import { forecast, riskFacts, type Forecast } from '@shared/replenishment'
@@ -7,6 +7,7 @@ import { SECOND } from '@shared/network'
 import type { ProductId } from '@shared/product'
 import { remaining } from '../overview/Recovery'
 import { JournalLink } from '../journal/Journal'
+import { CheckHistory, Notices } from './Notices'
 import { money, type Play } from '../overview/play'
 import s from './Rules.module.css'
 
@@ -15,22 +16,26 @@ interface Props extends Pick<Play, 'command'> {
   disabled: boolean
   initial: ProductId | 'list'
   close: () => void
+  arrival?: ReactNode
 }
 
-export function Rules({ game, disabled, command, initial, close }: Props) {
+export function Rules({ game, disabled, command, initial, close, arrival }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [selected, select] = useState(initial)
   const [saved, notify] = useState('')
   const [busy, lock] = useState(false)
   const [review, confirm] = useState<number>()
+  const [removing, remove] = useState(false)
+  const [failed, fail] = useState(false)
   const rules = game.automationRules?.filter(r => r.storeId === game.storeId) ?? []
   const product = game.stock.find(row => row.id === selected)
   const previous = rules.find(r => r.productId === selected)
   useEffect(() => { dialog.current?.showModal() }, [])
-  useEffect(() => { dialog.current?.scrollTo(0, 0) }, [selected, review])
+  useEffect(() => { dialog.current?.scrollTo(0, 0) }, [selected, review, removing])
   function back() {
     if (busy) return
-    if (review !== undefined) confirm(undefined)
+    if (removing) { remove(false); fail(false) }
+    else if (review !== undefined) confirm(undefined)
     else if (product) select('list')
     else close()
   }
@@ -44,19 +49,38 @@ export function Rules({ game, disabled, command, initial, close }: Props) {
       <div className={s.title}>
         <h2>{review === undefined ? 'Автозакупки' : previous?.enabled ? 'Изменение правила' : 'Включение правила'}</h2>
         <button type="button" disabled={busy} onClick={back}>
-          {review !== undefined ? 'Назад к настройкам' : product ? 'Отмена' : 'Закрыть'}
+          {review !== undefined || removing ? 'Назад к настройкам' : product ? 'Отмена' : 'Закрыть'}
         </button>
       </div>
-      {product && previous?.lastEvaluationId && review === undefined &&
-        <JournalLink recordId={previous.lastEvaluationId}>Последняя проверка · {product.name}</JournalLink>}
-      {product ? <Editor key={product.id} game={game} product={product} rule={previous}
+      {review === undefined && !removing && <div className={s.history}>
+        {product ? <JournalLink view="automation" storeId={game.storeId} products={[product.id]}>
+          История · {product.name}</JournalLink> : <CheckHistory storeId={game.storeId} />}
+        {product && previous?.lastEvaluationId &&
+          <JournalLink recordId={previous.lastEvaluationId}>Последняя проверка · {product.name}</JournalLink>}
+      </div>}
+      {arrival && <div className={s.arrival}>{arrival}</div>}
+      {removing && previous && product && <section>
+        <h3>Удалить правило для товара «{product.name}» в магазине № {game.storeId === SECOND ? 2 : 1}?</h3>
+        <p>Настройки будут удалены. Расчёты, оплаченные поставки, деньги и запасы сохранятся.</p>
+        {failed && <p role="alert">Не удалось изменить правило. Проверьте его состояние.</p>}
+        <div className={s.actions}>
+          {previous.enabled && <button className={s.secondary} disabled={disabled || busy} onClick={() => changeRule(previous, false)}>
+            Отключить и сохранить настройки</button>}
+          <button disabled={disabled || busy} onClick={() => changeRule(previous, true)}>Удалить правило · {product.name}</button>
+        </div>
+      </section>}
+      {product ? <div hidden={removing}><Editor key={product.id} game={game} product={product} rule={previous}
         disabled={disabled || busy} command={command} lock={lock} revision={review}
         review={() => confirm(game.revision)} done={message => {
           notify(product.name + ' · ' + message)
           confirm(undefined)
           select('list')
-        }} /> : <>
+        }} />
+        {previous && review === undefined && <button className={s.remove} disabled={disabled || busy}
+          onClick={() => remove(true)}>Удалить правило</button>}
+      </div> : <>
         {saved && <p className={s.saved} role="status">{saved}</p>}
+        <Notices storeId={game.storeId} />
         <h3>Выберите товар</h3>
         <p>На каждый товар можно настроить одно правило. При включении заказ может пройти сразу.</p>
         <p>Если одновременно сработают несколько правил, магазин проверит их по порядку каталога.
@@ -75,6 +99,20 @@ export function Rules({ game, disabled, command, initial, close }: Props) {
       </>}
     </section>
   </dialog>
+
+  function changeRule(rule: AutomationRule, deleting: boolean) {
+    if (busy || disabled) return
+    lock(true)
+    command({ name: deleting ? 'delete_automation_rule' : 'disable_automation_rule',
+      storeId: game.storeId, ruleId: rule.id }, result => {
+      lock(false)
+      fail(result.status !== 'accepted')
+      if (result.status !== 'accepted') return
+      notify(product!.name + (deleting ? ' · Правило удалено' : ' · Правило отключено, настройки сохранены'))
+      remove(false)
+      select('list')
+    })
+  }
 }
 
 function quantity(text: string) {

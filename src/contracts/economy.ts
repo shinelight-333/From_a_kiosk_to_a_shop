@@ -1,4 +1,4 @@
-import { sources, titles, views, type JournalRequest } from '@shared/journal'
+import { decisions, levels, modes, sources, titles, views, type JournalRequest } from '@shared/journal'
 import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
@@ -115,6 +115,7 @@ function action(value: unknown): value is PlayerAction {
   if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
   if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
   switch (value.name) {
+    case 'delete_automation_rule':
     case 'disable_automation_rule':
       return fields(value, 'storeId', 'ruleId') && id(value.storeId) && id(value.ruleId)
     case 'enable_automation_rule':
@@ -178,13 +179,18 @@ function period(value: Record<string, unknown>) {
 function selection(value: unknown) {
   if (!record(value) || !period(value)) return false
   if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
-  if (Object.keys(value).length !== ('storeId' in value ? 10 : 9)) return false
+  const optional = ['storeId', 'results', 'levels', 'modes', 'checksOnly'].filter(k => k in value)
+  if ('checksOnly' in value && (typeof value.checksOnly !== 'boolean' || (value.checksOnly && value.view !== 'automation'))) return false
+  if (Object.keys(value).length !== 9 + optional.length) return false
   const keys = (items: unknown, dictionary: object) => Array.isArray(items) &&
     items.length <= Object.keys(dictionary).length && Array.from(items).every(i => typeof i === 'string' && Object.hasOwn(dictionary, i))
   return typeof value.view === 'string' && Object.hasOwn(views, value.view) &&
     typeof value.text === 'string' && value.text.length <= 160 &&
     Array.isArray(value.products) && value.products.length <= PRODUCT_IDS.length && Array.from(value.products).every(product) &&
     keys(value.sources, sources) && keys(value.types, titles) &&
+    (!('levels' in value) || keys(value.levels, levels)) && (!('modes' in value) || keys(value.modes, modes)) &&
+    (!('results' in value) || (keys(value.results, decisions) &&
+      (value.view === 'automation' || (Array.isArray(value.results) && !value.results.length)))) &&
     (value.kind === 'any' || value.kind === 'event' || value.kind === 'operation')
 }
 

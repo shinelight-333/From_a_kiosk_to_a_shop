@@ -5,6 +5,7 @@ import type { SaveView } from '@contracts/save'
 import { FIRST, SECOND, type NetworkMode } from '@shared/network'
 import { kopecks } from '@shared/money'
 import { JournalLink } from '../journal/Journal'
+import { CheckHistory, Notices } from '../automation/Notices'
 import { Morning } from './Morning'
 import { Trading, Popup } from './Trading'
 import { Transfer } from './Transfer'
@@ -109,6 +110,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
       <Stat label={evening ? 'Результат' : 'Итог дня'} value={money(game.grossProfit - charge)} />
       <Stat label="Личные деньги" value={money(game.personalBalance)} />
     </div>
+    {!evening && <Notices />}
     <div className={s.cards}>
       {([0, 1] as const).map(i => {
         const point = points[i]!
@@ -180,6 +182,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
           {page !== 'finance' && <button onClick={() => show({ index: i, page: 'finance' })}>Финансы магазина</button>}
           {page === 'finance' && <Transfer game={game} disabled={disabled} command={command} reverse={i === 1} />}
           <JournalLink storeId={point.id} start={game.day}>Журнал магазина →</JournalLink>
+          <CheckHistory storeId={point.id} />
           <small>{game.automationRules?.some(r => r.storeId === point.id && r.enabled) ?
             'Есть включённые автозакупки' : 'Автозакупки выключены'}</small>
         </>}

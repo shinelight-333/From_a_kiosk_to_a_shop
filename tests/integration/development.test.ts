@@ -12,7 +12,10 @@ import { validateSave } from '@application/persistence/validate'
 import { planVisits } from '@domain/customers/visits'
 import { withRoutes } from '@domain/customers/store-routes'
 import type { ProductId } from '@shared/product'
-import { visibleFloor } from '@worker/street'
+import { feedback, visibleFloor } from '@worker/street'
+import { receiveFeedback } from '@ui/store/feedback'
+import type { SaveView } from '@contracts/save'
+import type { Selection } from '@shared/journal'
 import { createKiosk, restoreKiosk } from '@application/game/kiosk'
 import { journalCard } from '@application/journal/card'
 import { journalPage, journalTotals } from '@application/journal/search'
@@ -477,6 +480,150 @@ it('19.4. П326. Согласие ограничено суммой и убыт�
   const raised = changePrice(stock, 6000, false)
   expect(calculate(raised)).toMatchObject({ result: 'order', loss: 0 })
   expect(calculate(changePrice(raised, 5500, false))).toMatchObject({ result: 'loss', loss: 15500 })
+})
+
+function milkSale(funded: boolean) {
+  const plan = Array.from({ length: funded ? 55 : 0 }, (_, i) => ({
+    ...visit('water_' + i, [['water', 1]]), serviceTimeMs: 6000 + i * 1500,
+  }))
+  plan.push({ ...visit('milk_sale', [['milk', 2]]), serviceTimeMs: 90000 })
+  const game = store(withRoutes(plan), 1000)
+  game.command('stock', { name: 'purchase_products', items: [
+    { productId: 'milk', quantity: 10, supplierId: 'city_warehouse', expectedUnitPrice: 6000 },
+    { productId: 'water', quantity: funded ? 55 : 79, supplierId: 'city_warehouse', expectedUnitPrice: 2000 },
+  ] })
+  game.command('price', { name: 'set_retail_price', productId: 'water', price: 4000 })
+  game.command('on', { name: 'enable_automation_rule', storeId: FIRST, expectedRevision: game.snapshot().revision,
+    settings: { ...milkRule.settings, cashReserve: 200000 } })
+  game.command('start', { name: 'start_trading' })
+  for (let i = 1; i < plan.length; i++) game.serveNext()
+  const before = game.snapshot()
+  game.serveNext()
+  return { game, before, entries: game.delta(before.lastEventSequence).entries }
+}
+
+it('19.5. П86, П286. Продажа ведёт к расчёту и поставке, повтор пакета не возвращает пропущенную машину', () => {
+  const { game, before, entries } = milkSale(true)
+  const after = game.snapshot()
+  expect(entries).toMatchObject([
+    { type: 'sale', cashBefore: 600000, cashAfter: 618000 },
+    { type: 'rule_checked', evaluation: { currentQuantity: 8, orderQuantity: 42, unitPrice: 5400 } },
+    { type: 'purchase', totalPayment: 226800, cashAfter: 391200 },
+  ])
+  expect(after.stock.find(row => row.id === 'milk')?.quantity).toBe(50)
+  const through = after.lastEventSequence
+  const check = journalCard(entries, entries[0]!.id, through)!.checks![0]!
+  const calculation = journalCard(entries, check.id, through)!
+  expect(calculation.trigger?.id).toBe(entries[0]!.id)
+  expect(calculation.facts).toContainEqual(['Запас при продаже', '10 → 8 шт.'])
+  expect(calculation.group.map(r => r.id)).toContain(entries[2]!.id)
+  const view: SaveView = { sessionId: 'demo', owner: true, pending: false, snapshot: after, savedAt: '',
+    processed: 56, total: 56, usage: null, feedback: feedback(entries),
+    street: { restored: false, queue: [], secondLane: [], browsing: [], history: [] } }
+  const feed = receiveFeedback({ notices: [], deliveries: {} }, null, view, 100)
+  expect(feed.notices).toMatchObject([{ id: check.id, count: 1, reserve: 200000, supplyId: expect.any(String) }])
+  expect(feed.deliveries[FIRST]).toEqual({ delivery: 100, suppliers: ['wholesale_market'], deliveredProducts: [['milk']] })
+  const skipped = { ...feed, deliveries: {} }
+  expect(receiveFeedback(skipped, view, view, 500)).toEqual(skipped)
+  expect(game.snapshot()).toMatchObject({ cashBalance: 391200, supplyCount: before.supplyCount + 1 })
+})
+
+it('19.5. П287–П288. Нехватка создаёт сообщение без машины, точный порог остаётся в истории проверок', () => {
+  const { game, before, entries } = milkSale(false)
+  const after = game.snapshot()
+  expect(after).toMatchObject({ cashBalance: 350000, supplyCount: before.supplyCount })
+  expect(feedback(entries)).toMatchObject([{ type: 'decision', reserve: 200000, evaluation: {
+    result: 'cash', orderCost: 226800, availableCash: 150000, missingCash: 76800,
+  } }])
+  const history = game.delta(0).entries
+  const f: Selection = { view: 'automation', start: before.day, end: before.day, through: after.lastEventSequence,
+    types: [], products: ['milk'], sources: [], text: '', kind: 'event', checksOnly: true }
+  expect(journalTotals(history, f, history.length + 1).totals).toMatchObject({ checks: 2, skipped: 1, orders: 0 })
+  const checks = journalPage(history, f, history.length + 1, 25).rows
+  expect(checks[1]!.label).toContain('Условие не выполнено')
+  expect(feedback(history.filter(e => e.id === checks[1]!.id))).toEqual([])
+  // Включение — изменение настроек. Отдельная проверка точного порога не засоряет общий журнал.
+  const paid = sameTimeShop()
+  paid.serveNext()
+  paid.serveNext()
+  const rows = paid.delta(0).entries
+  const silent = rows.at(-1)!
+  const all: Selection = { ...f, view: 'all', checksOnly: false, through: rows.length }
+  expect(journalPage(rows, all, rows.length + 1, 25).rows.map(r => r.id)).not.toContain(silent.id)
+  expect(journalPage(rows, { ...all, view: 'automation', results: ['threshold'] }, rows.length + 1, 25)
+    .rows[0]!.id).toBe(silent.id)
+})
+
+it('19.5. П229. Сообщение, расчёт и машина второй точки не меняют первую', () => {
+  const game = openNetwork(networkEvening())
+  nextNetwork(game)
+  const before = game.snapshot()
+  game.command('order_second', { name: 'enable_automation_rule', storeId: SECOND, expectedRevision: before.revision,
+    settings: { ...milkRule.settings, cashReserve: 0 } })
+  const after = game.snapshot()
+  expect(after).toMatchObject({ cashBalance: before.cashBalance, stock: before.stock })
+  const entries = game.delta(before.lastEventSequence).entries
+  const events = feedback(entries)
+  expect(events).toMatchObject([{ type: 'decision', storeId: SECOND, id: entries[0]!.id },
+    { type: 'delivery', storeId: SECOND, supplier: 'wholesale_market' }])
+  const card = journalCard(entries, entries[0]!.id, after.lastEventSequence)
+  expect(card?.row.storeId).toBe(SECOND)
+  expect(card?.group.map(row => row.storeId)).toEqual([SECOND, SECOND])
+})
+
+it('19.5. П327–П328. Правка, удаление и повторное создание не подменяют сохранённые условия', () => {
+  const game = store([], 1000)
+  const settings = { ...milkRule.settings, cashReserve: 400000 }
+  game.command('on', { name: 'enable_automation_rule', storeId: FIRST, settings, expectedRevision: game.snapshot().revision })
+  const before = game.snapshot()
+  const rule = before.automationRules![0]!
+  const id = rule.lastEvaluationId!
+  const original = journalCard(game.delta(0).entries, id, before.lastEventSequence)
+  expect(original?.facts).toContainEqual(['Результат', 'Недостаточно денег с учётом резерва'])
+  game.command('edit', { ...milkRule, settings: { ...settings, threshold: 1, initialTarget: 2, cashReserve: 0,
+    supplierId: 'city_warehouse' } })
+  const action = { name: 'delete_automation_rule', storeId: FIRST, ruleId: rule.id } as const
+  expect(game.command('wrong', { ...action, storeId: SECOND }).status).toBe('refused')
+  const removed = game.command('remove', action)
+  expect(removed).toMatchObject({ status: 'accepted', operationIds: [] })
+  expect(game.command('remove', action)).toEqual(removed)
+  expect(game.snapshot().automationRules).toBeUndefined()
+  const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  copy.command('new', milkRule)
+  expect(copy.snapshot().automationRules![0]!.id).not.toBe(rule.id)
+  expect(copy.snapshot()).toMatchObject({ cashBalance: before.cashBalance, stock: before.stock })
+  const history = copy.delta(0).entries
+  expect(history.filter(e => e.type === 'rule_deleted')).toHaveLength(1)
+  expect(journalCard(history, id, history.length)).toEqual(original)
+  copy.command('start', { name: 'start_trading' })
+  expect(copy.command('late', { ...action, ruleId: copy.snapshot().automationRules![0]!.id }).reason).toBe('wrong_phase')
+})
+
+it('19.5. П329. Фильтры и итоги на двух страницах отделяют сгруппированные сообщения от записей', () => {
+  const game = store([], 1000)
+  const before = game.snapshot()
+  for (let i = 0; i < 28; i++) {
+    game.command('on_' + i, { name: 'enable_automation_rule', storeId: FIRST, expectedRevision: game.snapshot().revision,
+      settings: { ...milkRule.settings, cashReserve: 400000 + i } })
+  }
+  const entries = game.delta(0).entries
+  const filter: Selection = { start: before.day, end: before.day, through: entries.length, view: 'automation',
+    kind: 'event', sources: ['player'], products: ['milk'], text: '', types: [], levels: ['warning'],
+    modes: ['normal'], results: ['cash'] }
+  const first = journalPage(entries, filter, entries.length + 1, 25)
+  expect(first.rows).toHaveLength(25)
+  const second = journalPage(entries, filter, first.next!, 25)
+  expect(second.rows).toHaveLength(3)
+  expect(new Set([...first.rows, ...second.rows].map(r => r.id)).size).toBe(28)
+  expect(journalTotals(entries, filter, entries.length + 1).totals).toMatchObject({ count: 28, skipped: 28, orders: 0 })
+  expect(journalPage(entries, { ...filter, levels: ['info'] }, entries.length + 1, 25).rows).toEqual([])
+  expect(journalPage(entries, { ...filter, modes: ['simulation'] }, entries.length + 1, 25).rows).toEqual([])
+  const view: SaveView = { sessionId: 'demo', owner: true, pending: false, snapshot: game.snapshot(), savedAt: '',
+    processed: 0, total: 0, usage: null, feedback: feedback(game.delta(before.lastEventSequence).entries),
+    street: { restored: false, queue: [], secondLane: [], browsing: [], history: [] } }
+  const feed = receiveFeedback({ notices: [], deliveries: {} }, null, view, 100)
+  expect(feed.notices).toMatchObject([{ count: 28, id: first.rows[0]!.id }])
+  expect(feed.deliveries).toEqual({})
 })
 
 it('П84, П195. При одновременной оплате последний товар получает первый по номеру визита', () => {

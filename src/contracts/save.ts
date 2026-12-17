@@ -1,10 +1,19 @@
 import type { NetworkMode, StoreActivity } from '@shared/network'
 import type { GameSnapshot } from './economy'
 import type { Street } from './world'
+import type { ProductId } from '@shared/product'
+import type { Phase, SupplierId } from '@shared/economy'
+import type { Forecast } from '@shared/replenishment'
+
+export type Feedback = { sequence: number, storeId: string } & (
+  { type: 'delivery', supplier: SupplierId, products: ProductId[] } |
+  { type: 'decision', id: string, phase: Phase, time: number, product: ProductId, reserve: number,
+    evaluation: Forecast, supplyId?: string })
 
 export type SaveAction = NetworkMode | 'open' | 'create_game' | 'save' | 'transfer' | 'restart'
 
 export interface SaveView {
+  feedback?: Feedback[]
   needsAudit?: boolean
   street: Street
   network?: {

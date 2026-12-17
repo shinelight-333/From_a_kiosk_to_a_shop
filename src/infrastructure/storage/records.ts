@@ -102,6 +102,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
         })))
       }
     } else await db.table('gameEvents').add(entry)
+    if (entry.type === 'rule_deleted') await db.table('automationRules').delete([gameId, entry.rule.id])
     if (entry.type === 'rule_saved' || entry.type === 'rule_checked') {
       await db.table('automationRules').put({ gameId, ...entry.rule })
       if (entry.type === 'rule_checked') {

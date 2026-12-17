@@ -48,6 +48,7 @@ export type Operation = Header & Document & {
 }
 
 export type EventData =
+  | { type: 'rule_deleted', productId: AutomationRule['productId'], rule: AutomationRule }
   | { type: 'rule_checked', productId: AutomationRule['productId'], rule: AutomationRule,
       parentEventId: string, evaluation: Forecast, supplyId?: string }
   | { type: 'rule_saved', productId: AutomationRule['productId'], rule: AutomationRule,

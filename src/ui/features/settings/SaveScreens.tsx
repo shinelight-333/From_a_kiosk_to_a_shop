@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { JournalLink } from '../journal/Journal'
+import { CheckHistory, Notices } from '../automation/Notices'
 import { RecoveryPanel } from '../overview/Recovery'
 import { Finance, FinanceButton } from '../overview/Finance'
 import { Development } from '../development/Development'
@@ -190,6 +191,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
 
   if (game.phase === 'evening') return layout('Итоги дня', <>
     {aid}
+    {game.isStore && <><Notices /><CheckHistory /></>}
     {network}{network && <h2>Финансы сети</h2>}
     <Finance {...finance} />
     <div className={s.today}><span>Сегодня · Обработано визитов</span>

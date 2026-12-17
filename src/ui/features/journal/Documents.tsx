@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { names } from '@shared/hall'
-import { sources, titles, type Audit, type Check, type JournalCard, type JournalRow,
+import { levels, modes, sources, titles, type Audit, type Check, type JournalCard, type JournalRow,
   type Period, type ReadJournal } from '@shared/journal'
 import { clock, money } from '../overview/play'
 import s from './Journal.module.css'
@@ -50,7 +50,7 @@ export function Card({ id, through, read, close }: {
     <div className={s.body}>
       {!detail || !row ? <p>{detail === null ? 'Запись не найдена в этом прохождении.' : 'Загружаем запись…'}</p> : <>
         <p>Точка № {row.storeId === 'store_002' ? 2 : 1} · День {row.day} · {phases[row.phase]} · {clock(row.time)} · {sources[row.source]}</p>
-        <small>Обычная игра · Событие № {row.number}{row.operation && ' · Операция № ' + row.operation}</small>
+        <small>{modes[row.mode]} · {levels[row.level]} · Событие № {row.number}{row.operation && ' · Операция № ' + row.operation}</small>
         {row.label && <h3>{row.label}</h3>}
         {detail.cash && detail.debt && <section className={s.highlight}>
           <div className={s.line}>Изменение кассы <strong>{signed(row.delta!)}</strong></div>

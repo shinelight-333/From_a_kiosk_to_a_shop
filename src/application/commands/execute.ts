@@ -120,6 +120,15 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
   }
   const { point } = tx
   switch (action.name) {
+    case 'delete_automation_rule': {
+      const rule = day.automationRules?.find(r => r.id === action.ruleId && r.storeId === point.storeId)
+      if (!rule) throw new Refusal('rule_unavailable')
+      const remaining = day.automationRules!.filter(r => r !== rule)
+      if (remaining.length) day.automationRules = remaining
+      else delete day.automationRules
+      tx.event({ type: 'rule_deleted', productId: rule.productId, rule })
+      break
+    }
     case 'disable_automation_rule': {
       const existing = day.automationRules?.find(r => r.id === action.ruleId && r.storeId === point.storeId)
       if (!existing?.enabled) throw new Refusal('rule_unavailable')

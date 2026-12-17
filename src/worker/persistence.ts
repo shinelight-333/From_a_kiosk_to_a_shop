@@ -1,13 +1,13 @@
 import { isNetworkMode, SECOND } from '@shared/network'
 import { firstMorning } from '@application/game/first-morning'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
-import { outcome, visibleFloor } from './street'
+import { feedback, outcome, visibleFloor } from './street'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
 import { snapshot } from '@application/journal/ledger'
 import { balanced, validateSave } from '@application/persistence/validate'
-import { SaveError, type SavedGame } from '@application/ports/save'
+import { SaveError, type Delta, type SavedGame } from '@application/ports/save'
 import { isEconomyRequest, record } from '@contracts/economy'
-import type { SaveMessage, SaveView } from '@contracts/save'
+import type { Feedback, SaveMessage, SaveView } from '@contracts/save'
 import { isSnapshotQuery, PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { prepareMorning } from '@infrastructure/random/morning'
 import { randomStream } from '@infrastructure/random/xoshiro'
@@ -63,10 +63,21 @@ export function persistentWorker(notify: Notify) {
       snapshot: save ? snapshot(save.day) : null, savedAt: save?.savedAt ?? '',
       total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
   }
-  function show() { notify({ type: 'storage_result', payload: view() }) }
+  // Одноразовые подсказки для интерфейса. Загрузка архива их не создаёт.
+  const messages: Feedback[] = []
+  async function commit(active: Session, delta: Delta) {
+    active.save = await store.commit(active.save, active.owner, delta)
+    messages.push(...feedback(delta.entries))
+  }
+  function show() {
+    const payload = view()
+    if (messages.length) payload.feedback = messages.splice(0)
+    notify({ type: 'storage_result', payload })
+  }
   function signal() { channel?.postMessage('refresh') }
 
   async function reload() {
+    messages.length = 0
     clock.running = false
     current = await store.inspect()
     if (current) {
@@ -161,6 +172,7 @@ export function persistentWorker(notify: Notify) {
   }
 
   async function create() {
+    messages.length = 0
     clock.running = false
     restored = false
     status('Сохранение…')
@@ -184,7 +196,7 @@ export function persistentWorker(notify: Notify) {
   async function completeChecks(active: Session, game: Kiosk) {
     // Удаляем задание той же записью, которой сохраняем его расчёт и возможную оплату.
     while (game.checkNextRule()) {
-      active.save = await store.commit(active.save, active.owner, game.delta(active.save.day.lastEventSequence))
+      await commit(active, game.delta(active.save.day.lastEventSequence))
       lastWrite = performance.now()
     }
   }
@@ -192,7 +204,7 @@ export function persistentWorker(notify: Notify) {
   async function serve(active: Session, game: Kiosk, until: number) {
     while ((active.save.plan[active.save.nextVisit]?.serviceTimeMs ?? Infinity) <= until) {
       if (!game.serveNext(true)) break
-      active.save = await store.commit(active.save, active.owner, game.delta(active.save.day.lastEventSequence))
+      await commit(active, game.delta(active.save.day.lastEventSequence))
       await completeChecks(active, game)
       lastWrite = performance.now()
     }
@@ -289,7 +301,7 @@ export function persistentWorker(notify: Notify) {
     if (response.type === 'error') throw new SaveError('corrupt', 'Не удалось сверить изменения с журналом.')
     const delta = game.delta(active.save.day.lastEventSequence, data.commandId)
     if (morning && delta.day.day !== active.save.day.day) delta.morning = morning
-    active.save = await store.commit(active.save, active.owner, delta)
+    await commit(active, delta)
     await completeChecks(active, game)
     lastWrite = performance.now()
     if (response.type === 'commit_batch' && response.payload.commandResult.status === 'accepted') {

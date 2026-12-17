@@ -10,6 +10,8 @@
 .top { position:absolute; inset:1.25rem 1.4rem auto; font-size:1.1rem }
 .art { width:100%; max-width:99svh; margin:auto; aspect-ratio:94/60 }
 .goal { position:absolute; bottom:.7rem; left:1.35rem; font-weight:600 }
+.skip { position:absolute; right:.8rem; bottom:1rem; padding:.65rem; font-size:.86rem }
+@media (max-width: 32rem) { .skip { right:.5rem; bottom:2.6rem; } }
 .goal button { background:transparent; padding:.2rem; color:var(--ink); text-decoration:underline }
 .panel,.last,.last:hover { background:var(--paper); box-shadow:0 2px 6px #143c2910 }
 .panel { grid-column:2; grid-row:1/3; padding:clamp(1.25rem,2vw,2rem); display:flex; flex-direction:column; gap:1.1rem }

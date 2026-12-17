@@ -55,6 +55,12 @@ function Summary({ filter, read }: { filter: Selection, read: ReadJournal }) {
   }, [filter, read])
   if (!result) return <p role="status">Итоги всех страниц · Рассчитывается…</p>
   const r = result
+  if (filter.view === 'automation' && (filter.checksOnly || filter.results?.length)) return <section className={s.totals} aria-label="Итоги всех страниц">
+    <div><small>Проверки</small><b>{r.checks}</b></div>
+    <div><small>Заказы</small><b>{r.orders} · {money(r.orderedCost)}</b></div>
+    <div><small>Пропуски</small><b>{r.skipped}</b></div>
+    <div><small>Условие не выполнено</small><b>{r.checks - r.orders - r.skipped}</b></div>
+  </section>
   return <section className={s.totals} aria-label="Итоги всех страниц">
     <div><small>Записей / операций</small><b>{r.count} / {r.documents}</b></div>
     <div><small>Поступления</small><b>{money(r.incoming)}</b></div>
@@ -169,8 +175,8 @@ function Journal({ game, initial, read, close }: {
         </select>}
         <select aria-label="Представление журнала" value={filter.view} onChange={e => {
           const view = e.target.value as Selection['view']
-          const clear = view !== 'all' && view !== 'warnings' && view !== 'recovery' && view !== 'development' && filter.kind === 'event'
-          patch({ view, ...(clear ? { kind: 'any' } : {}) })
+          const clear = !['all', 'warnings', 'recovery', 'development', 'automation'].includes(view) && filter.kind === 'event'
+          patch({ view, results: [], checksOnly: false, ...(clear ? { kind: 'any' } : {}) })
           if (clear) explain('Снят фильтр «Только события». В этом разделе показаны операции.')
         }}>{Object.entries(views).map(([v, title]) => <option key={v} value={v}>{title}</option>)}</select>
         <input aria-label="Поиск по журналу" type="search" maxLength={160} placeholder="Товар или ID документа"

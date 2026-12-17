@@ -1,6 +1,7 @@
 import type { Entry } from '@application/journal/ledger'
 import type { SavedGame } from '@application/ports/save'
 import type { AccountRow, Customer, Outcome } from '@contracts/world'
+import type { Feedback } from '@contracts/save'
 import { arrivalTime, type VisitResult } from '@shared/economy'
 
 export function outcome(row: VisitResult, index: number): Outcome {
@@ -14,6 +15,20 @@ export function outcome(row: VisitResult, index: number): Outcome {
     items: row.requests.map(({ productId, requestedQuantity, purchasedQuantity, status, offers, shortageQuantity }) =>
       ({ productId, requestedQuantity, purchasedQuantity, status, shortageQuantity, price: offers[0]?.retailPrice ?? 0 })),
   }
+}
+
+export function feedback(entries: Entry[]): Feedback[] {
+  const rows: Feedback[] = []
+  for (const e of entries) {
+    const identity = { sequence: e.eventSequence, storeId: e.storeId }
+    if (e.type === 'purchase') rows.push({ ...identity, type: 'delivery', supplier: e.supplierId,
+      products: e.items.map(i => i.productId) })
+    if ('evaluation' in e && e.evaluation && e.evaluation.result !== 'threshold') {
+      rows.push({ ...identity, type: 'decision', id: e.id, phase: e.phase, time: e.gameTimeMs, product: e.productId,
+        reserve: e.rule.cashReserve, evaluation: e.evaluation, ...(e.supplyId ? { supplyId: e.supplyId } : {}) })
+    }
+  }
+  return rows
 }
 
 export function dayHistory(entries: Entry[]): AccountRow[] {

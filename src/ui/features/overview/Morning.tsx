@@ -1,4 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { skipDelivery, useGame } from '../../store/morning'
+import { Notices } from '../automation/Notices'
 import type { GameSnapshot } from '@contracts/economy'
 import { money, type Play } from './play'
 import type { ProductId } from '@shared/product'
@@ -58,7 +60,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
   const selected = snapshot.storeId === SECOND
   const dismiss = () => network?.dismiss()
   const [catalog, show] = useState<{ index: number, pricing: boolean }>()
-  const [suppliers, deliver] = useState<CartItem['supplierId'][]>([])
+  const run = useGame(state => state.feed.deliveries[snapshot.storeId])
   const { cashBalance, dailyMaintenance, day, stock, isStore } = snapshot
   const [welcome, greet] = useState(!network?.greeted && (selected ? snapshot.second?.activationDay : snapshot.storeOpeningDay) === day &&
     !snapshot.purchasedToday && !snapshot.cart.length)
@@ -67,17 +69,9 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
 
   const [department, inspect] = useState<number>()
   const [rules, configure] = useState<ProductId | 'list'>()
-  const [delivery, setDelivery] = useState(0)
   const [notice, setNotice] = useState('')
-  useEffect(() => {
-    if (!delivery) return
-    const id = setTimeout(() => setDelivery(0), suppliers.length * 4200)
-    return () => clearTimeout(id)
-  }, [delivery, suppliers])
   function delivered(items: CartItem[]) {
     const groups = [...new Set(items.map(i => i.supplierId))]
-    deliver(groups)
-    setDelivery(performance.now())
     setNotice('Поставка принята · ' + groups.map(key => {
       const rows = items.filter(i => i.supplierId === key)
       return (key === 'city_warehouse' ? 'Склад ' : 'Рынок ') +
@@ -89,7 +83,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
   }
   function open(index = -1, pricing = false) {
     setNotice('')
-    setDelivery(0)
+    skipDelivery(snapshot.storeId)
     if (network) network.change(pricing ? 'prices' : 'buy')
     else show({ index, pricing })
   }
@@ -99,6 +93,15 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
       close={() => { show(undefined); network?.change('hall') }} delivered={delivered} command={command}
       onPricing={value => network?.change(value ? 'prices' : 'buy')} disabled={disabled} />
   </>
+  const hall = <Scene hall={isStore} time={0} paused speed={1} stock={isStore ?
+    departments.flatMap(d => d.ids.map(id => quantity(stock.find(i => i.id === id)!))) : stock.map(quantity)} queue={[]}
+    onVisitor={() => {}} onShelf={i => {
+      if (rules) return
+      if (isStore) inspect(i)
+      else if (!disabled) open(i)
+    }}
+    {...run} />
+  const skip = run && <button className={styles.skip} onClick={() => skipDelivery(snapshot.storeId)}>Пропустить показ</button>
   return (
     <>
       {!network && <header className={styles.top}>
@@ -122,18 +125,15 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
         rules={() => { dismiss(); greet(false); configure('list') }}
         close={() => { dismiss(); greet(false) }} catalog={() => { dismiss(); greet(false); open() }} />}
       {isStore && rules && <Rules game={snapshot} command={command} disabled={disabled}
-        initial={rules} close={() => configure(undefined)} />}
+        initial={rules} close={() => configure(undefined)} arrival={run && <>{hall}{skip}</>} />}
       <main className={styles.screen} data-store={isStore} data-network={!!network}>
         <section className={styles.scene} aria-label={isStore ? 'Магазин до открытия' : 'Ларёк до открытия'}>
           <div className={styles.caption}><span>Моя точка / {selected ? '02' : '01'}</span>До открытия</div>
           <div className={styles.art}>
-            <Scene hall={isStore} time={0} paused speed={1} stock={isStore ?
-              departments.flatMap(d => d.ids.map(id => quantity(stock.find(i => i.id === id)!))) : stock.map(quantity)} queue={[]}
-              onVisitor={() => {}} onShelf={i => isStore ? inspect(i) : !disabled && open(i)}
-              delivery={delivery} suppliers={suppliers} />
+            {(!rules || !run) && hall}
           </div>
           <Goal stocked={stocked} />
-          {!!delivery && <button className={styles.skip} onClick={() => setDelivery(0)}>Пропустить показ</button>}
+          {!rules && skip}
         </section>
         <section className={styles.panel} aria-label={isStore ? 'Состояние магазина' : 'Состояние ларька'}>
           <div className={styles.cash}>
@@ -160,6 +160,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           {snapshot.recovery && <small>Свой запас + под реализацию</small>}
           <Goal stocked={stocked} />
           {notice && <small role="status">{notice}</small>}
+          {isStore && !rules && <Notices />}
           {isStore && <button className={styles.secondary} disabled={disabled}
             onClick={() => configure('list')}>Автозакупки</button>}
           {!stocked && cashBalance >= 2000 && cashBalance < 3000 && <button className={styles.secondary}

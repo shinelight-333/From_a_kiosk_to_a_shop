@@ -59,6 +59,17 @@ export function shelves(c: Pen, hall: boolean, levels: number[]) {
   })
 }
 
+export function parcel(c: Pen) {
+  oval(c,27,42,26,4,'#29383150')
+  poly(c,'#f8d08f',3,10,14,2,52,2,41,10)
+  poly(c,'#b27641',41,10,52,2,52,34,41,42)
+  box(c,3,10,38,32,2,gradient(c,10,32,'#ecb970','#d78c47'))
+  poly(c,'#fff0c1',18,10,29,2,37,2,26,10,26,22,18,22)
+  box(c,8,27,14,9,1,cream)
+  line(c,ink,1,11,30,19,30)
+  line(c,ink,1,11,33,16,33)
+}
+
 export function van(c: Pen, market = false) {
   oval(c,110,113,99,13,'#32473b45')
   box(c,67,13,143,89,9,gradient(c,13,89,cream,'#e5bf91'))

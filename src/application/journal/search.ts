@@ -1,5 +1,5 @@
 import { names } from '@shared/hall'
-import type { JournalRow, Selection, Totals } from '@shared/journal'
+import { decisions, type JournalRow, type Selection, type Totals } from '@shared/journal'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import type { Entry } from './ledger'
 
@@ -10,7 +10,15 @@ export function documentMatches(e: Entry, id: string) {
     (e.type === 'sale' && e.receiptId === id) || ('visit' in e && e.visit.id === id)
 }
 
-export function summary(e: Entry): JournalRow {
+function level(e: Entry): JournalRow['level'] {
+  if (e.type === 'maintenance_accrual' && e.amount > 0 && e.debtAfter > e.cashAfter) return 'critical'
+  if (e.type === 'command_refused' || e.type === 'visit_refused' ||
+    (e.type === 'sale' && e.visit.outcome === 'partial_purchase')) return 'warning'
+  if ('evaluation' in e && e.evaluation && !['order', 'threshold'].includes(e.evaluation.result)) return 'warning'
+  return 'info'
+}
+
+export function summary(e: Entry, view?: Selection['view']): JournalRow {
   let label = ''
   if (e.type === 'transfer_out' || e.type === 'transfer_in') {
     label = e.transferId + ' · ' + (e.fromStoreId === 'store_001' ? '№ 1 → № 2' : '№ 2 → № 1')
@@ -26,6 +34,12 @@ export function summary(e: Entry): JournalRow {
   else if (e.type === 'maintenance_accrual') label = {
     rent: 'Аренда', service: 'Обслуживание', utilities: 'Коммунальные платежи',
   }[e.article]
+  else if ('rule' in e) {
+    const result = 'evaluation' in e && (view === 'automation' || e.evaluation?.result !== 'threshold') ? e.evaluation : undefined
+    label = names[e.productId] + ' · ' + (result ? decisions[result.result] :
+      e.type === 'rule_deleted' ? 'Удалено' : e.rule.enabled ? 'Включено' :
+        e.source === 'system' ? 'Приостановлено' : 'Выключено')
+  }
   else if ('productId' in e) label = names[e.productId as ProductId]
   else if ('batchId' in e) label = e.batchId
   else if (e.type === 'command_refused') label = refusal(e.reason)
@@ -33,7 +47,7 @@ export function summary(e: Entry): JournalRow {
     label = (e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1') + (label ? ' · ' + label : '')
   }
   return { id: e.id, storeId: e.storeId, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
-    time: e.gameTimeMs, label, ...('sequence' in e ? { delta: e.cashDelta, operation: e.sequence } : {}) }
+    time: e.gameTimeMs, label, level: level(e), mode: e.executionMode, ...('sequence' in e ? { delta: e.cashDelta, operation: e.sequence } : {}) }
 }
 
 function refusal(code: string) {
@@ -57,7 +71,7 @@ function visible(e: Entry, view: Selection['view']) {
   if (e.type === 'rule_checked' && e.evaluation.result === 'threshold' && view !== 'automation') return false
   switch (view) {
     case 'all': return true
-    case 'automation': return e.type === 'rule_saved' || e.source === 'automation'
+    case 'automation': return 'rule' in e || e.source === 'automation'
     case 'finance': return 'sequence' in e
     case 'sales': return e.type === 'sale'
     case 'purchases': return e.type === 'purchase'
@@ -65,8 +79,7 @@ function visible(e: Entry, view: Selection['view']) {
     case 'transfers': return 'transferId' in e && 'sequence' in e
     case 'development': return 'expansionId' in e || e.type === 'development_investment' || e.type === 'store_upgraded'
     case 'withdrawals': return e.type === 'withdrawal'
-    case 'warnings': return e.type === 'command_refused' || e.type === 'visit_refused' ||
-      (e.type === 'sale' && e.visit.outcome === 'partial_purchase')
+    case 'warnings': return level(e) !== 'info'
     case 'recovery': return 'batchId' in e || e.type === 'recovery_completed' ||
       e.type === 'consignment_price_changed' || e.type === 'waiting_completed' ||
       (e.type === 'sale' && e.items.some(i => i.allocations[0]?.source === 'consignment'))
@@ -87,6 +100,10 @@ function predicate(f: Selection) {
     if (f.kind !== 'any' && (f.kind === 'operation') !== ('sequence' in e)) return false
     if (f.types.length && !f.types.includes(e.type)) return false
     if (f.sources.length && !f.sources.includes(e.source)) return false
+    if (f.checksOnly && !('evaluation' in e && e.evaluation)) return false
+    if (f.levels?.length && !f.levels.includes(level(e))) return false
+    if (f.modes?.length && !f.modes.includes(e.executionMode)) return false
+    if (f.results?.length && (!('evaluation' in e) || !e.evaluation || !f.results.includes(e.evaluation.result))) return false
     if (!filtered) return true
     if ('visit' in e && (f.view === 'warnings' || f.types.includes('visit_refused'))) {
       return e.visit.requests.some(i => products.has(i.productId) && (f.view !== 'warnings' || i.status !== 'sold'))
@@ -109,7 +126,7 @@ export function journalPage(entries: Entry[], filter: Selection, before: number,
     if (e.day < filter.start) break
     if (!matches(e)) continue
     if (rows.length === limit) return { rows, next: rows.at(-1)!.number }
-    rows.push(summary(e))
+    rows.push(summary(e, filter.view))
   }
   return { rows, next: null }
 }
@@ -119,6 +136,7 @@ export function journalPage(entries: Entry[], filter: Selection, before: number,
 export function journalTotals(entries: Entry[], filter: Selection, before: number) {
   const { matches, products } = predicate(filter)
   const totals: Totals = { count: 0, documents: 0, incoming: 0, outgoing: 0,
+    checks: 0, orders: 0, skipped: 0, orderedCost: 0,
     units: 0, amount: 0, bought: 0, purchaseCost: 0, receipts: 0, revenue: 0, periodRevenue: 0 }
   let n = Math.min(before - 1, filter.through, entries.length)
   const stop = Math.max(0, n - 250)
@@ -128,6 +146,13 @@ export function journalTotals(entries: Entry[], filter: Selection, before: numbe
     if ((!filter.storeId || filter.storeId === e.storeId) && e.day <= filter.end && e.type === 'sale') totals.periodRevenue += e.revenue
     if (!matches(e)) continue
     totals.count++
+    if ('evaluation' in e && e.evaluation) {
+      totals.checks++
+      if (e.supplyId) {
+        totals.orders++
+        totals.orderedCost += e.evaluation.orderCost
+      } else if (e.evaluation.result !== 'threshold') totals.skipped++
+    }
     if (!('sequence' in e)) continue
     totals.documents++
     if ('transferId' in e && !filter.storeId) continue

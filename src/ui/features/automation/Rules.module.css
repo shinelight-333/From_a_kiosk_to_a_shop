@@ -56,6 +56,20 @@
 .actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1.3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
 .secondary { background: #edf3ea; color: var(--ink); margin-right: auto; }
 .secondary:hover { background: #dcebd8; }
+.notices { min-width: 0; margin-block: .55rem; font-size: .94rem; overflow-wrap: anywhere; }
+.notices summary { cursor: pointer; font-weight: 600; padding-block: .6rem; }
+.message { background: #dfefdf; border-left: .3rem solid #34835e; padding: .8rem 1rem; border-radius: .75rem; }
+.message[data-warning=true] { background: #ffecd2; border-color: #ba601e; }
+.message p { margin: .35rem 0; }
+.message div { display: flex; gap: .45rem; flex-wrap: wrap; margin-top: .55rem; }
+.message button { padding: .55rem .85rem; font-size: .94rem; }
+.message + .message { margin-top: .4rem; }
+.history { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .7rem; }
+.remove { color: var(--accent); background: transparent; padding: .75rem; }
+.remove:hover { color: white; background: var(--accent); }
+.arrival { max-width: 24rem; margin: .5rem auto; position: relative; }
+.arrival canvas { display: block; width: 100%; height: auto; border-radius: 1rem; }
+.arrival button { position: absolute; top: .55rem; right: .55rem; padding: .6rem; }
 .alternatives { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
 .alternatives button {
   display: grid;
