@@ -1,0 +1,160 @@
+import { kopecks } from '@shared/money'
+import type { CommandResult, PlayerAction, Visit } from '@shared/economy'
+import type { ProductId } from '@shared/product'
+import { CATALOG } from '@domain/catalog'
+import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
+import { Refusal } from '@domain/inventory/stock'
+import { firstDayOffers } from '@domain/purchasing/purchase'
+import { checkout, execute } from '../commands/execute'
+import { snapshot, Transaction, type Entry } from '../journal/ledger'
+import { reconcile, replay } from '../reconciliation/replay'
+
+type Catalog = ReadonlyArray<typeof CATALOG[number]>
+
+function start(gameId: string, catalog: Catalog) {
+  const stock = catalog.filter(row => row.availableFromStage === 'kiosk').map(item => ({
+    ...item, quantity: 0, retailPrice: item.initialRetailPrice, ownedTotalCost: kopecks(0),
+    confirmedLossBounds: null,
+  }))
+  const tx = new Transaction({
+    gameId, storeId: 'store_001', day: 1, revision: 0, phase: 'morning', gameTimeMs: 0,
+    cashBalance: kopecks(0), personalBalance: kopecks(0), maintenanceDebt: kopecks(0),
+    stock, cart: [], offers: firstDayOffers(stock), achievements: [],
+    paidReceiptCount: 0, revenue: kopecks(0), costOfGoodsSold: kopecks(0), accrued: kopecks(0),
+    lastEventSequence: 0, lastOperationSequence: 0, supplyCount: 0,
+  }, 'initial_capital:' + gameId)
+  tx.post({ type: 'initial_capital', amount: INITIAL_CAPITAL }, 'system', INITIAL_CAPITAL)
+  return tx
+}
+
+interface CommandRecord {
+  signature: string
+  result: CommandResult
+}
+
+function signature(action: PlayerAction) {
+  // Порядок свойств объекта не меняет смысл повторно доставленной команды.
+  return JSON.stringify(action, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value)
+}
+
+export class JournalError extends Error {
+  constructor(readonly issues: string[]) {
+    super('Расхождение при сверке журнала')
+  }
+}
+
+export function createKiosk(gameId: string, plan: Visit[], catalog: Catalog = CATALOG) {
+  const initial = start(gameId, catalog)
+  const visits = structuredClone(plan)
+  if (new Set(visits.map(visit => visit.id)).size !== visits.length) {
+    throw new RangeError('Повтор идентификатора визита')
+  }
+  const commands = new Map<string, CommandRecord>()
+  const history: Entry[] = initial.entries
+  let current = initial.day
+  let nextVisit = 0
+  let failure: JournalError | undefined
+  let closed: CommandResult | undefined
+
+  function commit(tx: Transaction) {
+    const check = reconcile(tx.day, [...history, ...tx.entries])
+    if (!check.ok) {
+      failure = new JournalError(check.issues)
+      throw failure
+    }
+    history.push(...tx.entries)
+    current = tx.day
+  }
+
+  function serveNext() {
+    const visit = visits[nextVisit]
+    if (!visit || current.phase !== 'trading') return false
+    const tx = new Transaction(current, 'sale:' + visit.id)
+    checkout(tx, visit)
+    commit(tx)
+    nextVisit++
+    return true
+  }
+
+  function command(commandId: string, input: PlayerAction): CommandResult {
+    const key = signature(input)
+    const previous = commands.get(commandId)
+    if (previous) {
+      if (previous.signature === key) return structuredClone(previous.result)
+      return { status: 'conflict', commandId, processedRevision: current.revision,
+        operationIds: [], reason: 'command_conflict' }
+    }
+    if (failure) throw failure
+    const action = structuredClone(input)
+    if (action.name === 'finish_trading') {
+      if (closed) {
+        const result = { ...closed, commandId }
+        commands.set(commandId, { signature: key, result })
+        return structuredClone(result)
+      }
+      // Касса обслуживает очередь последовательно. Закрытие дня — отдельное действие.
+      while (serveNext()) { /* очередной визит уже проведён */ }
+    }
+    let tx = new Transaction(current, commandId)
+    let refusal: Refusal | undefined
+    try {
+      execute(tx, action)
+    } catch (error) {
+      if (!(error instanceof Refusal || error instanceof RangeError)) throw error
+      refusal = error instanceof Refusal ? error : new Refusal('number_out_of_range')
+      tx = new Transaction(current, commandId)
+      if (current.phase === 'morning' && action.name === 'purchase_products' &&
+        !['unavailable_product', 'duplicate_product', 'invalid_quantity', 'empty_cart'].includes(refusal.code)) {
+        tx.day.cart = action.items
+      }
+      tx.event({ type: 'command_refused', reason: refusal.code, details: refusal.details })
+    }
+    commit(tx)
+    const result: CommandResult = {
+      commandId, processedRevision: current.revision, operationIds: tx.operationIds,
+      ...(refusal ? { status: 'refused', reason: refusal.code, details: refusal.details }
+        : { status: 'accepted' }),
+    }
+    commands.set(commandId, { signature: key, result })
+    if (action.name === 'finish_trading' && !refusal) closed = result
+    return structuredClone(result)
+  }
+
+  function page(after = 0, limit = 50, productId?: ProductId, through = current.lastEventSequence) {
+    const end = Math.min(through, current.lastEventSequence)
+    const found = history.slice(after, end).filter(row => !productId ||
+      ('items' in row && row.items.some(item => item.productId === productId)) ||
+      ('productId' in row && row.productId === productId) ||
+      (row.type === 'visit_refused' && row.visit.requests.some(item => item.productId === productId)))
+    const entries = found.slice(0, limit)
+    return structuredClone({ entries, through: end,
+      next: found.length > limit ? entries.at(-1)?.eventSequence : null })
+  }
+
+  function details(type: 'operation' | 'receipt' | 'supply' | 'visit', id: string) {
+    const row = history.find(entry => {
+      switch (type) {
+        case 'operation': return 'sequence' in entry && entry.id === id
+        case 'receipt': return entry.type === 'sale' && entry.receiptId === id
+        case 'supply': return entry.type === 'purchase' && entry.supplyId === id
+        case 'visit': return 'visit' in entry && entry.visit.id === id
+      }
+    })
+    return structuredClone(row ?? null)
+  }
+
+  return {
+    command, page, details,
+    snapshot: () => structuredClone(snapshot(current)),
+    result: (id: string) => structuredClone(commands.get(id)?.result ?? null),
+    report: (fromSequence?: number) => replay(history, fromSequence),
+    reconciliation: () => reconcile(current, history),
+    changes: (after: number) => history.slice(after).map(row => ({
+      id: row.id, type: row.type, eventSequence: row.eventSequence,
+      operationId: 'sequence' in row ? row.id : null,
+    })),
+  }
+}
+
+export type Kiosk = ReturnType<typeof createKiosk>

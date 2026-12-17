@@ -1,0 +1,43 @@
+import type { ProductId } from './product'
+
+export type Phase = 'morning' | 'trading' | 'evening'
+export type SupplierId = 'city_warehouse' | 'wholesale_market'
+
+export interface CartItem {
+  productId: ProductId
+  supplierId: SupplierId
+  quantity: number
+  expectedUnitPrice: number
+}
+
+// Суммы на входе проверяются до проведения команды. Все цены в копейках.
+export type PlayerAction =
+  | { name: 'update_purchase_cart', items: CartItem[] }
+  | { name: 'purchase_products', items: CartItem[], confirmLoss?: boolean }
+  | { name: 'set_retail_price', productId: ProductId, price: number, confirmLoss?: boolean }
+  | { name: 'reset_retail_price', productId: ProductId, confirmLoss?: boolean }
+  | { name: 'start_trading' }
+  | { name: 'finish_trading' }
+  | { name: 'withdraw_money', amount: number, confirmRisk?: boolean }
+
+export interface CommandResult {
+  commandId: string
+  processedRevision: number
+  operationIds: string[]
+  status: 'accepted' | 'refused' | 'conflict'
+  reason?: string
+  details?: Record<string, unknown>
+}
+
+export interface CustomerRequest {
+  productId: ProductId
+  requestedQuantity: number
+  maxUnitPrice: number
+}
+
+export interface Visit {
+  id: string
+  customerType: 'budget' | 'regular' | 'premium'
+  serviceTimeMs: number
+  requests: CustomerRequest[]
+}

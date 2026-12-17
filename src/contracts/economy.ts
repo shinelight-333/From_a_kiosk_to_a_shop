@@ -1,0 +1,145 @@
+import type { CartItem, CommandResult, PlayerAction, Phase, SupplierId } from '@shared/economy'
+import { isMoney, type MoneyKopecks } from '@shared/money'
+import { PRODUCT_IDS, type ProductId } from '@shared/product'
+import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
+
+export interface GameSnapshot {
+  gameId: string
+  storeId: string
+  revision: number
+  day: number
+  phase: Phase
+  gameTimeMs: number
+  cashBalance: MoneyKopecks
+  personalBalance: MoneyKopecks
+  dailyMaintenance: MoneyKopecks
+  maintenanceDebt: MoneyKopecks
+  revenue: MoneyKopecks
+  costOfGoodsSold: MoneyKopecks
+  grossProfit: MoneyKopecks
+  operatingProfit: MoneyKopecks
+  withdrawalLimit: MoneyKopecks
+  accrued: MoneyKopecks
+  paidReceiptCount: number
+  bankrupt: boolean
+  lastEventSequence: number
+  lastOperationSequence: number
+  supplyCount: number
+  stock: (ShelfItem & { ownedTotalCost: MoneyKopecks, initialRetailPrice: MoneyKopecks })[]
+  offers: { productId: ProductId, supplierId: SupplierId, discountBps: number,
+    minimumQuantity: number, unitPrice: MoneyKopecks }[]
+  cart: CartItem[]
+  achievements: { code: string, operationId: string, balanceAtUnlock: MoneyKopecks, day: number }[]
+}
+
+export type Query =
+  | { name: 'get_game_snapshot' | 'get_reconciliation' }
+  | { name: 'get_financial_report', fromSequence?: number }
+  | { name: 'get_journal_page', after?: number, through?: number, limit?: number, productId?: ProductId }
+  | { name: 'get_command_result' | 'get_operation_details' | 'get_supply_details' |
+      'get_receipt_details' | 'get_visit_details', id: string }
+
+export interface Envelope {
+  protocolVersion: typeof PROTOCOL_VERSION
+  messageId: string
+  requestId: string
+  gameId: string
+  sessionId: string
+}
+
+export type EconomyRequest = Envelope & (
+  | { type: 'command', commandId: string, payload: PlayerAction }
+  | { type: 'query', payload: Query }
+)
+
+interface RevisionRange {
+  fromRevision: number
+  toRevision: number
+}
+
+export interface CommitBatch extends RevisionRange {
+  batchId: string
+  commandResult: CommandResult
+  statePatch: RevisionRange & { changes: Partial<GameSnapshot> }
+  events: { id: string, type: string, eventSequence: number, operationId: string | null }[]
+  operationIds: string[]
+}
+
+export function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function id(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function product(value: unknown): value is ProductId {
+  return PRODUCT_IDS.some(item => item === value)
+}
+
+function fields(data: Record<string, unknown>, ...allowed: string[]) {
+  return Object.keys(data).every(key => key === 'name' || allowed.includes(key))
+}
+
+function cartItem(value: unknown): value is CartItem {
+  return record(value) && Object.keys(value).length === 4 && product(value.productId)
+    && (value.supplierId === 'city_warehouse' || value.supplierId === 'wholesale_market')
+    && Number.isSafeInteger(value.quantity) && isMoney(value.expectedUnitPrice)
+}
+
+function action(value: unknown): value is PlayerAction {
+  if (!record(value)) return false
+  if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
+  switch (value.name) {
+    case 'purchase_products':
+    case 'update_purchase_cart':
+      return fields(value, 'items', ...(value.name === 'purchase_products' ? ['confirmLoss'] : []))
+        && Array.isArray(value.items) && value.items.length <= PRODUCT_IDS.length
+        && Array.from(value.items).every(cartItem)
+    case 'set_retail_price':
+      return fields(value, 'productId', 'price', 'confirmLoss') && product(value.productId)
+        && isMoney(value.price)
+    case 'reset_retail_price':
+      return fields(value, 'productId', 'confirmLoss') && product(value.productId)
+    case 'withdraw_money':
+      return fields(value, 'amount', 'confirmRisk') && isMoney(value.amount)
+        && (!('confirmRisk' in value) || typeof value.confirmRisk === 'boolean')
+    case 'start_trading':
+    case 'finish_trading': return fields(value)
+    default: return false
+  }
+}
+
+function optionalInteger(value: unknown, min: number, max = Number.MAX_SAFE_INTEGER) {
+  return value === undefined || (typeof value === 'number' && Number.isSafeInteger(value)
+    && value >= min && value <= max)
+}
+
+function query(value: unknown): value is Query {
+  if (!record(value)) return false
+  switch (value.name) {
+    case 'get_game_snapshot':
+    case 'get_reconciliation': return fields(value)
+    case 'get_journal_page':
+      return fields(value, 'after', 'through', 'limit', 'productId') &&
+        optionalInteger(value.after, 0) && optionalInteger(value.through, 0) &&
+        optionalInteger(value.limit, 1, 100) &&
+        (value.productId === undefined || product(value.productId))
+    case 'get_financial_report':
+      return fields(value, 'fromSequence') && optionalInteger(value.fromSequence, 1)
+    case 'get_command_result':
+    case 'get_operation_details':
+    case 'get_receipt_details':
+    case 'get_supply_details':
+    case 'get_visit_details': return fields(value, 'id') && id(value.id)
+    default: return false
+  }
+}
+
+export function isEconomyRequest(value: unknown): value is EconomyRequest {
+  if (!record(value) || value.protocolVersion !== PROTOCOL_VERSION ||
+    !id(value.messageId) || !id(value.requestId) || !id(value.gameId) || !id(value.sessionId)) return false
+  if (value.type === 'query') return query(value.payload)
+  return value.type === 'command' && id(value.commandId) && value.commandId.startsWith('cmd_')
+    && value.commandId.length > 4 && action(value.payload)
+}

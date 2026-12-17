@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "lib": [
       "ES2023"
     ],
@@ -9,6 +10,7 @@
     ]
   },
   "include": [
-    "*.config.ts"
+    "*.config.ts",
+    "tests/integration/**/*.test.ts"
   ]
 }
