@@ -1189,6 +1189,63 @@ test('20.4. П12, П289–П290. Карточка спроса, таблица �
   expect(await snapshot()).toEqual(before)
 })
 
+test('20.5. П13–П14, П133, П257. Отмена и подтверждение сброса, история после перезагрузки', async ({ page }) => {
+  const { game, snapshot } = await reachStore(page)
+  await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_reset_upgrade')
+  await button(page, 'Следующее утро').click()
+  await button(page, 'Осмотреть зал').click()
+  const shop = await snapshot()
+  await ask(page, 'save_automation_rule', { storeId: shop.storeId, settings: {
+    productId: 'milk', mode: 'adaptive', threshold: 10, initialTarget: 20, maximumTarget: 100,
+    supplierId: 'city_warehouse', cashReserve: 200000, wholesaleFallback: 'city',
+  } }, 'cmd_reset_rule')
+  for (let d = 1; d <= 5; d++) {
+    await ask(page, 'start_trading', {}, 'cmd_reset_start_' + d)
+    await ask(page, 'finish_trading', {}, 'cmd_reset_end_' + d)
+    if (d < 5) await ask(page, 'next_morning', {}, 'cmd_reset_next_' + d)
+  }
+  const before = await snapshot()
+  await page.reload()
+  await button(page, 'Адаптация').click()
+  const card = page.getByRole('dialog', { name: 'Адаптация', exact: true })
+  const reset = page.getByRole('dialog', { name: 'Сброс адаптации' })
+  await expect(card).toContainText('5 из 5 дней')
+  await button(page, 'Сброс адаптации').click()
+  await reset.getByRole('button', { name: /Все 10 товаров/ }).click()
+  await button(page, 'Проверить выбор').click()
+  await expect(reset).toContainText('Расчётов к сбросу 10')
+  await button(page, 'Отмена').click()
+  expect(await snapshot()).toEqual(before)
+  await button(page, 'Сброс адаптации').click()
+  await button(page, 'Проверить выбор').click()
+  await expect(reset).toContainText('Дней 5 → 0')
+  await reset.getByRole('button', { name: /Сбросить · Молоко · Магазин № 1/ }).click()
+  await expect(card).toContainText('Адаптация сброшена')
+  await expect(card).toContainText('0 из 5 дней')
+  const cleared = await snapshot()
+  expect(cleared).toMatchObject({ cashBalance: before.cashBalance, stock: before.stock, supplyCount: before.supplyCount,
+    automationRules: before.automationRules, lastOperationSequence: before.lastOperationSequence })
+  expect(cleared.demandTargets!.filter(row => row.days === 0)).toMatchObject([
+    { productId: 'milk', resetAtDay: before.day, resetAtSequence: cleared.lastEventSequence },
+  ])
+  await page.reload()
+  await button(page, 'Адаптация').click()
+  await expect(card).toContainText('0 из 5 дней')
+  await button(page, 'Спрос за все дни').click()
+  const archive = page.getByRole('dialog', { name: 'Спрос за все дни' })
+  await expect(archive.getByText('До сброса', { exact: true })).toHaveCount(5)
+  expect(await archive.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await archive.getByRole('button', { name: '← Назад' }).click()
+  await button(page, 'История пересчётов').click()
+  const journal = page.getByRole('dialog', { name: 'История пересчётов' })
+  await expect(journal.getByRole('button', { name: /Сброс адаптации/ })).toHaveCount(1)
+  const calculations = journal.getByRole('button', { name: /Расчёт спроса/ })
+  await expect(calculations).toHaveCount(5)
+  await calculations.first().click()
+  await expect(page.getByRole('dialog', { name: /^Расчёт спроса/ })).toContainText('Сумма с весами')
+  expect(await snapshot()).toEqual(cleared)
+})
+
 test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', async ({ page }) => {
   const { game, snapshot, development } = await reachStore(page)
   await development.click()
