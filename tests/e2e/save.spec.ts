@@ -52,6 +52,19 @@ async function automationScreen(dialog: Locator, name: string, ...actions: Locat
   expect.soft(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), name + ' · ширина окна').toBe(true)
 }
 
+function phoneJournal(page: Page) {
+  return page.evaluate(() => matchMedia('(max-width: 47rem)').matches)
+}
+
+async function reportScreen(area: Locator, name: string, ...actions: Locator[]) {
+  if (test.info().config.metadata.screenStep !== '22.4') return
+  await checkViewport(area.page(), name, ...actions)
+  const clipped = await area.evaluate(root => [root, ...root.querySelectorAll('b, strong, th, td, button, small')]
+    .filter(node => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1)
+    .map(node => node === root ? 'Окно' : node.textContent))
+  expect.soft(clipped, name + ' · ширина окна и подписей').toEqual([])
+}
+
 async function checkViewport(page: Page, name: string, ...actions: Locator[]) {
   await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name).toBe(true)
@@ -717,7 +730,7 @@ test('Этап 16. Каталог, скрытая ошибка, заказ П24 
     stock: expect.arrayContaining([expect.objectContaining({ id: 'milk', retailPrice: 5000 })]) } })
 })
 
-test('Этап 16. Отчёт, личные деньги, достижение, повторное нажатие и прошлый период', { tag: '@22.1' }, async ({ page }) => {
+test('Этап 16. Отчёт, личные деньги, достижение, повторное нажатие и прошлый период', { tag: ['@22.1', '@22.4'] }, async ({ page }) => {
   const click = (name: string) => button(page, name).click()
   const personal = page.getByRole('button', { name: /^Личные деньги/ })
   await seed(page)
@@ -735,6 +748,10 @@ test('Этап 16. Отчёт, личные деньги, достижение, 
   await ask(page, 'finish_trading', {}, 'cmd_close')
   await expect(personal).toBeVisible()
   await firstScreen(page, 'evening', 'Следующее утро')
+  const finance = page.locator('section[data-evening=true]')
+  await reportScreen(finance, 'evening-report', page.getByLabel('Период отчёта'), button(page, 'Журнал →'),
+    button(page, 'Касса ларька →'), button(page, 'Долг →'), button(page, 'Личный баланс →'), personal,
+    finance.getByText('Баланс сходится с журналом', { exact: true }))
   for (const action of [personal, button(page, 'Все расчёты →')]) {
     const colors = await action.evaluate(element => {
       const style = getComputedStyle(element)
@@ -789,15 +806,19 @@ test('Этап 16. Отчёт, личные деньги, достижение, 
   await page.getByLabel('По', { exact: true }).fill('1')
   await click('Применить')
   await expect(page.getByRole('alert')).toContainText('предыдущий отчёт')
+  await reportScreen(finance, 'invalid-period', page.getByRole('alert'))
   await period.selectOption('all')
   await expect(page.getByText(/Дни 1–2 включительно/)).toBeVisible()
   await click('Все расчёты →')
   await page.getByText('Движение денег', { exact: true }).click()
   await expect(page.getByText('Касса на начало', { exact: true })).toBeVisible()
+  await reportScreen(page.getByRole('dialog', { name: 'Все расчёты' }), 'cash-flow')
   await screen(page, 'period16')
   await click('Закупки →')
   await expect(page.getByLabel('Представление журнала')).toHaveValue('purchases')
   await expect(page.getByLabel('Итоги всех страниц')).toContainText('6 000 ₽')
+  await reportScreen(page.getByRole('dialog', { name: 'Журнал' }), 'period-purchases',
+    page.getByLabel('Представление журнала'), button(page, '← Назад'))
   await click('← Назад')
   await expect(button(page, 'Закупки →')).toBeVisible()
   await click('Операции периода')
@@ -864,7 +885,7 @@ test('Этап 16. При долге вывод закрыт', async ({ page }) 
   await expect(page.getByLabel('Сумма вывода, ₽')).toHaveCount(0)
   expect(await ask(page, 'get_game_snapshot')).toMatchObject({ payload: { maintenanceDebt: 24000, withdrawalLimit: 0 } })
 })
-test('Этап 17. Выручка, поиск, все страницы, карточки и сверка дня', async ({ page }) => {
+test('Этап 17. Выручка, поиск, все страницы, карточки и сверка дня', { tag: '@22.4' }, async ({ page }) => {
   await seed(page)
   const click = (name: string) => button(page, name).click()
   const dialog = (name: string) => page.getByRole('dialog', { name, exact: true })
@@ -882,9 +903,11 @@ test('Этап 17. Выручка, поиск, все страницы, карт
   await expect(page.getByLabel('Представление журнала')).toHaveValue('sales')
   const totals = page.getByLabel('Итоги всех страниц')
   await expect(totals).toContainText('4 605 ₽')
+  await reportScreen(rows, 'sales', page.getByLabel('Поиск по журналу'), button(page, 'Фильтры'),
+    button(page, 'Сверить весь день'), button(page, '← Назад'))
   const first = await totals.innerText()
   await page.getByLabel('Записей на странице').selectOption('25')
-  const mobile = test.info().project.name === 'mobile'
+  const mobile = await phoneJournal(page)
   await click(mobile ? 'Загрузить ещё' : 'Далее')
   await expect(rows.getByRole('button', { name: /receipt_001/ })).toBeVisible()
   expect(await totals.innerText()).toBe(first)
@@ -892,6 +915,9 @@ test('Этап 17. Выручка, поиск, все страницы, карт
   await search.fill('  МоЛ ')
   await expect(rows.getByRole('button', { name: /День 1.*Продажа/ }).first()).toContainText('Молоко')
   await expect(totals).toContainText('Выручка периода')
+  if (test.info().config.metadata.screenStep === '22.4') {
+    for (const amount of ['450 ₽', '630 ₽', '4 605 ₽']) await expect.soft(totals).toContainText(amount)
+  }
   await search.scrollIntoViewIfNeeded()
   await screen(page, 'search17')
   await search.fill('receipt_001')
@@ -899,12 +925,15 @@ test('Этап 17. Выручка, поиск, все страницы, карт
   const receipt = page.getByRole('dialog', { name: /^Продажа · op_/ })
   await expect(receipt).toContainText('Валовая прибыль')
   await expect(receipt).toContainText('visit_')
+  await reportScreen(receipt, 'receipt', receipt.getByRole('button', { name: '← Назад' }))
   await screen(page, 'card17')
   await receipt.getByRole('button', { name: '← Назад' }).click()
   await expect(search).toHaveValue('receipt_001')
   await click('Сверить весь день')
   await expect(dialog('Проверка баланса')).toContainText('Все пять проверок пройдены')
   await expect(dialog('Проверка баланса')).toContainText('8 355 ₽')
+  await reportScreen(dialog('Проверка баланса'), 'day-audit',
+    dialog('Проверка баланса').getByRole('button', { name: '← Назад' }))
   await screen(page, 'audit17')
   await dialog('Проверка баланса').getByText('По товарам и источникам').click()
   await expect(dialog('Проверка баланса')).toContainText('Молоко · под реализацию')
@@ -924,7 +953,7 @@ test('Этап 17. Выручка, поиск, все страницы, карт
   await expect(page.getByLabel('Период отчёта')).toHaveValue('yesterday')
 })
 
-test('Этап 17. Группа поставок, пустой поиск, фильтры, обновление и сохранение', async ({ page }) => {
+test('Этап 17. Группа поставок, пустой поиск, фильтры, обновление и сохранение', { tag: '@22.4' }, async ({ page }) => {
   const click = (name: string) => button(page, name).click()
   await click('Начать игру')
   await morning(page)
@@ -937,6 +966,7 @@ test('Этап 17. Группа поставок, пустой поиск, фи�
   await list.getByRole('button', { name: /supply_002/ }).click()
   const card = page.getByRole('dialog', { name: 'Закупка · op_003' })
   await expect(card).toContainText('Связанные операции · -1 920 ₽')
+  await reportScreen(card, 'linked-supplies', card.getByRole('button', { name: '← Назад' }))
   await screen(page, 'group17')
   await card.getByRole('button', { name: /supply_001/ }).click()
   await expect(page.getByRole('dialog', { name: 'Закупка · op_002' })).toContainText('300 ₽')
@@ -944,12 +974,14 @@ test('Этап 17. Группа поставок, пустой поиск, фи�
   await page.keyboard.press('Escape')
   await page.getByLabel('Поиск по журналу').fill('нет такого товара')
   await expect(list).toContainText('Записей нет')
+  await reportScreen(list, 'empty-search', button(page, 'Сбросить'))
   await click('Сбросить')
   await click('Фильтры')
   await click('Молоко')
   await click('Хлеб')
   await click('Игрок')
   await expect(summary).toContainText('2 / 2')
+  await reportScreen(list, 'filters')
   await screen(page, 'filters17')
   await click('Хлеб ×')
   await click('Фильтры')
@@ -965,6 +997,74 @@ test('Этап 17. Группа поставок, пустой поиск, фи�
   await click('Финансы')
   await click('Журнал →')
   await expect(list).toContainText('Изменение цены')
+})
+
+test('П318. Три страницы продаж, итог выборки и возврат из чека к той же строке', { tag: '@22.4' }, async ({ page }) => {
+  test.setTimeout(110000)
+  await seed(page)
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  const { game } = await growKiosk(page)
+  const size = 25
+  expect(game.paidReceiptCount).toBeGreaterThanOrEqual(3 * size)
+  const period = page.getByLabel('Период отчёта')
+  await period.selectOption('all')
+  await expect(page.getByText('Дни 1–' + game.day + ' включительно', { exact: false })).toBeVisible()
+  await button(page, 'Выручка →').click()
+  const journal = page.getByRole('dialog', { name: 'Журнал', exact: true })
+  const view = journal.getByLabel('Представление журнала')
+  const limit = journal.getByLabel('Записей на странице')
+  const totals = journal.getByLabel('Итоги всех страниц')
+  const rows = journal.getByRole('button', { name: /receipt_\d+/ })
+  const mobile = await phoneJournal(page)
+  await limit.selectOption(String(size))
+  await button(page, 'Фильтры').click()
+  await button(page, 'Покупатель').click()
+  await button(page, 'Фильтры').click()
+  await expect(totals).toContainText('Сумма чеков · ' + game.paidReceiptCount)
+  const allTotals = await totals.innerText()
+  // Сопоставляем весь видимый набор с независимой нумерацией оплаченных чеков.
+  const receipts = Array.from({ length: 3 * size }, (_, i) =>
+    'receipt_' + String(game.paidReceiptCount - i).padStart(3, '0'))
+  const ids = () => rows.evaluateAll(nodes => nodes.map(node => node.textContent?.match(/receipt_\d+/)?.[0]))
+  const next = button(page, mobile ? 'Загрузить ещё' : 'Далее')
+  for (let n = 1; n <= 3; n++) {
+    if (n > 1) await next.click()
+    const expected = receipts.slice(mobile ? 0 : (n - 1) * size, n * size)
+    await expect.poll(ids).toEqual(expected)
+    expect(await totals.innerText()).toBe(allTotals)
+    if (!mobile) await expect(journal.getByText('Страница ' + n, { exact: true })).toBeVisible()
+  }
+  const id = receipts[2 * size + 10]!
+  const row = journal.getByRole('button', { name: new RegExp(id + '\\b') })
+  await row.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  const position = () => row.evaluate(node => node.getBoundingClientRect().top)
+  const top = await position()
+  const scroll = await journal.evaluate(node => node.scrollTop)
+  await reportScreen(journal, 'before-receipt', row)
+  await row.click()
+  const card = page.getByRole('dialog', { name: /^Продажа · op_/ })
+  await expect(card).toContainText(id)
+  const back = card.getByRole('button', { name: '← Назад' })
+  await reportScreen(card, 'page-three-receipt', back)
+  await back.click()
+  await expect(card).toHaveCount(0)
+  await reportScreen(journal, 'after-receipt', row)
+  expect.soft(Math.abs(await position() - top)).toBeLessThanOrEqual(1)
+  expect.soft(await journal.evaluate(node => node.scrollTop)).toBe(scroll)
+  await expect(view).toHaveValue('sales')
+  await expect(limit).toHaveValue(String(size))
+  await expect(button(page, 'Покупатель ×')).toBeVisible()
+  await expect(journal).toContainText('Дни 1–' + game.day)
+  expect(await totals.innerText()).toBe(allTotals)
+  expect(await ids()).toEqual(mobile ? receipts : receipts.slice(2 * size))
+  if (!mobile) {
+    await expect(journal.getByText('Страница 3', { exact: true })).toBeVisible()
+    await button(page, 'Назад').click()
+    await expect.poll(ids).toEqual(receipts.slice(size, 2 * size))
+  }
+  await button(page, '← Назад').click()
+  await expect(period).toHaveValue('all')
 })
 
 test('Этап 17. Копейка расхождения оставляет журнал доступным и блокирует списание', async ({ page }) => {
@@ -2169,7 +2269,7 @@ test('18.4. П110–П112. Корзины, четыре очереди, общи
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('18.5. Перевод, откат, журнал, сравнение за период и сверка обеих касс', { tag: '@22.2' }, async ({ page }) => {
+test('18.5. Перевод, откат, журнал, сравнение за период и сверка обеих касс', { tag: ['@22.2', '@22.4'] }, async ({ page }) => {
   const { click, run, snapshot } = await reachNetwork(page, true)
   const esc = () => page.keyboard.press('Escape')
   const launch = () => click('Перевод между магазинами')
@@ -2225,6 +2325,7 @@ test('18.5. Перевод, откат, журнал, сравнение за п
   await click('Обе стороны перевода →')
   const card = page.getByRole('dialog', { name: /^Списание по переводу/ })
   await expect(card).toContainText('Получатель № 2')
+  await reportScreen(card, 'transfer-detail', card.getByRole('button', { name: '← Назад' }))
   await screen(page, 'pair18-5')
   await card.getByRole('button', { name: /Зачисление по переводу/ }).click()
   await expect(page.getByRole('dialog', { name: /^Зачисление по переводу/ })).toContainText('Отправитель № 1')
@@ -2247,12 +2348,15 @@ test('18.5. Перевод, откат, журнал, сравнение за п
   await select.selectOption('network')
   await expect(compare).not.toContainText('нет торговых дней')
   await compare.evaluate(element => element.scrollIntoView({ block: 'start' }))
+  await reportScreen(compare, 'comparison')
   await screen(page, 'compare18-5')
   await click('Конверсия +')
   await expect(compare).toContainText('× 100%')
   await click('Конверсия −')
   await compare.getByRole('button', { name: /^Выручка · Магазин № 2/ }).click()
   await expect(page.getByLabel('Точка журнала')).toHaveValue('store_002')
+  await reportScreen(page.getByRole('dialog', { name: 'Журнал', exact: true }), 'second-sales',
+    page.getByLabel('Точка журнала'), page.getByLabel('Поиск по журналу'), button(page, 'Фильтры'))
   await esc()
   await select.selectOption('all')
   await expect(compare.getByRole('heading', { name: /Сравнение · дни 1–/ })).toBeVisible()
@@ -2262,6 +2366,7 @@ test('18.5. Перевод, откат, журнал, сравнение за п
   await click('Сверить точки и сеть')
   const audit = page.getByRole('dialog', { name: 'Проверка баланса' })
   await expect(audit).toContainText('Обе точки и сеть сверены')
+  await reportScreen(audit, 'network-audit', audit.getByRole('button', { name: '← Назад' }))
   await expect(audit.getByRole('alert')).toHaveCount(0)
   await screen(page, 'audit18-5')
   await esc()
