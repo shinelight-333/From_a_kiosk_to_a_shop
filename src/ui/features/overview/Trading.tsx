@@ -16,18 +16,19 @@ const reasons: Record<string, string> = {
   out_of_stock: 'Нет товара', price_refusal: 'Слишком дорого',
   sold: 'Продано', cancelled: 'Без основного товара', partial: 'Не хватило запаса',
 }
-export function Popup({ title, children, close, cancel = 'Закрыть', busy }: {
-  title: string, children: ReactNode, close: () => void, cancel?: string, busy?: boolean
+export function Popup({ title, children, close, cancel = 'Закрыть', busy, primary }: {
+  title: string, children: ReactNode, close: () => void, cancel?: string, busy?: boolean, primary?: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
+  const dismiss = <button className={s.light} disabled={busy} onClick={close}>{cancel}</button>
   return <dialog ref={ref} className={s.popup} aria-label={title} onCancel={e => {
     e.preventDefault()
     if (!busy) close()
   }}>
     <h2>{title}</h2>
     {children}
-    <button className={s.light} disabled={busy} onClick={close}>{cancel}</button>
+    {primary ? <div className={s.popupActions}>{primary}{dismiss}</div> : dismiss}
   </dialog>
 }
 
@@ -198,10 +199,14 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
     select={speed => command({ name: 'set_game_speed', speed })}>
     <button disabled={disabled || !!busy} onClick={finish}>Завершить день</button>
   </SpeedBar>
+  const actions = <div className={s.actions}>
+    <button className={s.light} onClick={() => inspect(-1)}>{game.isStore ? 'Отделы' : 'Остатки'}</button>
+    <button className={s.light} onClick={() => { setSelected(last); setDetail('history') }}>История визитов</button>
+  </div>
   return <main className={s.root} data-store={game.isStore} data-network={!!network}>
     <header className={s.bar}><h1>{network?.overview ? 'Сеть' : game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
     {network?.navigation}
-    {network?.overview ?? <div className={s.grid}>
+    {network?.overview ? <>{controls}{network.overview}</> : <div className={s.grid}>
       <section className={s.scene} aria-label={game.isStore ? 'Зал магазина' : 'Улица у ларька'}>
         <div className={s.top}>
           <b>{busy || (isPaused ? 'На паузе · ×' + speed : game.isStore ? 'В зале' : 'У прилавка')}</b>
@@ -224,7 +229,8 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
           <div>{game.isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(game.cashBalance)}</strong></div>
           <div>Выручка<strong>{money(game.revenue)}</strong></div>
         </div>
-        {!network && controls}
+        {controls}
+        {network && actions}
         <div className={s.time}>
           <strong>{clock(gameTimeMs)} из 02:00</strong><span>Визиты {history.length} из {total}</span>
         </div>
@@ -256,10 +262,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
           </button>
           <section className={s.stock}><h2>Остатки</h2>{shelves}</section>
         </>}
-        <div className={s.actions}>
-          <button className={s.light} onClick={() => inspect(-1)}>{game.isStore ? 'Отделы' : 'Остатки'}</button>
-          <button className={s.light} onClick={() => { setSelected(last); setDetail('history') }}>История визитов</button>
-        </div>
+        {!network && actions}
       </aside>
       <button className={s.last} disabled={!last} onClick={() => last && setDetail(last)}>
         <span>{game.second && last && (last.storeId === 'store_002' ? 'Магазин 2 · ' : 'Магазин 1 · ')}{last?.route && 'Касса ' + (last.route.lane + 1) + ' · '}
@@ -267,7 +270,6 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
             'Последний визит'}</span><strong>{last ? result(last) : 'Ждём первого покупателя'}</strong>
       </button>
     </div>}
-    {network && controls}
     {detail === 'finish' && <Popup title="Завершить день?" close={close} busy={!!busy}
       cancel={resume ? 'Вернуться к торговле' : 'Остаться на паузе'}>
       <p>На паузе · {processed} из {planned}. Осталось визитов — {planned - processed}.</p>

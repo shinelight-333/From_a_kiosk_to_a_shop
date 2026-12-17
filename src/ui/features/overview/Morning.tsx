@@ -71,9 +71,10 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
   const [department, inspect] = useState<number>()
   const [rules, configure] = useState<ProductId | 'list'>()
   const [notice, setNotice] = useState('')
+  const inCatalog = !!catalog || (!!network && network.section !== 'hall')
   useLayoutEffect(() => {
-    if (!network && !catalog) window.scrollTo(0, 0)
-  }, [catalog, network])
+    if (!inCatalog) window.scrollTo(0, 0)
+  }, [inCatalog])
   function delivered(items: CartItem[]) {
     const groups = [...new Set(items.map(i => i.supplierId))]
     setNotice('Поставка принята · ' + groups.map(key => {
@@ -91,7 +92,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
     if (network) network.change(pricing ? 'prices' : 'buy')
     else show({ index, pricing })
   }
-  if (catalog || (network && network.section !== 'hall')) return <>
+  if (inCatalog) return <>
     {network?.navigation}
     <Catalog game={snapshot} focus={catalog?.index ?? -1} pricing={catalog?.pricing ?? network?.section === 'prices'}
       close={() => { show(undefined); network?.change('hall') }} delivered={delivered} command={command}
@@ -123,7 +124,6 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
         </li>
       ))}
     </ul>
-    {network?.neighbor}
     {snapshot.recovery && <small>Свой запас + под реализацию</small>}
   </>
   return (
@@ -164,10 +164,8 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
             <div>{isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(cashBalance)}</strong></div>
             <div>Содержание<strong>{money(dailyMaintenance)} / день</strong></div>
           </div>
-          {network && shelves}
           <Goal stocked={stocked} />
           {notice && <small role="status">{notice}</small>}
-          {network && isStore && !rules && <Notices />}
           {!stocked && cashBalance >= 2000 && cashBalance < 3000 && <button className={styles.secondary}
             disabled={disabled} onClick={() => {
               if (snapshot.cart.some(i => i.productId === 'water')) return open()
@@ -185,8 +183,9 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           </div>
           {(stocked > 0 || snapshot.second) && <button className={styles.action} disabled={disabled} onClick={() =>
             command({ name: 'start_trading' })}>{snapshot.second ? 'Начать торговлю в сети' : 'Начать торговлю'} <span aria-hidden="true">→</span></button>}
-          {!network && isStore && !rules && <Notices />}
-          {!network && shelves}
+          {network?.neighbor}
+          {isStore && !rules && <Notices />}
+          {shelves}
         </section>
       </main>
     </>

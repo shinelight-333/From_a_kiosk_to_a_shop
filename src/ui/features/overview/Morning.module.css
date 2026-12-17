@@ -67,10 +67,9 @@
   font-size: 1.125rem;
 }
 .panel .goal { display: none; }
-.screen[data-network=false] .cash { margin-bottom: .85rem; }
-.screen[data-network=false] .stock { margin-bottom: 0; }
-.screen[data-network=false] .stock li { flex-wrap: wrap; }
-.screen[data-network=false] .stock li > span { overflow-wrap: anywhere; }
+.cash { margin-bottom: .85rem; }
+.stock li { flex-wrap: wrap; }
+.stock li > span { overflow-wrap: anywhere; }
 .cash {
   color: var(--muted);
   align-items: start;
@@ -84,7 +83,7 @@
 .heading { margin: 1.2rem 0 .5rem; }
 .heading span { font-size: .9em; font-weight: 700; color: var(--muted); }
 .heading h2 { font-size: 1.55rem; }
-.stock { list-style: none; padding: 0; margin-bottom: 1rem; }
+.stock { list-style: none; padding: 0; }
 .stock li { min-height: clamp(3.3rem, 6.2svh, 5rem); }
 .stock li + li { border-top: 1px solid var(--line); }
 .stock li > span { margin-left: auto; color: var(--muted); font-size: .95em; }
@@ -129,8 +128,8 @@
 .screen[data-store=true] .buttons .action { width:auto }
 .scene { position:relative }
 .skip { position:absolute; top:.8rem; right:1rem; background:var(--ink); padding:.65rem; font-size:.85rem }
-.screen[data-network=false] .scene:has(> .skip) .caption { padding-right: 10rem; }
-.screen[data-network=false] .skip { top: 1.65rem; min-height: 44px; }
+.scene:has(> .skip) .caption { padding-right: 10rem; }
+.scene > .skip { top: 1.65rem; min-height: 44px; }
 
 @media (max-width: 65rem) {
   .goal span { display: none; }
@@ -143,15 +142,15 @@
   .section, .caption, .scene .goal, .units { display: none; }
   .screen { display: block; min-height: 0; }
   .scene { padding: 0; }
-  .screen[data-network=false] .scene:has(> .skip) {
+  .scene:has(> .skip) {
     flex-direction: row;
     justify-content: center;
     align-items: center;
     gap: .5rem;
     padding-inline: .5rem;
   }
-  .screen[data-network=false] .skip { position: static; flex: 0 0 6.8rem; }
-  .screen[data-network=false] .art { min-width: 0; }
+  .scene > .skip { position: static; flex: 0 0 6.8rem; }
+  .art { min-width: 0; }
   .art { max-width: min(29rem, 38svh); }
   .screen[data-store=true] .art { max-width: min(26rem, 29svh); }
   .screen[data-store=true] .stock { row-gap:.42rem; }
@@ -190,9 +189,8 @@
   .screen[data-store=false]:has(.buttons + .action) .stock { row-gap: .4rem; }
   .panel { padding-block: .9rem; }
   .panel .goal { margin: 0 0 .65rem; }
-  .stock { margin-bottom: .75rem; }
   .action { padding: .9rem; }
-  .screen[data-network=false] .cash { margin-bottom: .65rem; }
+  .cash { margin-bottom: .65rem; }
   .screen[data-network=false] .buttons button { min-height: 44px; padding-block: .65rem; }
   .screen[data-network=false] .panel > .action { margin-top: .4rem; padding: .75rem 2.5rem; }
 }
@@ -208,8 +206,11 @@
 }
 .screen[data-network=true] { min-height:calc(100svh - 12rem) }
 .screen[data-network=true] .goal { display:none }
-.screen[data-network=true] .stock { margin-bottom:.45rem }
-.screen[data-network=true] .buttons { margin-top:.6rem }
+.screen[data-network=true] .panel > .action { margin-bottom:.45rem }
+@media (min-width:50.01rem) {
+  .screen[data-network=true] .scene { justify-content:flex-start }
+  .screen[data-network=true] .art { margin-top:clamp(1rem, 5svh, 4rem) }
+}
 @media (max-width:50rem) {
   .screen[data-network=true] { min-height:0 }
   .screen[data-network=true] .panel { padding:.6rem .9rem }
@@ -219,6 +220,7 @@
   .screen[data-network=true] .stock li { min-height:2.2rem }
   .screen[data-network=true] .stock { row-gap:.25rem }
   .screen[data-network=true] .heading { margin:.4rem 0 }
-  .screen[data-network=true] .buttons button { padding:.75rem .4rem }
+  .screen[data-network=true] .buttons { gap:.3rem }
+  .screen[data-network=true] .buttons button { padding:.7rem .32rem }
   .screen[data-network=true] .action { font-size:1rem; padding:.8rem 1.8rem }
 }

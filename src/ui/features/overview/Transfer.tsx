@@ -52,7 +52,9 @@ export function Transfer({ game, disabled, command, suggestedAmount, reverse = f
     <button className={s.launch} onClick={() => {
       change(reverse); edit(suggestedAmount ? String(suggestedAmount / 100) : ''); fail(''); finish(undefined); open(true)
     }}>{suggestedAmount ? 'Подготовить перевод на ' + money(suggestedAmount) : 'Перевод между магазинами'}</button>
-    {opened && <Popup title="Перевод между магазинами" close={() => open(false)} busy={busy} cancel={done ? 'Готово' : 'Отмена'}>
+    {opened && <Popup title="Перевод между магазинами" close={() => open(false)} busy={busy} cancel={done ? 'Готово' : 'Отмена'}
+      primary={!done && <button className={s.submit} disabled={!valid || busy || disabled} onClick={submit}>
+        {busy ? 'Переводим…' : 'Перевести ' + label}</button>}>
       <div className={s.transfer}>
         {done ? <section className={s.success}>
           <strong role="status">Переведено {done.label}</strong>
@@ -83,8 +85,6 @@ export function Transfer({ game, disabled, command, suggestedAmount, reverse = f
           money(Math.min(game.withdrawalLimit, from.cashBalance - (done ? 0 : sum)))
         }, из № {recipient} до {money(Math.min(game.withdrawalLimit, to.cashBalance + (done ? 0 : sum)))}.</small>}
         <small>Прибыль, личный баланс и общий лимит вывода сохраняются.</small>
-        {!done && <button className={s.submit} disabled={!valid || busy || disabled} onClick={submit}>
-          {busy ? 'Переводим…' : 'Перевести ' + label}</button>}
       </div>
     </Popup>}
   </>

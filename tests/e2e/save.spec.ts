@@ -23,19 +23,26 @@ async function firstScreen(page: Page, name: string, ...actions: string[]) {
   // Playwright сам прокручивает страницу перед нажатием. Проверяем её до клика.
   expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 0])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const overlapsScene = await button(page, 'Пропустить показ').evaluateAll(([skip]) => {
+  expect(await skipOverlapsScene(page)).toBe(false)
+  await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
+}
+
+function skipOverlapsScene(page: Page) {
+  return button(page, 'Пропустить показ').evaluateAll(([skip]) => {
     const scene = document.querySelector('canvas')?.getBoundingClientRect()
     const control = skip?.getBoundingClientRect()
     return !!scene && !!control && control.left < scene.right && control.right > scene.left &&
       control.top < scene.bottom && control.bottom > scene.top
   })
-  expect(overlapsScene).toBe(false)
-  await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
 }
 
 // До автопрокрутки при клике проверяем также перекрытие закреплёнными панелями.
 async function networkScreen(page: Page, name: string, ...actions: Locator[]) {
   if (test.info().config.metadata.screenStep !== '22.2') return
+  if (name === 'second-morning') {
+    expect.soft(await page.evaluate(() => [scrollX, scrollY]), name).toEqual([0, 0])
+    expect.soft(await skipOverlapsScene(page), name).toBe(false)
+  }
   await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name).toBe(true)
   for (const action of actions) {
@@ -2060,8 +2067,10 @@ test('18.4. П110–П112. Корзины, четыре очереди, общи
   await click('Закупка')
   await expect(page.locator('#qty-milk')).toHaveValue('7')
   await click('Сеть')
+  const cards = [1, 2].map(i => page.getByRole('article', { name: 'Магазин № ' + i }))
   await networkScreen(page, 'network-morning', button(page, 'Разделы · Магазин № 1'),
-    button(page, 'Разделы · Магазин № 2'), button(page, 'Начать торговлю в сети'))
+    button(page, 'Разделы · Магазин № 2'), button(page, 'Начать торговлю в сети'),
+    ...cards.flatMap(card => [card.locator('strong'), card.getByRole('button', { name: /^В зал/ }), card.locator('button[data-tone]')]))
   await click('Разделы · Магазин № 2')
   await screen(page, 'sections18-4')
   await click('Журнал магазина →')

@@ -94,7 +94,6 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
   const current = points[index]!
   const neighbor = points[other]!
   const charge = evening ? game.accrued : game.dailyMaintenance * 2
-  const state = evening ? 'День закрыт' : morning ? 'Утро' : game.isPaused ? 'Пауза' : 'Торгует'
   function go(id: NetworkMode, next: Section = section) {
     show(undefined)
     change(id === 'network' ? 'hall' : next)
@@ -112,24 +111,30 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
   const nav = <nav aria-label="Режим просмотра" className={s.nav}>
     {(['network', FIRST, SECOND] as const).map((id, i) => <button key={id}
       aria-pressed={mode === id} onClick={() => go(id)}>{i ? 'Магазин № ' + i : 'Сеть'}</button>)}
-    <strong>2 магазина · {trading ? clock(game.gameTimeMs) + ' из 02:00' : 'День ' + game.day}</strong>
+    <strong className={trading && overview ? s.timer : undefined}>
+      2 магазина · {trading ? clock(game.gameTimeMs) + ' из 02:00' : 'День ' + game.day}
+    </strong>
   </nav>
 
   const summary = <section className={s.board} aria-label="Обзор сети">
     <div className={s.totals}>
-      <strong>2 магазина · {trading ? clock(game.gameTimeMs) : state}</strong>
-      <Stat label="В кассах" value={money(game.cashBalance + game.second!.cashBalance)} />
-      <Stat label="Запасы" value={money(points[0]!.value + points[1]!.value)} />
-      <Stat label="Выручка" value={money(game.revenue)} />
-      <Stat label="Валовая прибыль" value={money(game.grossProfit)} />
-      <Stat label="Содержание" value={money(charge)} />
-      <Stat label={evening ? 'Результат' : 'Итог дня'} value={money(game.grossProfit - charge)} />
-      <Stat label="Личные деньги" value={money(game.personalBalance)} />
+      <div className={s.balances}>
+        <Stat label="В кассах сети" value={money(game.cashBalance + game.second!.cashBalance)} />
+        <Stat label="Содержание за день" value={money(charge)} />
+      </div>
+      <div className={s.metrics}>
+        <Stat label="Запасы" value={money(points[0]!.value + points[1]!.value)} />
+        <Stat label="Выручка" value={money(game.revenue)} />
+        <Stat label="Валовая прибыль" value={money(game.grossProfit)} />
+        <Stat label={evening ? 'Результат' : 'Итог дня'} value={money(game.grossProfit - charge)} />
+        <Stat label="Личные деньги" value={money(game.personalBalance)} />
+      </div>
     </div>
-    {!evening && <Notices />}
-    {morning && <div className={s.automation}>
-      <button onClick={() => configure('network')}>Автозакупки сети · Включено {points[0]!.active + points[1]!.active}</button>
-      <AdaptationButton game={game} />
+    {morning && <div className={s.launch}>
+      <button disabled={disabled} onClick={() => command({ name: 'start_trading' })}>
+        Начать торговлю в сети <span aria-hidden="true">→</span>
+      </button>
+      <span>Общий день начнётся в обоих магазинах.</span>
     </div>}
     <div className={s.cards}>
       {([0, 1] as const).map(i => {
@@ -139,14 +144,15 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
         return <article key={i} className={s.card} aria-label={point.title}>
           <div className={s.head}>
             <button onClick={open} aria-label={'Разделы · ' + point.title}>{storefront(!!i)}{point.title} ›</button>
-            <b>{state}</b>
+            <strong><span>Касса · </span>{money(point.snapshot.cashBalance)}</strong>
           </div>
+          <div className={s.availability}>В наличии <b>{point.stocked} из 10</b></div>
           <div className={s.stats}>
-            <Stat label="Касса" value={money(point.snapshot.cashBalance)} />
-            <Stat label="Запасы" value={money(point.value)} />
-            <Stat label="Выручка" value={money(point.activity.revenue)} />
-            <Stat label="Валовая прибыль" value={money(point.activity.gross)} />
-            <Stat label="В наличии" value={point.stocked + ' из 10'} />
+            <Stat label="Стоимость запасов" value={money(point.value)} />
+            {!morning && <>
+              <Stat label="Выручка" value={money(point.activity.revenue)} />
+              <Stat label="Валовая прибыль" value={money(point.activity.gross)} />
+            </>}
             <Stat label="Активные правила" value={point.active} />
           </div>
           {trading && <progress aria-label={'Визиты · ' + point.title} value={point.visits.length} max={point.total} />}
@@ -161,6 +167,11 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
         </article>
       })}
     </div>
+    {!evening && <Notices />}
+    {morning && <div className={s.automation}>
+      <button onClick={() => configure('network')}>Автозакупки сети · Включено {points[0]!.active + points[1]!.active}</button>
+      <AdaptationButton game={game} />
+    </div>}
   </section>
 
   const aside = <button className={s.neighbor} data-tone={neighbor.alerts[0]!.tone}
@@ -224,8 +235,6 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
       {aside}
     </div>}</> : morning ? overview ? <div className={s.morning}>
       {navigation}{controls}{summary}
-      <footer><button disabled={disabled} onClick={() => command({ name: 'start_trading' })}>
-        Начать торговлю в сети</button></footer>
     </div> : <Morning key={mode} snapshot={current.snapshot} controls={controls} Scene={Scene}
       command={send} disabled={disabled} demo={() => {}} network={{ business: game, navigation, neighbor: aside, section, change,
         greeted, dismiss: () => dismiss(true) }} /> :
