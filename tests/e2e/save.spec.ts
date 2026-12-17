@@ -54,7 +54,8 @@ async function morning(page: Page) {
 
 async function screen(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const viewportOnly = name.endsWith('18-5') || name.endsWith('18-4') || name.endsWith('18-3') || name.endsWith('18-2') || ['progress18', 'confirm18', 'welcome18'].includes(name) ||
+  const viewportOnly = ['shop18-7', 'recipient18-7', 'confirm18-7', 'progress18', 'confirm18', 'welcome18'].includes(name) ||
+    name.endsWith('18-5') || name.endsWith('18-4') || name.endsWith('18-3') || name.endsWith('18-2') ||
     name.endsWith('17') || ['catalog16', 'period16', 'withdraw16', 'personal16'].includes(name)
   await page.screenshot({ path: test.info().outputPath(name + '.png'), fullPage: !viewportOnly })
 }
@@ -1507,6 +1508,130 @@ test('18.5. Перевод, откат, журнал, сравнение за п
   await send.click()
   await expect(dialog).toContainText('Переведено')
   expect((await snapshot()).second).toMatchObject({ cashBalance: 70000, maintenanceDebt: 70000 })
+})
+
+type Snapshot = import('../../src/contracts/economy').GameSnapshot
+
+// Расходуем запас и оплачиваем содержание в обычной игре, без правки IndexedDB.
+async function reachBankruptcy(page: Page, snapshot: () => Promise<Snapshot>) {
+  let state = await snapshot()
+  for (let d = 0; d < 36 && !state.bankrupt; d++) {
+    const commands = state.phase === 'evening' ? ['next_morning', 'start_trading', 'finish_trading'] :
+      ['start_trading', 'finish_trading']
+    for (const name of commands) {
+      expect(await ask(page, name, {}, 'cmd_stop_' + d + '_' + name)).toMatchObject({
+        type: 'commit_batch', payload: { commandResult: { status: 'accepted' } },
+      })
+    }
+    state = await snapshot()
+  }
+  expect(state.bankrupt).toBe(true)
+  await expect(page.getByRole('heading', { name: 'Банкротство' })).toBeVisible()
+  await expect(button(page, 'Следующее утро')).toHaveCount(0)
+  await page.reload()
+  await expect(button(page, 'Товар под реализацию')).toBeVisible()
+  expect(await snapshot()).toEqual(state)
+  return state
+}
+
+test('18.7. П119, П319–П322. Магазин, возврат, ожидание и повторная партия', async ({ page }) => {
+  const { game, snapshot } = await reachStore(page)
+  test.setTimeout(180000)
+  const click = (name: string) => button(page, name).click()
+  await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_shop_stop')
+  const stopped = await reachBankruptcy(page, snapshot)
+  await click('Новая игра')
+  await click('Отмена')
+  expect(await snapshot()).toEqual(stopped)
+  await click('Товар под реализацию')
+  const offer = page.getByRole('dialog', { name: 'Товар под реализацию' })
+  await expect(offer).toContainText('8 085')
+  await expect(offer).toContainText('5 445')
+  await expect(offer).toContainText('2 640')
+  await screen(page, 'shop18-7')
+  await click('Принять 100 шт. в магазин')
+  await click('Следующее утро')
+  await expect(button(page, 'Вернуть остаток')).toBeVisible()
+  const first = await snapshot()
+  expect(first.recovery!.items.reduce((sum, i) => sum + i.quantity, 0)).toBe(100)
+  await click('Вернуть остаток')
+  await click('Подтвердить возврат')
+  await expect(button(page, 'Дождаться следующего утра')).toBeVisible()
+  await screen(page, 'waiting18-7')
+  await click('Дождаться следующего утра')
+  await click('Подтвердить ожидание')
+  await expect(button(page, 'Товар под реализацию')).toBeVisible()
+  expect(await snapshot()).toMatchObject({ day: first.day + 1, accrued: 0, cashBalance: first.cashBalance,
+    maintenanceDebt: first.maintenanceDebt, recovery: { grace: 2 }, bankrupt: true })
+  await click('Товар под реализацию')
+  await click('Принять 100 шт. в магазин')
+  await expect(button(page, 'Вернуть остаток')).toBeVisible()
+  await page.reload()
+  await expect(button(page, 'Вернуть остаток')).toBeVisible()
+  expect((await snapshot()).recovery!.batchId).not.toBe(first.recovery!.batchId)
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
+test('18.7. П69, П71, П120. Банкротство сети, выбор второй точки, цены и расчёты после загрузки', async ({ page }) => {
+  const { click, run, snapshot } = await reachNetwork(page, true)
+  test.setTimeout(240000)
+  const stopped = await reachBankruptcy(page, snapshot)
+  await expect(page.getByText('Сеть остановлена')).toBeVisible()
+  await screen(page, 'stop18-7')
+  await click('Товар под реализацию')
+  const dialog = page.getByRole('dialog', { name: 'Товар под реализацию' })
+  await expect(dialog).toContainText('14 685')
+  await expect(dialog).toContainText('9 900')
+  await expect(dialog).toContainText('4 785')
+  const radios = dialog.getByRole('radio')
+  await expect(radios).toHaveCount(2)
+  await expect(radios.nth(stopped.maintenanceDebt <= stopped.second!.maintenanceDebt ? 0 : 1)).toBeChecked()
+  await radios.first().check()
+  await expect(button(page, 'Принять 180 шт. в магазин № 1')).toBeVisible()
+  await radios.last().check()
+  await expect(dialog).not.toContainText('Пока нет данных')
+  await screen(page, 'recipient18-7')
+  await click('Отмена')
+  expect(await snapshot()).toEqual(stopped)
+  await click('Товар под реализацию')
+  await radios.last().check()
+  const confirm = button(page, 'Принять 180 шт. в магазин № 2')
+  await confirm.scrollIntoViewIfNeeded()
+  await expect(confirm).toBeInViewport({ ratio: 1 })
+  await screen(page, 'confirm18-7')
+  await confirm.click()
+  await expect(button(page, 'Следующее утро')).toBeVisible()
+  const accepted = await snapshot()
+  expect(accepted).toMatchObject({ cashBalance: stopped.cashBalance, second: stopped.second,
+    personalBalance: stopped.personalBalance, maintenanceDebt: stopped.maintenanceDebt, achievements: stopped.achievements,
+    recovery: { storeId: 'store_002', grace: 2 }, bankrupt: false })
+  expect(accepted.recovery!.items.reduce((sum, i) => sum + i.quantity, 0)).toBe(180)
+  await click('Следующее утро')
+  await page.locator('summary').filter({ hasText: 'Остатки партии и цены' }).click()
+  const price = page.getByLabel('Цена · Молоко', { exact: true })
+  await price.fill('80,99')
+  await expect(button(page, 'Сохранить · Молоко')).toBeDisabled()
+  await price.fill('81')
+  await click('Сохранить · Молоко')
+  await expect.poll(async () => (await snapshot()).recovery!.items.find(i => i.productId === 'milk')?.price).toBe(8100)
+  await page.reload()
+  await expect(button(page, 'Вернуть остаток')).toBeVisible()
+  const saved = await snapshot()
+  expect(saved.recovery!.items.find(i => i.productId === 'milk')?.price).toBe(8100)
+  await run('start_trading', {}, 'aid_start')
+  await run('finish_trading', {}, 'aid_close')
+  await expect(page.getByText('Льготный день · начислено 0 ₽')).toBeVisible()
+  const result = await snapshot()
+  expect(result).toMatchObject({ accrued: 0, recovery: { storeId: 'store_002', grace: 1 } })
+  expect(result.revenue).toBeGreaterThan(0)
+  const report = (await ask(page, 'get_period_report', { start: result.day, end: result.day })).payload
+  expect(report).toMatchObject({ verified: true, stores: [{ revenue: 0, supplierPayments: 0 },
+    { revenue: result.revenue, supplierPayments: result.costOfGoodsSold }] })
+  await page.reload()
+  await expect(page.getByText('Льготный день · начислено 0 ₽')).toBeVisible()
+  expect(await snapshot()).toEqual(result)
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+  await screen(page, 'grace18-7')
 })
 
 

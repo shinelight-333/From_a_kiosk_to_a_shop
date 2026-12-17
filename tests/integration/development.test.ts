@@ -567,6 +567,50 @@ it('П123. Граница до копейки, общий капитал без 
   }
 })
 
+it.each([2, 3])('П123–П124. Повторное банкротство сети через %i самостоятельных дня', days => {
+  const game = depletedNetwork()
+  expect(game.command('aid', { name: 'accept_consignment', storeId: FIRST }).status).toBe('accepted')
+  // Прибыль от части партии ровно 3 000 ₽. Во второй точке нет ни товара, ни денег.
+  const sold: [ProductId, number][] = [
+    ['cheese', 12], ['tea', 11], ['eggs', 16], ['milk', 27], ['juice', 15], ['chocolate', 4],
+  ]
+  nextNetwork(game, sold.map(([id, n]) => visit('aid_' + id, [[id, n]])))
+  tradeDay(game)
+  expect(game.command('return', { name: 'return_consignment' }).status).toBe('accepted')
+  expect(game.snapshot()).toMatchObject({ cashBalance: 300000, recovery: null, regularDays: 0,
+    second: { cashBalance: 0, maintenanceDebt: 0 }, netAssets: 300000 })
+  expect(game.command('share', transfer(game, 150000)).status).toBe('accepted')
+
+  // Для раннего банкротства обе точки продают воду с подтверждённым убытком 200 ₽ каждая.
+  const stores = [FIRST, SECOND]
+  nextNetwork(game, days === 2 ? stores.map(storeId => ({
+    ...visit('loss_' + storeId, [['water', 50]]), storeId,
+  })) : [])
+  if (days === 2) for (const storeId of stores) {
+    expect(game.command('buy_' + storeId, { name: 'purchase_products', storeId, items: [
+      { productId: 'water', supplierId: 'city_warehouse', quantity: 50, expectedUnitPrice: 2000 },
+    ] }).status).toBe('accepted')
+    expect(game.command('price_' + storeId, { name: 'set_retail_price', storeId, productId: 'water',
+      price: 1600, confirmLoss: true }).status).toBe('accepted')
+  }
+  tradeDay(game)
+  nextNetwork(game)
+  tradeDay(game)
+  const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  const day = copy.snapshot().day
+  expect(copy.period(day, day)).toMatchObject({ verified: true, accrued: 140000 })
+  expect(copy.period(day, day).verified).toBe(true)
+  expect(copy.snapshot()).toMatchObject({ regularDays: 2, bankrupt: days === 2 })
+  if (days === 3) {
+    nextNetwork(copy)
+    tradeDay(copy)
+  }
+  expect(copy.snapshot()).toMatchObject({ regularDays: days, bankrupt: true })
+  expect(copy.command('again', { name: 'accept_consignment', storeId: SECOND }).status).toBe('accepted')
+  expect(copy.snapshot().recovery).toMatchObject({ storeId: SECOND, grace: days === 3 ? 2 : 0 })
+  expect(copy.reconciliation().ok).toBe(true)
+})
+
 it('П121–П122. При одинаковых продажах третий день меняет долг и результат восстановления', () => {
   const initial = depletedNetwork().progress().day
   // Контрольное начальное состояние для сравнения двух сроков погашения долга.
