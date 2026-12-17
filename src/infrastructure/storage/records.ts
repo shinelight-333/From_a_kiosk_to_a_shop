@@ -93,6 +93,11 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     await db.table('commands').add({ gameId, id: command.result.commandId, ...command,
       ...(reason === 'day_closed' ? { systemKey: 'close_day:day_' + day } : {}) })
   }
+  // Результат всего запуска и последнее закрытие подтверждаются одной транзакцией.
+  if (delta.simulationResult) {
+    const record = delta.simulationResult
+    await db.table('commands').add({ gameId, id: record.result.commandId, ...record })
+  }
   if (entries.some(e => e.type === 'adaptation_reset') || delta.demandObservations?.length) {
     if (!delta.adaptationStates?.length) throw new SaveError('corrupt', 'Отсутствуют итоги расчёта спроса.')
     await db.table('adaptationStates').bulkPut(delta.adaptationStates)

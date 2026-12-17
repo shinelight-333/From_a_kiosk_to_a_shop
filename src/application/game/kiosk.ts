@@ -140,17 +140,27 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     return true
   }
 
-  function command(commandId: string, input: PlayerAction, morning?: MorningPlan, saveBeforeChecks = false,
-    simulation?: SimulationStart): CommandResult {
-    // Закрытие фиксирует результат исходного запроса симуляции в той же транзакции.
-    const key = signature(simulation && input.name === 'finish_trading' ? simulation : input)
-    const mode = simulation ? 'simulation' : 'normal'
+  function previousResult(commandId: string, input: PlayerAction | SimulationStart): CommandResult | undefined {
     const previous = commands.get(commandId)
-    if (previous) {
-      if (previous.signature === key) return structuredClone(previous.result)
-      return { status: 'conflict', commandId, processedRevision: current.revision,
-        operationIds: [], reason: 'command_conflict' }
-    }
+    if (!previous) return
+    if (previous.signature === signature(input)) return structuredClone(previous.result)
+    return { status: 'conflict', commandId, processedRevision: current.revision,
+      operationIds: [], reason: 'command_conflict' }
+  }
+
+  async function saveSimulationResult(request: SimulationStart, result: CommandResult, delta: Delta,
+    save: (delta: Delta) => Promise<void>) {
+    const record = { signature: signature(request), result }
+    await save({ ...delta, simulationResult: record })
+    commands.set(result.commandId, structuredClone(record))
+    return result
+  }
+
+  function command(commandId: string, input: PlayerAction, morning?: MorningPlan, saveBeforeChecks = false,
+    mode: Entry['executionMode'] = 'normal'): CommandResult {
+    const previous = previousResult(commandId, input)
+    if (previous) return previous
+    const key = signature(input)
     if (failure) throw failure
     completeChecks()
     const action = structuredClone(input)
@@ -250,7 +260,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
   }
 
   return {
-    command, page, details, serveNext, checkNextRule, journal,
+    command, previousResult, saveSimulationResult, page, details, serveNext, checkNextRule, journal,
     nextServiceTime: () => visits[nextVisit]?.serviceTimeMs,
     lastEventSequence: () => current.lastEventSequence,
     compareDays: (stored: Parameters<typeof compareDays>[1], storeId?: string) =>

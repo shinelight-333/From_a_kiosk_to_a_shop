@@ -1,4 +1,5 @@
 import { decisions, levels, modes, sources, titles, views, type JournalRequest } from '@shared/journal'
+import { validSimulationDays } from '@shared/economy'
 import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationStart, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
@@ -258,7 +259,7 @@ export function isSimulationRequest(value: unknown): value is SimulationRequest 
   if (!envelope(value) || value.type !== 'command' || !commandId(value.commandId)) return false
   const action = value.payload
   return record(action) && action.name === 'start_simulation' && fields(action, 'days', 'confirmed', 'expectedRevision')
-    && action.days === 1 && action.confirmed === true && positive(action.expectedRevision)
+    && validSimulationDays(action.days) && action.confirmed === true && positive(action.expectedRevision)
 }
 
 export function isEconomyRequest(value: unknown): value is EconomyRequest {

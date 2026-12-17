@@ -4,7 +4,9 @@ import { PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { firstMorning } from '@application/game/first-morning'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
 import type { Delta } from '@application/ports/save'
-import { simulateDay } from '@application/simulation/day'
+import { simulatePeriod } from '@application/simulation/day'
+import { prepareMorning } from '@infrastructure/random/morning'
+import { randomStream } from '@infrastructure/random/xoshiro'
 
 function morning() {
   const game = firstMorning('simulation', () => 0, () => 0)
@@ -27,11 +29,11 @@ it('21.1. П185, П206. Один день с утра совпадает с об
   const game = morning()
   const normal = morning()
   const after = game.lastEventSequence()
-  normal.command('open:cmd_day', { name: 'start_trading' })
+  normal.command('open:1:cmd_day', { name: 'start_trading' })
   while (normal.serveNext()) { /* по одному визиту без пропусков */ }
-  normal.command('cmd_day', { name: 'finish_trading' })
+  normal.command('close:1:cmd_day', { name: 'finish_trading' })
   const writes: Delta[] = []
-  const result = await simulateDay(game, 'cmd_day', request(game), async delta => { writes.push(delta) }, unexpectedMorning)
+  const result = await simulatePeriod(game, 'cmd_day', request(game), async delta => { writes.push(delta) }, unexpectedMorning)
   expect(result.status).toBe('accepted')
   expect(game.progress()).toEqual(normal.progress())
   expect(game.reconciliation().ok).toBe(true)
@@ -55,8 +57,8 @@ it('21.1. П15. После паузы и загрузки обрабатывае
   const action = request(resumed)
   const writes: Delta[] = []
   const save = async (delta: Delta) => { writes.push(delta) }
-  const result = await simulateDay(resumed, 'cmd_rest', action, save, unexpectedMorning)
-  game.command('cmd_rest', { name: 'finish_trading' })
+  const result = await simulatePeriod(resumed, 'cmd_rest', action, save, unexpectedMorning)
+  game.command('close:1:cmd_rest', { name: 'finish_trading' })
   expect(resumed.progress()).toEqual(game.progress())
   expect(resumed.delta(0).entries.slice(0, history.length)).toEqual(history)
   expect(writes[0]?.nextVisit).toBe(8)
@@ -64,10 +66,10 @@ it('21.1. П15. После паузы и загрузки обрабатывае
   expect(rows.every(row => row.executionMode === 'simulation')).toBe(true)
   expect(rows.filter(row => 'visit' in row)).toHaveLength(game.progress().plan.length - 7)
   const loaded = restoreKiosk(resumed.progress(), { history: resumed.delta(0).entries,
-    commands: [['cmd_rest', writes.at(-1)!.command!]] })
+    commands: [['cmd_rest', writes.at(-1)!.simulationResult!]] })
   const count = writes.length
-  expect(await simulateDay(loaded, 'cmd_rest', action, save, unexpectedMorning)).toEqual(result)
-  expect((await simulateDay(loaded, 'cmd_rest', request(loaded), save, unexpectedMorning)).status).toBe('conflict')
+  expect(await simulatePeriod(loaded, 'cmd_rest', action, save, unexpectedMorning)).toEqual(result)
+  expect((await simulatePeriod(loaded, 'cmd_rest', request(loaded), save, unexpectedMorning)).status).toBe('conflict')
   expect(writes).toHaveLength(count)
   expect(loaded.progress()).toEqual(resumed.progress())
 })
@@ -80,7 +82,7 @@ it('21.1. После закрытого вечера открывается од
   const next = morning().progress()
   const plan = next.plan.map(v => ({ ...v, id: 'next_' + v.id }))
   const writes: Delta[] = []
-  const result = await simulateDay(game, 'cmd_next', request(game), async d => { writes.push(d) },
+  const result = await simulatePeriod(game, 'cmd_next', request(game), async d => { writes.push(d) },
     () => ({ plan, offers: next.day.offers, random: [] }))
   expect(result.status).toBe('accepted')
   expect(writes.filter(d => d.morning)).toHaveLength(1)
@@ -90,19 +92,88 @@ it('21.1. После закрытого вечера открывается од
   expect(game.dayEntries(2).filter(e => e.type === 'day_closed')).toHaveLength(1)
 })
 
-it('21.1. Запуск требует подтверждения, одного дня и актуальной версии состояния', async () => {
+it('21.1. Запуск требует подтверждения и актуальной версии состояния', async () => {
   const game = morning()
   const payload = request(game)
   const envelope = { type: 'command', commandId: 'cmd_day', protocolVersion: PROTOCOL_VERSION,
     sessionId: 'session', gameId: 'simulation', requestId: 'request', messageId: 'message', payload }
   expect(isSimulationRequest(envelope)).toBe(true)
-  for (const change of [{ days: 2 }, { confirmed: false }, { expectedRevision: 0 }, { cash: 1 }]) {
+  for (const change of [{ confirmed: false }, { expectedRevision: 0 }, { cash: 1 }]) {
     expect(isSimulationRequest({ ...envelope, payload: { ...payload, ...change } })).toBe(false)
   }
   game.command('cmd_start', { name: 'start_trading' })
   game.command('cmd_pause', { name: 'pause_trading' })
   const before = game.progress()
-  const result = await simulateDay(game, 'cmd_day', payload, async () => { throw new Error('Лишняя запись') }, unexpectedMorning)
+  const result = await simulatePeriod(game, 'cmd_day', payload, async () => { throw new Error('Лишняя запись') }, unexpectedMorning)
   expect(result).toMatchObject({ status: 'refused', reason: 'stale_revision' })
   expect(game.progress()).toEqual(before)
+})
+
+it('21.2. Допустимы только целые периоды от 1 до 365 дней', async () => {
+  const game = morning()
+  const envelope = { type: 'command', commandId: 'cmd_period', protocolVersion: PROTOCOL_VERSION,
+    sessionId: 'session', gameId: 'simulation', requestId: 'request', messageId: 'message' }
+  const payload = request(game)
+  for (const days of [1, 2, 7, 30, 90, 365]) {
+    expect(isSimulationRequest({ ...envelope, payload: { ...payload, days } })).toBe(true)
+  }
+  const before = game.progress()
+  for (const days of [-1, 0, 1.5, 366, NaN, Infinity]) {
+    const invalid = { ...payload, days }
+    expect(isSimulationRequest({ ...envelope, payload: invalid })).toBe(false)
+    expect(await simulatePeriod(game, 'cmd_period', invalid, unexpectedMorning, unexpectedMorning))
+      .toMatchObject({ status: 'refused', reason: 'invalid_request' })
+  }
+  expect(game.progress()).toEqual(before)
+})
+
+it('21.2. П207. Семь дней с паузы совпадают с обычной игрой по визитам, предложениям и генераторам', async () => {
+  const game = morning()
+  game.command('cmd_start', { name: 'start_trading' })
+  for (let i = 0; i < 7; i++) game.serveNext()
+  game.command('cmd_pause', { name: 'pause_trading' })
+  const normal = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  const random = ['attendance_store_001', 'customers_store_001', 'supplier_offers']
+    .map((streamId, i) => ({ streamId, ...randomStream(new Uint32Array([1, 2, 3, i + 4])).state }))
+  const savedAt = '2026-01-01T00:00:00.000Z'
+  let actualRandom = structuredClone(random)
+  let normalRandom = structuredClone(random)
+  const mornings = []
+  for (let day = 1; day <= 7; day++) {
+    if (day > 1) {
+      const prepared = prepareMorning({ ...normal.progress(), savedAt, random: normalRandom })
+      normalRandom = prepared.random
+      mornings.push(prepared)
+      normal.command('morning:' + day + ':cmd_week', { name: 'next_morning' }, prepared)
+      normal.command('open:' + day + ':cmd_week', { name: 'start_trading' })
+    }
+    normal.command('close:' + day + ':cmd_week', { name: 'finish_trading' })
+  }
+  const writes: Delta[] = []
+  const action = { ...request(game), days: 7 }
+  const result = await simulatePeriod(game, 'cmd_week', action, async delta => {
+    writes.push(delta)
+    if (delta.morning) actualRandom = delta.morning.random
+  }, () => prepareMorning({ ...game.progress(), savedAt, random: actualRandom }))
+  expect(result.simulation).toEqual({ firstDay: 1, lastDay: 7, requestedDays: 7, completedDays: 7,
+    stopReason: 'completed', missingCash: 0 })
+  expect(writes[0]?.nextVisit).toBe(8)
+  expect(writes.flatMap(d => d.morning ? [d.morning] : [])).toEqual(mornings)
+  expect(actualRandom).toEqual(normalRandom)
+  expect(game.progress()).toEqual(normal.progress())
+  expect(game.delta(0).entries.map(e => ({ ...e, executionMode: 'normal' }))).toEqual(normal.delta(0).entries)
+  expect(game.reconciliation().ok).toBe(true)
+  expect(await simulatePeriod(game, 'cmd_week', action, unexpectedMorning, unexpectedMorning)).toEqual(result)
+  expect(await simulatePeriod(game, 'cmd_week', { ...action, days: 8 }, unexpectedMorning, unexpectedMorning))
+    .toMatchObject({ status: 'conflict' })
+})
+
+it('21.2. При ошибке записи вечера нет подтверждения запуска и перехода к следующему утру', async () => {
+  for (const days of [1, 3]) {
+    const game = morning()
+    await expect(simulatePeriod(game, 'cmd_error', { ...request(game), days }, async delta => {
+      if (delta.closed) throw new Error('Сбой записи')
+    }, unexpectedMorning)).rejects.toThrow('Сбой записи')
+    expect(game.result('cmd_error')).toBeNull()
+  }
 })

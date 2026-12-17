@@ -1,7 +1,7 @@
 import { isNetworkMode, SECOND } from '@shared/network'
 import { firstMorning } from '@application/game/first-morning'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
-import { completeChecks, serveUntil, simulateDay } from '@application/simulation/day'
+import { completeChecks, serveUntil, simulatePeriod } from '@application/simulation/day'
 import { feedback, outcome, visibleFloor } from './street'
 import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
 import { snapshot } from '@application/journal/ledger'
@@ -263,7 +263,7 @@ export function persistentWorker(notify: Notify) {
     if (isSimulationRequest(data)) {
       const before = game.snapshot()
       if (clock.running && !game.result(data.commandId)) return error('pause_required')
-      const result = await simulateDay(game, data.commandId, data.payload, save, () => prepareMorning(active.save))
+      const result = await simulatePeriod(game, data.commandId, data.payload, save, () => prepareMorning(active.save))
       const after = game.snapshot()
       const response = { ...reply, commandId: data.commandId, revision: after.revision }
       if (before.revision === after.revision) return { ...response, type: 'command_result', payload: result }

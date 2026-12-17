@@ -3,12 +3,26 @@ import type { RuleSettings } from './automation'
 
 export type Phase = 'morning' | 'trading' | 'evening'
 export type Speed = 1 | 2 | 5
+export function validSimulationDays(days: unknown): days is number {
+  return typeof days === 'number' && Number.isSafeInteger(days) && days >= 1 && days <= 365
+}
+
 export interface SimulationStart {
   name: 'start_simulation'
-  days: 1
+  days: number
   confirmed: true
   expectedRevision: number
 }
+
+export interface SimulationSummary {
+  firstDay: number
+  lastDay: number
+  requestedDays: number
+  completedDays: number
+  stopReason: 'completed' | 'bankrupt'
+  missingCash: number
+}
+
 export type SupplierId = 'city_warehouse' | 'wholesale_market'
 
 export interface CartItem {
@@ -49,6 +63,7 @@ export type PlayerAction =
   | { name: 'withdraw_money', storeId?: string, amount: number, confirmRisk?: boolean }
 
 export interface CommandResult {
+  simulation?: SimulationSummary
   commandId: string
   processedRevision: number
   operationIds: string[]

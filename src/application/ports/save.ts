@@ -29,6 +29,7 @@ export interface MorningPlan {
 }
 
 export interface Delta {
+  simulationResult?: CommandRecord
   adaptationStates?: AdaptationState[]
   demandObservations?: DemandObservation[]
   summary?: DailySummary | undefined
