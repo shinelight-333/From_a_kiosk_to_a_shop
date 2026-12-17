@@ -36,10 +36,16 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
   const pairs = new Set<string>()
   const ids = new Set<string>()
   for (const rule of day.automationRules ?? []) {
+    const copied = rule.copiedFrom !== undefined
     const opening = rule.storeId === day.storeId ? day.storeOpeningDay :
-      rule.storeId === SECOND && network ? other?.activationDay : undefined
+      rule.storeId === SECOND && other ? other.activationDay - (copied ? 1 : 0) : undefined
     const key = rule.storeId + '/' + rule.productId
     intact(store && opening !== undefined && validSettings(rule) && typeof rule.enabled === 'boolean' &&
+      (!copied || (rule.storeId === SECOND && typeof rule.copiedFrom === 'string' &&
+        !!rule.copiedFrom && rule.id === rule.copiedFrom + '_copy' && rule.createdDay === opening)) &&
+      (rule.storeId !== SECOND || network || (copied && !rule.enabled && !rule.lastEvaluationId && !rule.pausedByRecovery)) &&
+      (rule.pausedByRecovery === undefined || (!rule.enabled && typeof rule.pausedByRecovery === 'string' &&
+        /^recovery_\d+$/.test(rule.pausedByRecovery))) &&
       (rule.retryAvailableCash === undefined || (rule.enabled && natural(rule.retryAvailableCash))) &&
       (rule.lastEvaluationId === undefined || (typeof rule.lastEvaluationId === 'string' &&
         /^event_\d+$/.test(rule.lastEvaluationId) && Number(rule.lastEvaluationId.slice(6)) <= day.lastEventSequence)) &&

@@ -21,6 +21,8 @@ export interface AutomationRule extends RuleSettings {
   id: string
   storeId: string
   enabled: boolean
+  copiedFrom?: string
+  pausedByRecovery?: string
   lastEvaluationId?: string
   retryAvailableCash?: number
   mode: 'fixed'

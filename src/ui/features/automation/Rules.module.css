@@ -65,6 +65,16 @@
 .message button { padding: .55rem .85rem; font-size: .94rem; }
 .message + .message { margin-top: .4rem; }
 .history { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .7rem; }
+.scope { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .4rem; margin: .9rem 0; }
+.scope button { color: var(--ink); background: #edf3ea; padding: .8rem .35rem; }
+.scope button:hover { background: #dcebd8; }
+.scope button[aria-pressed=true] { color: white; background: var(--ink); }
+.scope small { display: block; font-weight: 500; margin-top: .2rem; }
+.resume { background: #ffecd2; border-radius: 1rem; margin: .8rem auto; padding: 1rem; max-width: 62rem; }
+.resume p { margin: .45rem 0; }
+.resume button { padding: .65rem .85rem; }
+.resume details { margin-top: .75rem; }
+.resume summary { cursor: pointer; font-weight: 700; }
 .remove { color: var(--accent); background: transparent; padding: .75rem; }
 .remove:hover { color: white; background: var(--accent); }
 .arrival { max-width: 24rem; margin: .5rem auto; position: relative; }

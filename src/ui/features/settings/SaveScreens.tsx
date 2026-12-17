@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from '../automation/Notices'
+import { PausedRules } from '../automation/Rules'
 import { RecoveryPanel } from '../overview/Recovery'
 import { Finance, FinanceButton } from '../overview/Finance'
 import { Development } from '../development/Development'
@@ -168,7 +169,10 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const finance = { game, disabled: busy || readOnly, command, history, report }
   const development = <Development key={game.day} game={game} disabled={busy || readOnly} command={command} Scene={Scene} />
   const access = <FinanceButton {...finance} />
-  const aid = <RecoveryPanel game={game} report={report} command={command} disabled={busy || readOnly} />
+  const aid = <>
+    <RecoveryPanel game={game} report={report} command={command} disabled={busy || readOnly} />
+    {game.isStore && <PausedRules game={game} command={command} disabled={busy || readOnly} />}
+  </>
   const restart = !readOnly && button('Новая игра', () => { setFromStop(true); setPage('reset') }, true)
   if (game.bankrupt && (game.phase === 'morning' || game.isStore)) return layout('Банкротство', aid, <>
     <Note title="Как сохранить бизнес">Помощь сохраняет точки, долги, историю операций и достижения.

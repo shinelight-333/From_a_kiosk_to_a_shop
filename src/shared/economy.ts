@@ -30,7 +30,7 @@ export type PlayerAction =
   | { name: 'resume_trading' }
   | { name: 'set_game_speed', speed: Speed }
   | { name: 'finish_trading' }
-  | { name: 'open_second_store', expectedRevision: number, amount: number, copyPrices: boolean }
+  | { name: 'open_second_store', expectedRevision: number, amount: number, copyPrices: boolean, copyRules?: boolean }
   | { name: 'transfer_money', fromStoreId: string, toStoreId: string, amount: number, expectedRevision: number }
   | { name: 'upgrade_to_store', expectedRevision: number }
   | { name: 'withdraw_money', storeId?: string, amount: number, confirmRisk?: boolean }

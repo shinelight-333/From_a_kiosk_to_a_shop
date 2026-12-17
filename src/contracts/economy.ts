@@ -140,8 +140,9 @@ function action(value: unknown): value is PlayerAction {
         (value.fromStoreId === 'store_001' || value.fromStoreId === 'store_002') &&
         (value.toStoreId === 'store_001' || value.toStoreId === 'store_002')
     case 'open_second_store':
-      return fields(value, 'expectedRevision', 'amount', 'copyPrices') && positive(value.expectedRevision) &&
-        isMoney(value.amount) && typeof value.copyPrices === 'boolean'
+      return fields(value, 'expectedRevision', 'amount', 'copyPrices', 'copyRules') && positive(value.expectedRevision) &&
+        isMoney(value.amount) && typeof value.copyPrices === 'boolean' &&
+        (!('copyRules' in value) || typeof value.copyRules === 'boolean')
     case 'upgrade_to_store':
       return fields(value, 'expectedRevision') && positive(value.expectedRevision)
     case 'withdraw_money':

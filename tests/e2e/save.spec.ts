@@ -1396,7 +1396,7 @@ test('19.5. П328–П329. Удаление после пропуска сохр
   await expect(check).toContainText('Фиксированная цель')
 })
 
-async function reachNetwork(page: Page, fixedSecondStore = false) {
+async function reachNetwork(page: Page, fixedSecondStore = false, copyRule = false) {
   const { game, snapshot, development } = await reachStore(page)
   test.setTimeout(180000)
   const click = (name: string) => button(page, name).click({ timeout: 6000 })
@@ -1409,6 +1409,10 @@ async function reachNetwork(page: Page, fixedSecondStore = false) {
   let state = await snapshot()
   for (let d = 0; d < 22 && (state.upgrade.profit < 3000000 || state.cashBalance < 3500000); d++) {
     await run('next_morning', {}, 'day' + d)
+    if (copyRule && d === 0) await run('save_automation_rule', { storeId: state.storeId, settings: {
+      productId: 'milk', supplierId: 'city_warehouse', threshold: 3, initialTarget: 5,
+      cashReserve: 0, wholesaleFallback: 'skip',
+    } }, 'rule')
     state = await snapshot()
     const targets = [22, 30, 18, 19, 28, 16, 16, 16, 13, 11]
     let remaining: number = state.cashBalance
@@ -1461,7 +1465,7 @@ async function reachNetwork(page: Page, fixedSecondStore = false) {
       return add.apply(this, args)
     }
   })
-  const action = { expectedRevision: before.revision, amount: 500000, copyPrices: false }
+  const action = { expectedRevision: before.revision, amount: 500000, copyPrices: false, copyRules: copyRule }
   expect(await ask(page, 'open_second_store', action, 'cmd_net_fault')).toMatchObject({ type: 'error' })
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
@@ -1475,6 +1479,10 @@ async function reachNetwork(page: Page, fixedSecondStore = false) {
   await screen(page, 'fixed18-3')
   await click('Выбрать настройки')
   await expect(page.getByLabel('Начальные цены')).toBeChecked()
+  if (copyRule) {
+    await expect(page.getByLabel('Без правил', { exact: true })).toBeChecked()
+    await page.getByLabel('Скопировать правила магазина № 1').check()
+  }
   await click('Проверить открытие')
   const pay = button(page, 'Вложить 15 000 ₽ · открыть завтра')
   await expect(pay).toBeInViewport({ ratio: 1 })
@@ -1521,6 +1529,43 @@ async function reachNetwork(page: Page, fixedSecondStore = false) {
   expect(stocked.stock).toEqual(before.stock)
   return { click, run, snapshot, stocked }
 }
+
+test('19.6. П107, П114, П229. Копия после перезагрузки, фильтр и закупка второй точки', async ({ page }) => {
+  const { click, snapshot, stocked } = await reachNetwork(page, false, true)
+  const first = stocked.automationRules!.find(r => r.storeId === stocked.storeId)!
+  const second = stocked.second!
+  const copy = stocked.automationRules!.find(r => r.storeId === second.storeId)!
+  expect(copy).toMatchObject({ copiedFrom: first.id, enabled: false, threshold: 3, initialTarget: 5 })
+  expect(copy.id).not.toBe(first.id)
+  await click('Сеть')
+  const openRules = page.getByRole('button', { name: /^Автозакупки сети/ })
+  await expect(openRules).toContainText('Включено 0')
+  await openRules.click()
+  const rules = page.getByRole('dialog', { name: 'Автозакупки' })
+  const stores = rules.getByRole('region', { name: /^Товары магазина №/ })
+  await expect(stores.getByRole('button')).toHaveCount(20)
+  await rules.getByRole('navigation', { name: 'Правила магазинов' }).getByRole('button', { name: /^Магазин № 2/ }).click()
+  await expect(stores.getByRole('button')).toHaveCount(10)
+  const milk = second.stock.find(row => row.id === 'milk')!
+  const row = stores.getByRole('button', { name: /^Молоко/ })
+  await row.click()
+  await expect(rules.getByLabel(/Пополнить до/)).toHaveValue('5')
+  await rules.getByLabel(/Если осталось меньше/).fill(String(milk.quantity + 1))
+  await rules.getByLabel(/Пополнить до/).fill(String(milk.quantity + 2))
+  await click('Перейти к включению')
+  await rules.getByRole('button', { name: /^Включить · Сейчас/ }).click()
+  await expect(row).toContainText('Включено')
+  await rules.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await expect(openRules).toContainText('Включено 1')
+  const paid = await snapshot()
+  expect(paid).toMatchObject({ cashBalance: stocked.cashBalance, stock: stocked.stock,
+    second: { cashBalance: second.cashBalance - 2 * milk.basePurchasePrice } })
+  expect(paid.second!.stock.find(item => item.id === 'milk')!.quantity).toBe(milk.quantity + 2)
+  expect(paid.automationRules!.find(rule => rule.id === first.id)).toEqual(first)
+  await page.reload()
+  await expect(openRules).toContainText('Включено 1')
+  expect(await snapshot()).toEqual(paid)
+})
 
 test('18.3. П102–П106, П108, П331–П334. Распределение, откат, повторная загрузка и первая закупка', async ({ page }) => {
   const { click, run, snapshot } = await reachNetwork(page)
@@ -1786,6 +1831,47 @@ async function reachBankruptcy(page: Page, snapshot: () => Promise<Snapshot>) {
   expect(await snapshot()).toEqual(state)
   return state
 }
+
+test('19.6. П125. Приостановка в двух магазинах и выборочное включение после загрузки', async ({ page }) => {
+  const { click, run, snapshot, stocked } = await reachNetwork(page, true)
+  test.setTimeout(240000)
+  for (const storeId of [stocked.storeId, stocked.second!.storeId]) {
+    await run('enable_automation_rule', { storeId, expectedRevision: (await snapshot()).revision,
+      settings: { productId: 'milk', supplierId: 'city_warehouse', threshold: 10, initialTarget: 30,
+        cashReserve: 5000000, wholesaleFallback: 'skip' } }, 'rule_' + storeId)
+  }
+  await reachBankruptcy(page, snapshot)
+  await click('Товар под реализацию')
+  const dialog = page.getByRole('dialog', { name: 'Товар под реализацию' })
+  await expect(dialog).toContainText('До приёмки приостановим')
+  await dialog.getByRole('radio').last().check()
+  await click('Принять 180 шт. в магазин № 2')
+  await click('Следующее утро')
+  const paused = page.getByRole('region', { name: 'Приостановленные автозакупки' })
+  await expect(paused).toBeVisible()
+  const before = await snapshot()
+  expect(before.automationRules!.filter(r => r.pausedByRecovery === before.recovery!.id)).toHaveLength(2)
+  await page.reload()
+  await expect(paused).toContainText('Магазин № 1 · Приостановлено 1')
+  await paused.locator('summary').filter({ hasText: 'Магазин № 2' }).click()
+  await click('Проверить · Молоко · № 2')
+  const rules = page.getByRole('dialog', { name: 'Автозакупки' })
+  await expect(rules).toContainText('После получения помощи')
+  await click('Перейти к включению')
+  await expect(rules).toContainText('27 шт.')
+  expect(await snapshot()).toEqual(before)
+  await click('Включить · Без закупки')
+  await expect(rules.getByRole('status')).toContainText('Правило включено')
+  await rules.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await expect(paused).toContainText('Магазин № 2 · Приостановлено 0')
+  const after = await snapshot()
+  expect(after.automationRules!.filter(r => r.enabled)).toMatchObject([{ storeId: stocked.second!.storeId }])
+  expect(after.automationRules!.filter(r => r.pausedByRecovery)).toMatchObject([{ storeId: stocked.storeId }])
+  expect(after).toMatchObject({ cashBalance: before.cashBalance, second: before.second, recovery: before.recovery })
+  await page.reload()
+  await expect(paused).toContainText('Магазин № 1 · Приостановлено 1')
+  expect(await snapshot()).toEqual(after)
+})
 
 test('18.7. П119, П319–П322. Магазин, возврат, ожидание и повторная партия', async ({ page }) => {
   const { game, snapshot } = await reachStore(page)

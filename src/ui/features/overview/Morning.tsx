@@ -47,6 +47,7 @@ interface Props extends Pick<Play, 'Scene' | 'command'> {
   disabled: boolean
   demo: () => void
   network?: {
+    business: GameSnapshot
     section: 'hall' | 'buy' | 'prices'
     change: (section: 'hall' | 'buy' | 'prices') => void
     navigation: ReactNode
@@ -124,7 +125,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
       {welcome && <Welcome game={snapshot} command={command} disabled={disabled}
         rules={() => { dismiss(); greet(false); configure('list') }}
         close={() => { dismiss(); greet(false) }} catalog={() => { dismiss(); greet(false); open() }} />}
-      {isStore && rules && <Rules game={snapshot} command={command} disabled={disabled}
+      {isStore && rules && <Rules game={network?.business ?? snapshot} initialStoreId={snapshot.storeId} command={command} disabled={disabled}
         initial={rules} close={() => configure(undefined)} arrival={run && <>{hall}{skip}</>} />}
       <main className={styles.screen} data-store={isStore} data-network={!!network}>
         <section className={styles.scene} aria-label={isStore ? 'Магазин до открытия' : 'Ларёк до открытия'}>

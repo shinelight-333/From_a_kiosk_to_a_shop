@@ -4,8 +4,12 @@ import type { GameSnapshot } from '@contracts/economy'
 import type { SaveView } from '@contracts/save'
 import { FIRST, SECOND, type NetworkMode } from '@shared/network'
 import { kopecks } from '@shared/money'
+import { decisions } from '@shared/journal'
+import { names } from '@shared/hall'
+import { useGame } from '../../store/morning'
 import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from '../automation/Notices'
+import { Rules } from '../automation/Rules'
 import { Morning } from './Morning'
 import { Trading, Popup } from './Trading'
 import { Transfer } from './Transfer'
@@ -41,9 +45,11 @@ function Stat({ label, value }: { label: string, value: ReactNode }) {
 
 export function NetworkPlay({ view, game, remember, controls, tools, disabled, history, command, Scene }: Props) {
   const net = view.network!
+  const notices = useGame(state => state.feed.notices)
   const [mode, select] = useState(net.mode)
   const [section, change] = useState<Section>('hall')
   const [panel, show] = useState<Panel>()
+  const [ruleScope, configure] = useState<string>()
   const [greeted, dismiss] = useState(false)
   const morning = game.phase === 'morning'
   const evening = game.phase === 'evening'
@@ -59,9 +65,18 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
     const empty = point.stock.filter(item => !item.quantity &&
       !snapshot.recovery?.items.some(row => row.productId === item.id && row.quantity))
     const value = point.stock.reduce((sum, item) => sum + item.ownedTotalCost, 0)
-    const alerts: { tone: string, text: string, reason: string }[] = []
+    const active = game.automationRules?.filter(rule => rule.storeId === id && rule.enabled) ?? []
+    const alerts: { tone: string, text: string, reason: string, recordId?: string }[] = []
     if (point.maintenanceDebt) alerts.push({ tone: 'debt', text: 'Долг ' + money(point.maintenanceDebt),
       reason: 'Не оплачено содержание. До погашения долга вывод из сети закрыт.' })
+    for (const row of notices) {
+      if (row.storeId !== id || row.supplyId || !active.some(rule => rule.lastEvaluationId === row.id)) continue
+      const { result, missingCash } = row.evaluation
+      const reason = result === 'cash' ? 'Не хватает ' + money(missingCash) : decisions[result]
+      alerts.push({ tone: 'warning', recordId: row.id, text: names[row.product] + ' · Пропуск заказа',
+        reason: (row.phase === 'morning' ? 'Утро' : clock(row.time)) + ' · ' + reason +
+          (row.count > 1 ? ' · За день ' + row.count : '') })
+    }
     if (empty.length) alerts.push({ tone: 'warning', text: 'Пустых полок · ' + empty.length,
       reason: 'Нет в наличии · ' + empty.map(item => item.name).join(', ') })
     if (trading && activity.gross < game.dailyMaintenance) alerts.push({ tone: 'warning',
@@ -70,7 +85,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
     if (activity.supplies) alerts.push({ tone: 'info', text: 'Принято поставок · ' + activity.supplies,
       reason: 'На закупки сегодня потрачено ' + money(activity.purchased) })
     if (!alerts.length) alerts.push({ tone: 'info', text: 'Все товары в наличии', reason: 'На полках есть все десять товаров.' })
-    return { id, title: 'Магазин № ' + (i + 1), activity, snapshot, value, visits, total, alerts,
+    return { id, title: 'Магазин № ' + (i + 1), activity, snapshot, value, visits, total, alerts, active: active.length,
       stocked: point.stock.length - empty.length }
   })
   const index = mode === SECOND ? 1 : 0
@@ -111,6 +126,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
       <Stat label="Личные деньги" value={money(game.personalBalance)} />
     </div>
     {!evening && <Notices />}
+    {morning && <button className={s.automation} onClick={() => configure('network')}>Автозакупки сети · Включено {points[0]!.active + points[1]!.active}</button>}
     <div className={s.cards}>
       {([0, 1] as const).map(i => {
         const point = points[i]!
@@ -127,7 +143,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
             <Stat label="Выручка" value={money(point.activity.revenue)} />
             <Stat label="Валовая прибыль" value={money(point.activity.gross)} />
             <Stat label="В наличии" value={point.stocked + ' из 10'} />
-            <Stat label="Активные правила" value="0" />
+            <Stat label="Активные правила" value={point.active} />
           </div>
           {trading && <progress aria-label={'Визиты · ' + point.title} value={point.visits.length} max={point.total} />}
           <button className={s.alert} data-tone={alert.tone} onClick={() => show({ index: i, page: 'alerts' })}>
@@ -171,20 +187,22 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
           {...(trading ? { trading: { command, disabled } } : {})} /> : <>
           {page === 'alerts' && point.alerts.map(alert => <div key={alert.text} data-tone={alert.tone}>
             <strong>{alert.text}</strong><p>{alert.reason}</p>
+            {alert.recordId && <JournalLink recordId={alert.recordId}>Расчёт пропуска →</JournalLink>}
+            {alert.tone === 'debt' && <JournalLink view="expenses" storeId={point.id}>Расходы магазина →</JournalLink>}
           </div>)}
           {page === 'finance' ? details(i) : <Stat label="В кассе" value={money(point.snapshot.cashBalance)} />}
           {!evening && <button onClick={() => go(point.id, 'hall')}>В зал магазина № {i + 1}</button>}
           {morning && <>
             <button onClick={() => go(point.id, 'buy')}>Закупка товаров</button>
             <button onClick={() => go(point.id, 'prices')}>Товары и цены</button>
+            <button onClick={() => { show(undefined); configure(point.id) }}>Автозакупки</button>
           </>}
           <button onClick={() => show({ index: i, page: 'stock' })}>Остатки и дефицит</button>
           {page !== 'finance' && <button onClick={() => show({ index: i, page: 'finance' })}>Финансы магазина</button>}
           {page === 'finance' && <Transfer game={game} disabled={disabled} command={command} reverse={i === 1} />}
           <JournalLink storeId={point.id} start={game.day}>Журнал магазина →</JournalLink>
           <CheckHistory storeId={point.id} />
-          <small>{game.automationRules?.some(r => r.storeId === point.id && r.enabled) ?
-            'Есть включённые автозакупки' : 'Автозакупки выключены'}</small>
+          <small>Включено правил · {point.active}</small>
         </>}
       </div>
     </Popup>
@@ -205,12 +223,14 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
       <footer><button disabled={disabled} onClick={() => command({ name: 'start_trading' })}>
         Начать торговлю в сети</button></footer>
     </div> : <Morning key={mode} snapshot={current.snapshot} controls={controls} Scene={Scene}
-      command={send} disabled={disabled} demo={() => {}} network={{ navigation, neighbor: aside, section, change,
+      command={send} disabled={disabled} demo={() => {}} network={{ business: game, navigation, neighbor: aside, section, change,
         greeted, dismiss: () => dismiss(true) }} /> :
       <Trading key={mode} game={current.snapshot} save={tools} Scene={Scene} history={history} disabled={disabled}
         command={command} total={current.total} street={{ ...view.street, ...(index ? net.secondFloor : {}),
           history: current.visits }} network={{ navigation, neighbor: aside, total: view.total, processed: view.processed,
           ...(overview ? { overview: summary } : {}) }} />}
     {panel && sheet(panel)}
+    {morning && ruleScope && <Rules game={game} disabled={disabled} command={command} initial="list"
+      initialStoreId={ruleScope} close={() => configure(undefined)} />}
   </>
 }

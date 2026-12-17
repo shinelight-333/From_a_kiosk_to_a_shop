@@ -35,6 +35,7 @@ interface Header {
   gameTimeMs: number
   source: 'player' | 'customer' | 'system' | 'automation'
   executionMode: 'normal'
+  recoveryDay?: true
 }
 
 export type Operation = Header & Document & {
@@ -56,9 +57,11 @@ export type EventData =
   | { type: 'visit_refused', visit: Sale['visit'] }
   | { type: 'command_refused', reason: string, details: Record<string, unknown> }
   | { type: 'price_changed' | 'consignment_price_changed', productId: string, before: number, after: number }
-  | { type: 'network_created', expansionId: string, transferId: string, activationDay: number, copyPrices: boolean }
+  | { type: 'network_created', expansionId: string, transferId: string, activationDay: number, copyPrices: boolean,
+      copiedRules?: AutomationRule[] }
   | { type: 'store_upgraded', investmentDay: number }
-  | { type: 'trading_started' | 'day_closed' | 'morning_opened' | 'waiting_completed' | 'recovery_completed' }
+  | { type: 'day_closed', recoveryDay?: true }
+  | { type: 'trading_started' | 'morning_opened' | 'waiting_completed' | 'recovery_completed' }
 
 export type Entry = Operation | (Header & EventData)
 
@@ -145,6 +148,7 @@ export class Transaction {
     const { gameId, day, phase, gameTimeMs } = this.day
     const { storeId } = this.point
     return { gameId, day, storeId, phase, gameTimeMs, source, executionMode: 'normal' as const,
+      ...(this.day.recovery ? { recoveryDay: true as const } : {}),
       commandId: this.commandId, eventSequence: ++this.day.lastEventSequence }
   }
 

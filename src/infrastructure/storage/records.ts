@@ -113,6 +113,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
         await db.table('ruleEvaluations').add({
           ...entry.rule, ...entry.evaluation, gameId, id: entry.id, ruleId: entry.rule.id,
           triggerEventId: entry.type === 'rule_checked' ? entry.parentEventId : entry.id,
+          ...(entry.recoveryDay ? { recoveryDay: true } : {}),
           commandId: entry.commandId, day: entry.day, phase: entry.phase,
           gameTimeMs: entry.gameTimeMs, executionMode: entry.executionMode, supplyId: entry.supplyId,
         })
@@ -127,6 +128,9 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
         toStoreId: entry.toStoreId, amount: entry.amount, outgoingId: out.id, incomingId: entry.id })
     }
     if (entry.type === 'network_created') {
+      if (entry.copiedRules?.length) {
+        await db.table('automationRules').bulkAdd(entry.copiedRules.map(rule => ({ gameId, ...rule })))
+      }
       const [investment, outgoing, incoming] = entries
       if (investment?.type !== 'development_investment' || outgoing?.type !== 'opening_transfer_out' ||
         incoming?.type !== 'opening_transfer_in') throw new SaveError('corrupt', 'Неполная оплата открытия сети.')

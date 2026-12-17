@@ -19,14 +19,15 @@ export function receive(tx: Transaction, storeId?: string) {
   const items = tx.point.stock.map(i => ({ productId: i.id, quantity: batchQuantity(i.id, stage),
     payout: i.basePurchasePrice, price: i.initialRetailPrice }))
   const batchId = serial('batch', ++day.supplyCount)
-  day.recovery = { storeId: tx.point.storeId, batchId, items, id: old?.id ?? serial('recovery', day.supplyCount),
+  const recoveryId = old?.id ?? serial('recovery', day.supplyCount)
+  day.recovery = { storeId: tx.point.storeId, batchId, items, id: recoveryId,
     grace: old?.grace ?? (day.regularDays >= 3 ? 2 : 0), soldToday: false, idleDays: 0, eligibleDay: day.day }
   day.regularDays = 0
   // Помощь не должна запустить старые заказы ни в одной из точек.
   const recipient = tx.point
   if (day.automationRules) day.automationRules = day.automationRules.map(previous => {
     if (!previous.enabled) return previous
-    const rule = { ...previous, enabled: false, updatedDay: day.day }
+    const rule = { ...previous, enabled: false, updatedDay: day.day, pausedByRecovery: recoveryId }
     delete rule.retryAvailableCash
     tx.point = rule.storeId === day.storeId ? day : day.second!
     tx.event({ type: 'rule_saved', productId: rule.productId, rule }, 'system')
@@ -71,7 +72,7 @@ export function completeRecovery(tx: Transaction) {
   const own = day.stock.some(i => i.quantity) || !!day.second?.stock.some(i => i.quantity)
   if (!recoveryReady(recoveryStage(store, !!day.second), netAssets, cash, debt, own)) return
   // Обычные ценники всё время хранятся на собственных позициях.
+  tx.event({ type: 'recovery_completed' }, 'system')
   day.recovery = null
   day.regularDays = 0
-  tx.event({ type: 'recovery_completed' }, 'system')
 }

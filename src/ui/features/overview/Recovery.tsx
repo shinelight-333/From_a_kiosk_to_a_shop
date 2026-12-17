@@ -216,6 +216,12 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       {open && <Popup title={title} close={() => show(false)} busy={busy} cancel="Отмена">
         {game.bankrupt && !wait ? <>
           <strong>{units} шт. · Предоплата 0 ₽</strong>
+          {game.automationRules?.some(rule => rule.enabled) && <section>
+            <p>До приёмки приостановим включённые автозакупки, чтобы поставка не вызвала расходов.
+              Утром можно включить нужные правила по отдельности.</p>
+            {stores.map(point => <p key={point.storeId}>{point.title} · Включено правил — {game.automationRules?.filter(rule =>
+              rule.storeId === point.storeId && rule.enabled).length}</p>)}
+          </section>}
           <p>Платите только за проданное. Льготных дней · {grace}. Долг {money(debt)} сохранится.
             Цель восстановления — {money(target)}.</p>
           {game.second && <Recipients game={game} report={report} selected={selected} select={select} disabled={busy} />}

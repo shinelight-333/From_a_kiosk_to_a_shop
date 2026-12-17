@@ -39,7 +39,7 @@ export function Departments({ game, history, focus, configure, trading }: {
         <b>{cost === null ? '—' : money(Math.abs(price - cost))}</b></div>
       <div className={s.line}>Продано сегодня<b>{lines.reduce((sum, i) => sum + i.purchasedQuantity, 0)} шт.</b></div>
       <div className={s.line}>Дефицит сегодня<b>{lines.reduce((sum, i) => sum + i.shortageQuantity, 0)} шт.</b></div>
-      <small>Автозакупка {rule?.enabled ? 'включена' : 'выключена'} · {rule ? 'Порог ' + rule.threshold + ' шт. · Цель ' + rule.initialTarget + ' шт.' : 'Порог не задан'}</small>
+      <small>Автозакупка {rule?.enabled ? 'включена' : rule?.pausedByRecovery ? 'приостановлена при получении помощи' : 'выключена'} · {rule ? 'Порог ' + rule.threshold + ' шт. · Цель ' + rule.initialTarget + ' шт.' : 'Порог не задан'}</small>
       {rule && trading && <>
         <small>{rule.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'} · Резерв {money(rule.cashReserve)}</small>
         {rule.supplierId === 'wholesale_market' && <small>При недоборе минимума · {fallbacks[rule.wholesaleFallback]}</small>}

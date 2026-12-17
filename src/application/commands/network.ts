@@ -1,4 +1,5 @@
 import type { PlayerAction } from '@shared/economy'
+import type { AutomationRule } from '@shared/automation'
 import { transferWindow, allocation, canOpenNetwork, INVESTMENT, OPENING, SECOND, START_TRANSFER } from '@shared/network'
 import { kopecks } from '@shared/money'
 import { Refusal } from '@domain/inventory/stock'
@@ -23,7 +24,16 @@ export function openSecond(tx: Transaction, action: Extract<PlayerAction, { name
   tx.post({ type: 'opening_transfer_out', ...pair }, 'player', -amount)
   tx.point = day.second
   tx.post({ type: 'opening_transfer_in', ...pair }, 'player', amount)
-  tx.event({ type: 'network_created', expansionId: OPENING, transferId: START_TRANSFER, activationDay, copyPrices })
+  // Переносим только настройки. Статус, расчёты и ожидание денег относятся к первой кассе.
+  const copies: AutomationRule[] = action.copyRules ? (day.automationRules ?? []).map(source => ({
+    id: source.id + '_copy', copiedFrom: source.id, storeId: SECOND, enabled: false,
+    productId: source.productId, supplierId: source.supplierId, mode: source.mode, threshold: source.threshold,
+    initialTarget: source.initialTarget, cashReserve: source.cashReserve, wholesaleFallback: source.wholesaleFallback,
+    createdDay: day.day, updatedDay: day.day,
+  })) : []
+  if (copies.length) day.automationRules = [...day.automationRules!, ...copies]
+  tx.event({ type: 'network_created', expansionId: OPENING, transferId: START_TRANSFER, activationDay, copyPrices,
+    ...(copies.length ? { copiedRules: copies } : {}) })
 }
 
 export function transferMoney(tx: Transaction, action: Extract<PlayerAction, { name: 'transfer_money' }>) {

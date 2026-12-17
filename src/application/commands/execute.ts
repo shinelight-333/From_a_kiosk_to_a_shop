@@ -60,7 +60,7 @@ function closeDay(tx: Transaction) {
   day.isPaused = false
   day.gameTimeMs = 0
   completeRecovery(tx)
-  tx.event({ type: 'day_closed' }, 'system')
+  tx.event({ type: 'day_closed', ...(recovery ? { recoveryDay: true as const } : {}) }, 'system')
 }
 
 function settle(tx: Transaction, free: boolean) {
@@ -156,6 +156,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
         ...settings, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
         storeId: point.storeId, mode: 'fixed', enabled: action.name === 'enable_automation_rule',
         createdDay: previous?.createdDay ?? day.day, updatedDay: day.day,
+        ...(previous?.copiedFrom ? { copiedFrom: previous.copiedFrom } : {}),
         ...(previous?.lastEvaluationId ? { lastEvaluationId: previous.lastEvaluationId } : {}),
       }
       day.automationRules = previous ? rules.map(r => r === previous ? rule : r) : [...rules, rule]

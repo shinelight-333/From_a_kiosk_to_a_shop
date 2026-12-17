@@ -6,6 +6,7 @@ import { withRoutes } from '@domain/customers/store-routes'
 import { UPGRADE_COST } from '@domain/development/store-upgrade'
 import type Dexie from 'dexie'
 import { PRODUCT_IDS } from '@shared/product'
+import type { AutomationRule } from '@shared/automation'
 import { SaveError, type SavedGame } from '@application/ports/save'
 import { rows } from './records'
 
@@ -25,6 +26,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const expansion = await db.table('expansions').get([gameId, 'upgrade_to_store'])
   const network = await db.table('expansions').get([gameId, OPENING])
   const active = network && day >= network.activationDay
+  let pendingCopies: AutomationRule[] = []
   const storeOpeningDay = expansion?.activationDay
   const opened = storeOpeningDay !== undefined && day >= storeOpeningDay
   check(game.business.stage === (network ? 'network' : opened ? 'store' : 'kiosk'), 'Стадия бизнеса не совпадает с датой открытия.')
@@ -82,6 +84,11 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
       event.copyPrices === network.copyPrices && [payment, out, incoming, event].every(row =>
         row.expansionId === OPENING && row.commandId === event.commandId && row.day === network.confirmationDay),
     'Не подтверждены вложение и обе стороны перевода.')
+    if (!active && event.copiedRules !== undefined) {
+      check(Array.isArray(event.copiedRules) && event.copiedRules.length <= PRODUCT_IDS.length,
+        'Повреждён список правил открытия второй точки.')
+      pendingCopies = event.copiedRules
+    }
     const shelves = inventory.filter(i => i.storeId === SECOND)
     shelves.sort((a, b) => PRODUCT_IDS.indexOf(a.productId) - PRODUCT_IDS.indexOf(b.productId))
     second = { storeId: SECOND, activationDay: network.activationDay, transfer: transfer.amount,
@@ -109,14 +116,28 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   if (opened && !legacy) check(visits.every(row => row.route?.entrance === row.arrivalTimeMs),
     'Не совпадает время входа в магазин.')
   const achievements = await rows(db, 'achievements', gameId).toArray()
-  const automationRules = (await rows(db, 'automationRules', gameId).toArray())
+  const automationRules: AutomationRule[] = (await rows(db, 'automationRules', gameId).toArray())
     .map(({ id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
-        wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash, lastEvaluationId }) => ({
+        wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash, lastEvaluationId,
+        copiedFrom, pausedByRecovery }) => ({
       id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
       wholesaleFallback, mode, enabled, createdDay, updatedDay,
       ...(retryAvailableCash !== undefined ? { retryAvailableCash } : {}),
       ...(lastEvaluationId ? { lastEvaluationId } : {}),
+      ...(copiedFrom !== undefined ? { copiedFrom } : {}),
+      ...(pausedByRecovery !== undefined ? { pausedByRecovery } : {}),
     }))
+  // В день открытия копии добавляются после исходных правил. Индекс по ID перемежает их.
+  automationRules.sort((a, b) => a.createdDay - b.createdDay || Number(!!a.copiedFrom) - Number(!!b.copiedFrom) ||
+    String(a.id).localeCompare(String(b.id), 'en', { numeric: true }))
+  if (network && !active) {
+    const copies = automationRules.filter(rule => rule.storeId === SECOND)
+    check(copies.length === pendingCopies.length && copies.every(rule => {
+      const saved = pendingCopies.find(row => row?.id === rule.id)
+      return saved && Object.keys(saved).length === Object.keys(rule).length &&
+        (Object.keys(rule) as (keyof AutomationRule)[]).every(key => saved[key] === rule[key])
+    }), 'Правила второй точки не совпадают с настройками при открытии.')
+  }
   achievements.sort((a, b) => goals.findIndex(g => g.code === a.code) - goals.findIndex(g => g.code === b.code))
   const settlement = await db.table('dailySettlements').get([gameId, storeId, day])
   const extra = await db.table('dailySettlements').get([gameId, SECOND, day])

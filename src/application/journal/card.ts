@@ -1,5 +1,6 @@
 import { decisions, type JournalCard } from '@shared/journal'
 import { fallbacks } from '@shared/automation'
+import { names } from '@shared/hall'
 import { riskFacts } from '@shared/replenishment'
 import type { Entry } from './ledger'
 import { documentMatches, normalize, summary } from './search'
@@ -19,6 +20,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     (('sequence' in row && 'sequence' in e) || ('expansionId' in row && 'expansionId' in e) ||
       ('evaluation' in row && row.supplyId) || ('evaluation' in e && e.supplyId))).map(row => summary(row))
   const facts: JournalCard['facts'] = []
+  if (e.recoveryDay) facts.push(['Период', 'Восстановление бизнеса'])
   const lines: JournalCard['lines'] = []
   const requests: JournalCard['requests'] = []
   const related: Pick<JournalCard, 'trigger' | 'checks'> = {}
@@ -47,8 +49,12 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   if ('expansionId' in e && e.expansionId) {
     facts.push(['Расширение', e.expansionId], ['Точка', e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1'])
     if ('transferId' in e) facts.push(['Перевод', e.transferId])
-    if (e.type === 'network_created') facts.push(['Открытие', 'День ' + e.activationDay],
-      ['Цены', e.copyPrices ? 'Скопированы' : 'Начальные'])
+    if (e.type === 'network_created') {
+      facts.push(['Открытие', 'День ' + e.activationDay], ['Цены', e.copyPrices ? 'Скопированы' : 'Начальные'],
+        ['Автозакупки', e.copiedRules?.length ? 'Скопировано и выключено · ' + e.copiedRules.length : 'Без правил'])
+      for (const rule of e.copiedRules ?? []) facts.push([names[rule.productId],
+        'Порог ' + rule.threshold + ' шт. · Цель ' + rule.initialTarget + ' шт. · Резерв ' + rub(rule.cashReserve)])
+    }
   }
   if (e.type === 'transfer_out' || e.type === 'transfer_in') {
     facts.push(['Перевод', e.transferId], ['Сумма', rub(e.amount)], ['Комиссия', rub(0)])
@@ -78,10 +84,13 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       const r = e.rule
       const wholesale = r.supplierId === 'wholesale_market'
       facts.push(['Правило', r.id], ['Режим правила', 'Фиксированная цель'],
-        ['Состояние', e.type === 'rule_deleted' ? 'Удалено' : r.enabled ? 'Включено' : 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
+        ['Состояние', e.type === 'rule_deleted' ? 'Удалено' : r.enabled ? 'Включено' :
+          r.pausedByRecovery ? 'Приостановлено при получении помощи' : 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
         ['Пополнить до', r.initialTarget + ' шт.'], ['Оставить в кассе', rub(r.cashReserve)],
         ['Поставщик', wholesale ? 'Оптовая база' : 'Городской склад'])
       if (wholesale) facts.push(['При недоборе минимума', fallbacks[r.wholesaleFallback]])
+      if (r.copiedFrom) facts.push(['Исходное правило магазина № 1', r.copiedFrom])
+      if (r.pausedByRecovery) facts.push(['Восстановление', r.pausedByRecovery])
       if (e.type === 'rule_deleted') break
       const f = e.evaluation
       if (e.type === 'rule_saved' && f) facts.push(['Повод проверки', 'Применение настроек'])

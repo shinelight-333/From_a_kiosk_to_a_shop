@@ -3,7 +3,8 @@ import type { GameSnapshot } from '@contracts/economy'
 import { fallbacks, validSettings, type AutomationRule, type RuleSettings } from '@shared/automation'
 import { forecast, riskFacts, type Forecast } from '@shared/replenishment'
 import { readAmount } from '@shared/finance'
-import { SECOND } from '@shared/network'
+import { FIRST, SECOND } from '@shared/network'
+import { batchFor } from '@shared/recovery'
 import type { ProductId } from '@shared/product'
 import { remaining } from '../overview/Recovery'
 import { JournalLink } from '../journal/Journal'
@@ -15,12 +16,58 @@ interface Props extends Pick<Play, 'command'> {
   game: GameSnapshot
   disabled: boolean
   initial: ProductId | 'list'
+  initialStoreId?: string
   close: () => void
   arrival?: ReactNode
 }
 
-export function Rules({ game, disabled, command, initial, close, arrival }: Props) {
+function pointForRules(business: GameSnapshot, storeId: string): GameSnapshot {
+  const point = storeId === SECOND && business.second ? business.second : business
+  return { ...business, ...point, recovery: batchFor(business.recovery, point.storeId) }
+}
+
+function ruleState(rule: AutomationRule) {
+  return rule.enabled ? 'Включено' : rule.pausedByRecovery ? 'Приостановлено при получении помощи' : 'Выключено'
+}
+
+export function PausedRules({ game, command, disabled }: Pick<Props, 'game' | 'command' | 'disabled'>) {
+  const [selected, select] = useState<AutomationRule>()
+  const paused = game.automationRules?.filter(rule => rule.pausedByRecovery) ?? []
+  if ((!paused.length && !selected) || game.bankrupt || game.phase === 'trading') return null
+  const morning = game.phase === 'morning'
+  return <>
+    {!!paused.length && <section className={s.resume} aria-label="Приостановленные автозакупки">
+      <strong>{game.recovery ? 'При получении помощи автозакупки приостановлены' : 'Вернуть автозакупки после восстановления?'}</strong>
+      <p>Настройки сохранены. {morning ? 'Выберите товар и проверьте сумму перед включением.' :
+        'Утром можно выбрать, какие правила включить.'} Без вашего подтверждения заказов по этим правилам не будет.</p>
+      {(game.second ? [FIRST, SECOND] : [FIRST]).map((id, i) => {
+        const rules = paused.filter(r => r.storeId === id)
+        const title = 'Магазин № ' + (i + 1) + ' · Приостановлено ' + rules.length
+        if (!rules.length) return <p key={id}>{title}</p>
+        return <details key={id} open={morning && !game.recovery}>
+          <summary>{title}</summary>
+          {rules.map(rule => {
+            const name = game.stock.find(row => row.id === rule.productId)!.name
+            return <div key={rule.id} className={s.line}>
+              <span>{name} · Порог {rule.threshold} шт. · Цель {rule.initialTarget} шт. · Резерв {money(rule.cashReserve)}</span>
+              {morning && <button disabled={disabled} onClick={() => select(rule)}>Проверить · {name} · № {i + 1}</button>}
+            </div>
+          })}
+        </details>
+      })}
+    </section>}
+    {selected && <Rules game={game} disabled={disabled} command={command} initial={selected.productId}
+      initialStoreId={selected.storeId} close={() => select(undefined)} />}
+  </>
+}
+
+export function Rules({ game: business, disabled, command, initial, close, arrival, initialStoreId = business.storeId }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [scope, changeScope] = useState(initialStoreId)
+  const game = pointForRules(business, scope)
+  const network = !!business.second && business.second.activationDay <= business.day
+  const points = network ? [FIRST, SECOND] : [FIRST]
+  const all = scope === 'network'
   const [selected, select] = useState(initial)
   const [saved, notify] = useState('')
   const [busy, lock] = useState(false)
@@ -42,7 +89,7 @@ export function Rules({ game, disabled, command, initial, close, arrival }: Prop
   return <dialog ref={dialog} className={s.dialog} aria-label="Автозакупки"
     onCancel={e => { e.preventDefault(); back() }}>
     <header>
-      <strong>Магазин № {game.storeId === SECOND ? 2 : 1}</strong>
+      <strong>{all ? 'Сеть' : 'Магазин № ' + (game.storeId === SECOND ? 2 : 1)}</strong>
       <span>День {game.day} · Утро</span>
     </header>
     <section className={s.body}>
@@ -52,13 +99,19 @@ export function Rules({ game, disabled, command, initial, close, arrival }: Prop
           {review !== undefined || removing ? 'Назад к настройкам' : product ? 'Отмена' : 'Закрыть'}
         </button>
       </div>
+      {network && !product && <nav className={s.scope} aria-label="Правила магазинов">
+        {['network', FIRST, SECOND].map((id, i) => <button key={id} type="button" aria-pressed={scope === id}
+          onClick={() => { changeScope(id); notify('') }}>{i ? 'Магазин № ' + i : 'Сеть'}
+          <small>Правил · {business.automationRules?.filter(r => !i || r.storeId === id).length ?? 0}</small>
+        </button>)}
+      </nav>}
       {review === undefined && !removing && <div className={s.history}>
         {product ? <JournalLink view="automation" storeId={game.storeId} products={[product.id]}>
-          История · {product.name}</JournalLink> : <CheckHistory storeId={game.storeId} />}
+          История · {product.name}</JournalLink> : all ? <CheckHistory /> : <CheckHistory storeId={game.storeId} />}
         {product && previous?.lastEvaluationId &&
           <JournalLink recordId={previous.lastEvaluationId}>Последняя проверка · {product.name}</JournalLink>}
       </div>}
-      {arrival && <div className={s.arrival}>{arrival}</div>}
+      {scope === initialStoreId && arrival && <div className={s.arrival}>{arrival}</div>}
       {removing && previous && product && <section>
         <h3>Удалить правило для товара «{product.name}» в магазине № {game.storeId === SECOND ? 2 : 1}?</h3>
         <p>Настройки будут удалены. Расчёты, оплаченные поставки, деньги и запасы сохранятся.</p>
@@ -69,7 +122,11 @@ export function Rules({ game, disabled, command, initial, close, arrival }: Prop
           <button disabled={disabled || busy} onClick={() => changeRule(previous, true)}>Удалить правило · {product.name}</button>
         </div>
       </section>}
-      {product ? <div hidden={removing}><Editor key={product.id} game={game} product={product} rule={previous}
+      {product ? <div hidden={removing}>
+        {previous?.copiedFrom && <p>Правило скопировано из магазина № 1. Изменения действуют только в магазине № 2.</p>}
+        {previous?.pausedByRecovery && <p className={s.saved}>После получения помощи это правило ждёт вашего решения.
+          Можно включить его сейчас или оставить выключенным с сохранением настроек.</p>}
+        <Editor key={product.id} game={game} product={product} rule={previous}
         disabled={disabled || busy} command={command} lock={lock} revision={review}
         review={() => confirm(game.revision)} done={message => {
           notify(product.name + ' · ' + message)
@@ -80,22 +137,28 @@ export function Rules({ game, disabled, command, initial, close, arrival }: Prop
           onClick={() => remove(true)}>Удалить правило</button>}
       </div> : <>
         {saved && <p className={s.saved} role="status">{saved}</p>}
-        <Notices storeId={game.storeId} />
+        {all ? <Notices /> : <Notices storeId={game.storeId} />}
         <h3>Выберите товар</h3>
         <p>На каждый товар можно настроить одно правило. При включении заказ может пройти сразу.</p>
         <p>Если одновременно сработают несколько правил, магазин проверит их по порядку каталога.
           После каждого заказа для следующего товара останется меньше денег.</p>
-        <div className={s.list}>
-          {game.stock.map(item => {
-            const rule = rules.find(r => r.productId === item.id)
-            return <button key={item.id} onClick={() => { notify(''); select(item.id) }}>
-              <span>{item.name} · {item.quantity + remaining(game, item.id)} шт.</span>
-              <small>{rule ? 'Меньше ' + rule.threshold + ' → до ' + rule.initialTarget + ' шт. · ' +
-                (rule.enabled ? 'Включено' : 'Выключено') :
-                'Настроить правило'}</small>
-            </button>
-          })}
-        </div>
+        {points.filter(id => all || id === scope).map(id => {
+          const point = pointForRules(business, id)
+          const local = business.automationRules?.filter(r => r.storeId === id) ?? []
+          return <section key={id} aria-label={'Товары магазина № ' + (id === SECOND ? 2 : 1)}>
+            {network && <h3>Магазин № {id === SECOND ? 2 : 1} · Касса {money(point.cashBalance)} · Включено {local.filter(r => r.enabled).length}</h3>}
+            <div className={s.list}>
+              {point.stock.map(item => {
+                const rule = local.find(r => r.productId === item.id)
+                return <button key={item.id} onClick={() => { notify(''); changeScope(id); select(item.id) }}>
+                  <span>{item.name} · {item.quantity + remaining(point, item.id)} шт.</span>
+                  <small>{rule ? 'Меньше ' + rule.threshold + ' → до ' + rule.initialTarget + ' шт. · ' +
+                    ruleState(rule) : 'Настроить правило'}</small>
+                </button>
+              })}
+            </div>
+          </section>
+        })}
       </>}
     </section>
   </dialog>
@@ -269,7 +332,7 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
   }}>
     <div className={s.product}>
       <h3>{product.name} · {product.quantity + remaining(game, product.id)} шт.</h3>
-      <strong>{rule?.enabled ? 'Включено' : 'Выключено'}</strong>
+      <strong>{rule ? ruleState(rule) : 'Выключено'}</strong>
     </div>
     <div className={s.columns}>
       <fieldset disabled={disabled}>
@@ -316,7 +379,7 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
     {error}
     <div className={s.actions}>
       <button type="button" className={s.secondary} disabled={disabled} onClick={() => save(false)}>
-        {rule?.enabled ? 'Отключить и сохранить' : 'Сохранить выключенным'}
+        {rule?.enabled ? 'Отключить и сохранить' : rule?.pausedByRecovery ? 'Оставить выключенным' : 'Сохранить выключенным'}
       </button>
       <button type="submit" disabled={disabled || calculation?.result === 'range'}>
         {rule?.enabled ? 'Проверить изменения' : 'Перейти к включению'}

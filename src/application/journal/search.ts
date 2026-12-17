@@ -27,7 +27,9 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
     ' · ' + e.supplyId
   else if (e.type === 'sale') label = e.receiptId + ' · ' + e.items.map(i => names[i.productId]).join(', ')
   else if (e.type === 'development_investment') label = 'Открытие утром дня ' + e.activationDay
+  else if (e.type === 'network_created' && e.copiedRules?.length) label = 'Скопировано выключенных правил · ' + e.copiedRules.length
   else if (e.type === 'store_upgraded') label = 'Вложение в день ' + e.investmentDay
+  else if (e.type === 'day_closed' && e.recoveryDay) label = 'День восстановления'
   else if (e.type === 'supplier_payment') label = e.receiptId
   else if (e.type === 'visit_refused') label = names[e.visit.requests[0]!.productId] +
     (e.visit.outcome === 'price_refusal' ? ' · Слишком дорого' : ' · Нет товара')
@@ -71,7 +73,8 @@ function visible(e: Entry, view: Selection['view']) {
   if (e.type === 'rule_checked' && e.evaluation.result === 'threshold' && view !== 'automation') return false
   switch (view) {
     case 'all': return true
-    case 'automation': return 'rule' in e || e.source === 'automation'
+    case 'automation': return 'rule' in e || e.source === 'automation' ||
+      (e.type === 'network_created' && !!e.copiedRules?.length)
     case 'finance': return 'sequence' in e
     case 'sales': return e.type === 'sale'
     case 'purchases': return e.type === 'purchase'
@@ -81,6 +84,7 @@ function visible(e: Entry, view: Selection['view']) {
     case 'withdrawals': return e.type === 'withdrawal'
     case 'warnings': return level(e) !== 'info'
     case 'recovery': return 'batchId' in e || e.type === 'recovery_completed' ||
+      (e.type === 'day_closed' && !!e.recoveryDay) || (e.type === 'rule_saved' && !!e.rule.pausedByRecovery) ||
       e.type === 'consignment_price_changed' || e.type === 'waiting_completed' ||
       (e.type === 'sale' && e.items.some(i => i.allocations[0]?.source === 'consignment'))
     default: return false
@@ -105,6 +109,7 @@ function predicate(f: Selection) {
     if (f.modes?.length && !f.modes.includes(e.executionMode)) return false
     if (f.results?.length && (!('evaluation' in e) || !e.evaluation || !f.results.includes(e.evaluation.result))) return false
     if (!filtered) return true
+    if (e.type === 'network_created') return !!e.copiedRules?.some(r => products.has(r.productId))
     if ('visit' in e && (f.view === 'warnings' || f.types.includes('visit_refused'))) {
       return e.visit.requests.some(i => products.has(i.productId) && (f.view !== 'warnings' || i.status !== 'sold'))
     }

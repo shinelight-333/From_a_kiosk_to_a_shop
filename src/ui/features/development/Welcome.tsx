@@ -15,6 +15,7 @@ export function Welcome({ game, command, disabled, close, catalog, rules }: Pick
   const [failed, notify] = useState(false)
   const sending = useRef(false)
   const second = game.storeId === SECOND
+  const copied = game.automationRules?.filter(rule => rule.storeId === game.storeId && rule.copiedFrom) ?? []
   const items = (second ? starterOrder : recommendation).map(([productId, quantity]) => {
     const offer = game.offers.find(o => o.productId === productId && o.supplierId === 'city_warehouse')!
     return { productId, quantity, supplierId: offer.supplierId, expectedUnitPrice: offer.unitPrice }
@@ -36,6 +37,8 @@ export function Welcome({ game, command, disabled, close, catalog, rules }: Pick
       'скопированы из первого магазина' : 'начальные'}. Содержание двух магазинов — 1&nbsp;400&nbsp;₽ в день.</p> : <>
     <p>Пять отделов и два кассовых места. Запасы и цены ларька сохранились. Содержание — 700&nbsp;₽ в день.</p>
     <h3>Четыре новые полки пока пусты</h3></>}
+    {second && copied.length > 0 && <p>Скопировано правил · {copied.length}. Включено · {copied.filter(r => r.enabled).length}.
+      Проверьте цели и резерв перед включением.</p>}
     <p>Рекомендуемая закупка на городском складе</p>
     {items.map(i => <div className={s.row} key={i.productId}>{names[i.productId]} × {i.quantity}
       <b>{money(i.quantity * i.expectedUnitPrice)}</b></div>)}

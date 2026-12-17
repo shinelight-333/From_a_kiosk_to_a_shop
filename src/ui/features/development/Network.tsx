@@ -16,6 +16,8 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
   const [page, show] = useState<Page | null>(null)
   const [value, edit] = useState('5000')
   const [copy, choose] = useState(false)
+  const [copyRules, chooseRules] = useState(false)
+  const sourceCount = game.automationRules?.filter(rule => rule.storeId === game.storeId).length ?? 0
   const [revision, remember] = useState(game.revision)
   const [pending, lock] = useState(false)
   const [error, explain] = useState('')
@@ -41,6 +43,7 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
   if (second) return <div className={s.paid}>
     <strong>{second.activationDay > game.day ? 'Магазин № 2 · Открытие завтра' : 'Два магазина'}</strong>
     <span>№ 1 · {money(cash)} / № 2 · {money(second.cashBalance)}</span>
+    {second.activationDay > game.day && <span>Выключенных правил в № 2 · {game.automationRules?.filter(r => r.storeId === second.storeId).length ?? 0}</span>}
     <JournalLink view="development">Открытие сети →</JournalLink>
   </div>
 
@@ -48,7 +51,7 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
     if (sending.current || disabled || !ready || !valid || amount === null) return
     sending.current = true
     lock(true)
-    command({ name: 'open_second_store', expectedRevision: revision, amount, copyPrices: copy }, result => {
+    command({ name: 'open_second_store', expectedRevision: revision, amount, copyPrices: copy, copyRules }, result => {
       sending.current = false
       lock(false)
       if (result.status === 'accepted') show(null)
@@ -63,7 +66,7 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
       amount > maximum ? 'Превышение на ' + money(amount - maximum) + '.' : ''
   return <>
     <button className={s.entry} data-ready={ready} onClick={() => {
-      set(MINIMUM); choose(false); explain(''); show('goals')
+      set(MINIMUM); choose(false); chooseRules(false); explain(''); show('goals')
     }}>Развитие {game.phase === 'evening' && <span>{ready ? 'Открыть второй магазин' : 'Условия открытия сети'} →</span>}</button>
     {page && <dialog ref={dialog} className={s.dialog} aria-labelledby="network-title"
       onCancel={e => { e.preventDefault(); if (!pending) show(null) }}>
@@ -131,9 +134,15 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
             <label><input type="radio" name="prices" checked={copy} onChange={() => choose(true)} /> Скопировать цены магазина № 1</label>
             <small>Цены будут независимыми. Подтверждения продажи в убыток не переносятся.</small>
           </fieldset>}
-          {page === 'confirm' && <p><strong>{copy ? 'Копия цен магазина № 1' : 'Начальные цены'}</strong></p>}
-          {page !== 'split' && <p>В магазине № 2 десять пустых полок. {game.automationRules?.length ?
-            'Правила магазина № 1 останутся только в нём.' : 'Правил автозакупок для переноса нет.'}</p>}
+          {page === 'settings' && sourceCount > 0 && <fieldset className={s.choices}>
+            <legend>Автозакупки</legend>
+            <label><input type="radio" name="rules" checked={!copyRules} onChange={() => chooseRules(false)} /> Без правил</label>
+            <label><input type="radio" name="rules" checked={copyRules} onChange={() => chooseRules(true)} /> Скопировать правила магазина № 1</label>
+            <small>Правил для копирования · {sourceCount}. Копии выключены. Настройки можно изменить независимо. История остаётся в первом магазине.</small>
+          </fieldset>}
+          {page === 'confirm' && <p><strong>{copy ? 'Копия цен магазина № 1' : 'Начальные цены'}</strong>
+            {' · '}{copyRules ? 'Копий правил — ' + sourceCount + '. Все выключены' : 'Без правил автозакупки'}</p>}
+          {page !== 'split' && <p>В магазине № 2 десять пустых полок. {!sourceCount && 'Правил автозакупок для переноса нет.'}</p>}
         </section>}
       </div>
       <footer>
