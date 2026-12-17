@@ -170,6 +170,9 @@
   .day::before { display: none; }
   .stock li { min-height: 2.65rem; }
   .panel:has(.buttons + .action) .goal { display: none; }
+  .screen[data-store=false]:has(.buttons + .action) .art { max-width: 32svh; }
+  .screen[data-store=false]:has(.buttons + .action) .heading { margin-block: .45rem; }
+  .screen[data-store=false]:has(.buttons + .action) .stock { row-gap: .4rem; }
   .panel { padding-block: .9rem; }
   .panel .goal { margin: 0 0 .65rem; }
   .stock { margin-bottom: .75rem; }

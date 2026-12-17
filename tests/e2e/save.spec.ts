@@ -1,41 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
+import { ask, button, growKiosk, growStore, observe, seed } from './driver'
 
-// Используем настоящий Worker приложения без отладочного API в рабочей сборке.
-async function observe(page: Page) {
-  await page.addInitScript(() => {
-    const Native = window.Worker
-    window.Worker = class extends Native {
-      constructor(url: URL | string, options?: WorkerOptions) {
-        super(url, options)
-        Object.assign(window, { gameWorker: this })
-        this.addEventListener('message', ({ data }) => {
-          if (data.type === 'storage_result') Object.assign(window, { currentView: data.payload })
-        })
-      }
-    }
-  })
-}
-
-async function ask(page: Page, name: string, fields = {}, commandId?: string) {
-  return page.evaluate(({ name, fields, commandId }) => new Promise<Record<string, unknown>>(resolve => {
-    const { gameWorker: worker, currentView } = window as unknown as {
-      gameWorker: Worker, currentView: { sessionId: string, snapshot: { gameId: string } }
-    }
-    const requestId = crypto.randomUUID()
-    function receive({ data }: MessageEvent) {
-      if (data.requestId === requestId) {
-        worker.removeEventListener('message', receive)
-        resolve(data)
-      }
-    }
-    worker.addEventListener('message', receive)
-    worker.postMessage({ type: commandId ? 'command' : 'query', protocolVersion: 1,
-      messageId: crypto.randomUUID(), requestId, gameId: currentView.snapshot.gameId,
-      sessionId: currentView.sessionId, commandId, payload: { name, ...fields } })
-  }), { name, fields, commandId })
-}
-
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const cart = { items: [
   { productId: 'bread', quantity: 10, supplierId: 'city_warehouse', expectedUnitPrice: 3000 },
   { productId: 'milk', quantity: 30, supplierId: 'wholesale_market', expectedUnitPrice: 5400 },
@@ -392,20 +357,6 @@ test('П249. После сбоя в середине торговли уже п�
   await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
-
-async function seed(page: Page) {
-  // Фиксируем зерно только в Worker этой изолированной игры до создания первого утра.
-  await page.workers()[0]!.evaluate(() => {
-    const fill = crypto.getRandomValues.bind(crypto)
-    crypto.getRandomValues = function <T extends ArrayBufferView<ArrayBuffer>>(array: T): T {
-      if (array instanceof Uint32Array && array.length === 4) {
-        array.set([5, 6, 7, 8])
-        return array
-      }
-      return fill(array)
-    }
-  })
-}
 
 test('П64, П251. Вывод и достижение остаются после перезагрузки', async ({ page }) => {
   await seed(page)
@@ -1130,19 +1081,7 @@ async function reachStore(page: Page) {
   await expect(page.getByRole('dialog')).toContainText('Оплаченные чеки')
   await screen(page, 'progress18')
   await button(page, 'К обзору').click()
-  const snapshot = async () => (await ask(page, 'get_game_snapshot')).payload as import('../../src/contracts/economy').GameSnapshot
-  let game = await snapshot()
-  for (let day = 1; day <= 14 && !game.upgrade.eligible; day++) {
-    if (day > 1) await ask(page, 'next_morning', {}, 'cmd_next_' + day)
-    const items = game.stock.filter(i => i.quantity < 19).map(i => ({
-      productId: i.id, supplierId: 'city_warehouse', quantity: 19 - i.quantity, expectedUnitPrice: i.basePurchasePrice,
-    }))
-    if (items.length) await ask(page, 'purchase_products', { items }, 'cmd_buy_' + day)
-    await ask(page, 'start_trading', {}, 'cmd_start_' + day)
-    await ask(page, 'finish_trading', {}, 'cmd_finish_' + day)
-    game = await snapshot()
-  }
-  expect(game.upgrade.eligible).toBe(true)
+  const { game, snapshot } = await growKiosk(page)
   return { game, snapshot, development }
 }
 
@@ -1883,39 +1822,11 @@ test('19.5. П328–П329. Удаление после пропуска сохр
 })
 
 async function reachNetwork(page: Page, fixedSecondStore = false, copyRule = false) {
-  const { game, snapshot, development } = await reachStore(page)
+  const store = await reachStore(page)
+  const { development } = store
   test.setTimeout(180000)
   const click = (name: string) => button(page, name).click({ timeout: 6000 })
-  const run = async (name: string, fields: object, id: string) => {
-    expect(await ask(page, name, fields, 'cmd_net_' + id)).toMatchObject({
-      type: 'commit_batch', payload: { commandResult: { status: 'accepted' } },
-    })
-  }
-  await run('upgrade_to_store', { expectedRevision: game.revision }, 'store')
-  let state = await snapshot()
-  for (let d = 0; d < 22 && (state.upgrade.profit < 3000000 || state.cashBalance < 3500000); d++) {
-    await run('next_morning', {}, 'day' + d)
-    if (copyRule && d === 0) await run('save_automation_rule', { storeId: state.storeId, settings: {
-      productId: 'milk', supplierId: 'city_warehouse', threshold: 3, initialTarget: 5,
-      cashReserve: 0, wholesaleFallback: 'skip',
-    } }, 'rule')
-    state = await snapshot()
-    const targets = [22, 30, 18, 19, 28, 16, 16, 16, 13, 11]
-    let remaining: number = state.cashBalance
-    const items = state.stock.flatMap((row, i) => {
-      const quantity = Math.min(Math.floor(remaining / row.basePurchasePrice), targets[i]! - row.quantity)
-      if (quantity <= 0) return []
-      remaining -= quantity * row.basePurchasePrice
-      return [{ productId: row.id, supplierId: 'city_warehouse', quantity, expectedUnitPrice: row.basePurchasePrice }]
-    })
-    if (items.length) await run('purchase_products', { items }, 'buy' + d)
-    await run('start_trading', {}, 'start' + d)
-    await run('finish_trading', {}, 'finish' + d)
-    state = await snapshot()
-  }
-  expect(state.upgrade.profit).toBeGreaterThanOrEqual(3000000)
-  expect(state.cashBalance).toBeGreaterThanOrEqual(3500000)
-  if (state.cashBalance > 3500000) await run('withdraw_money', { amount: state.cashBalance - 3500000 }, 'cash')
+  const { run, snapshot } = await growStore(page, store, copyRule)
   const before = await snapshot()
   const open = async () => {
     await development.click({ timeout: 5000 })
@@ -2371,6 +2282,8 @@ test('20.6. П114, П125, П131–П132. Цели магазинов и парт
   await offer.getByRole('radio').last().check()
   await click('Принять 180 шт. в магазин № 2')
   await click('Следующее утро')
+  // Панель паузы видна уже вечером. Перед перезагрузкой ждём сохранённого утра.
+  await expect(button(page, 'Начать торговлю в сети')).toBeVisible()
   const paused = page.getByRole('region', { name: 'Приостановленные автозакупки' })
   await expect(paused).toContainText('На паузе · 2')
   await page.reload()
@@ -2428,6 +2341,8 @@ test('19.6. П125. Приостановка в двух магазинах и в
   await dialog.getByRole('radio').last().check()
   await click('Принять 180 шт. в магазин № 2')
   await click('Следующее утро')
+  // Панель паузы видна уже вечером. Перед перезагрузкой ждём сохранённого утра.
+  await expect(button(page, 'Начать торговлю в сети')).toBeVisible()
   const paused = page.getByRole('region', { name: 'Приостановленные автозакупки' })
   await expect(paused).toBeVisible()
   const before = await snapshot()

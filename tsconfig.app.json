@@ -18,6 +18,7 @@
     "src/world",
     "src/contracts",
     "src/shared",
-    "tests/e2e/**/*.spec.ts"
+    "tests/e2e/**/*.spec.ts",
+    "tests/performance/**/*.spec.ts"
   ]
 }

@@ -1938,10 +1938,10 @@ function sixDaysOfDemand() {
     const transactions = game.dayEntries(state.day)
       .filter(e => e.type === 'purchase' || e.type === 'sale' || e.type === 'visit_refused' || e.type === 'rule_checked')
       .map(e => ({ ...e, executionMode: 'normal' }))
-    return { rows, targets: state.demandTargets, transactions, cash: [state.cashBalance, state.second!.cashBalance],
+    return { rows, targets: state.demandTargets, transactions, profit: state.operatingProfit, cash: [state.cashBalance, state.second!.cashBalance],
       stocks: [state.stock, state.second!.stock], debts: [state.maintenanceDebt, state.second!.maintenanceDebt] }
   }
-  function simulate(speed: 1 | 5) {
+  function simulate(speed: 1 | 2 | 5) {
     let game = restoreKiosk(initial, { history, commands: [] })
     const days = []
     for (let i = 0; i <= 5; i++) {
@@ -2006,7 +2006,7 @@ it('20.7. П134. Спрос, цели, закупки и кассы двух т�
   expect(simulate(5)).toEqual(simulate(1))
 })
 
-it('21.2. П134, П207. Шесть дней одним запуском совпадают с ×1 и ×5 по каждому магазину и дню', async () => {
+it('21.7. П134, П185, П207. Шесть дней одним запуском совпадают с ×1, ×2 и ×5 по каждому магазину и дню', async () => {
   const { game, simulate, visits, dailyResult } = sixDaysOfDemand()
   const days: ReturnType<typeof simulate> = []
   const result = await simulatePeriod(game, 'cmd_six', { name: 'start_simulation', days: 6, confirmed: true,
@@ -2019,6 +2019,7 @@ it('21.2. П134, П207. Шесть дней одним запуском совп
   expect(result.simulation).toEqual({ firstDay: 11, lastDay: 16, requestedDays: 6, completedDays: 6,
     stopReason: 'completed', missingCash: 0 })
   expect(days).toEqual(simulate(1))
+  expect(days).toEqual(simulate(2))
   expect(days).toEqual(simulate(5))
   expect(game.reconciliation().ok).toBe(true)
 })
