@@ -1,4 +1,4 @@
-import { allocation, canOpenNetwork, SECOND, starterOrder } from '@shared/network'
+import { allocation, canOpenNetwork, FIRST, SECOND, starterOrder } from '@shared/network'
 import { expect, it } from 'vitest'
 import { TradingClock } from '@application/clock/trading'
 import { validateSave } from '@application/persistence/validate'
@@ -373,6 +373,75 @@ it('П108. Рекомендация даёт 78 единиц за 3 980 ₽ и 6
   expect(game.snapshot()).toMatchObject({ revenue: 592000, grossProfit: 194000, second: { cashBalance: 624000 } })
   expect(game.snapshot().stock).toEqual(paid.stock)
   expect(game.period(11, 11)).toMatchObject({ verified: true, accrued: 140000, operatingProfit: 54000 })
+})
+
+it('П111–П112. 100 отказов и 140 покупок, четыре очереди, равные отметки времени и все скорости', () => {
+  const paid = openNetwork(networkEvening())
+  const history = paid.delta(0).entries
+  function line(count: number, second: boolean) {
+    return withRoutes(Array.from({ length: count }, (_, i) => ({
+      ...visit((second ? 'b_' : 'a_') + i, [['water', 1]]),
+      ...(second ? { storeId: SECOND } : {}),
+      serviceTimeMs: 6000 + Math.round(112000 * i / (count - 1)),
+    })))
+  }
+  const plan = [...line(100, false), ...line(140, true)].sort((a, b) => a.serviceTimeMs - b.serviceTimeMs)
+  function simulate(speed: 0 | 1 | 2 | 5) {
+    const game = restoreKiosk(paid.progress(), { history: [...history], commands: [] })
+    game.command('next', { name: 'next_morning' }, { plan, random: [], offers: firstDayOffers(paid.snapshot().stock) })
+    game.command('water', { name: 'purchase_products', storeId: SECOND, items: [{ productId: 'water',
+      quantity: 140, supplierId: 'city_warehouse', expectedUnitPrice: 2000 }] })
+    game.command('start', { name: 'start_trading' })
+    game.setTime(5900)
+    const save = { ...game.progress(), savedAt: '', random: [] }
+    const a = visibleFloor(save)
+    const b = visibleFloor(save, SECOND)
+    expect([a.queue, b.queue, a.secondLane, b.secondLane].map(q => q[0]?.number)).toEqual([1, 2, 4, 3])
+    if (speed) {
+      const clock = new TradingClock()
+      clock.begin(0, speed, 0)
+      let next = 0
+      for (let t = Math.ceil(6 / speed) * 1000; t <= 120000 / speed; t += 1000) {
+        const time = clock.at(t)
+        while (plan[next] && plan[next]!.serviceTimeMs <= time) {
+          game.serveNext()
+          next++
+        }
+        game.setTime(time)
+      }
+      expect(next).toBe(240)
+    }
+    game.command('finish', { name: 'finish_trading' })
+    const entries = game.dayEntries(11)
+    const visits = entries.filter(e => 'visit' in e)
+    expect(visits.map(v => v.storeId)).toEqual(plan.map(v => v.storeId ?? FIRST))
+    expect(visits.filter(v => v.storeId === FIRST && v.type === 'visit_refused')).toHaveLength(100)
+    expect(visits.filter(v => v.storeId === SECOND && v.type === 'sale')).toHaveLength(140)
+    expect(game.reconciliation().ok).toBe(true)
+    return { entries, state: game.snapshot() }
+  }
+  const expected = simulate(0)
+  for (const speed of [1, 2, 5] as const) expect(simulate(speed)).toEqual(expected)
+})
+
+it('П113. Общая скидка, раздельные минимумы, ценники, журнал и остатки', () => {
+  const game = openNetwork(networkEvening())
+  game.command('morning_11', { name: 'next_morning' }, { plan: [], random: [], offers: firstDayOffers(game.snapshot().stock) })
+  const buy = (storeId: typeof FIRST | typeof SECOND, quantity: number) => game.command(storeId + quantity,
+    { name: 'purchase_products', storeId, items: [{ productId: 'milk', quantity,
+      supplierId: 'wholesale_market', expectedUnitPrice: 5400 }] })
+  for (const id of [FIRST, SECOND] as const) expect(buy(id, 15).reason).toBe('below_minimum')
+  const before = game.snapshot()
+  expect(buy(FIRST, 30).status).toBe('accepted')
+  expect(game.command('milk', { name: 'set_retail_price', productId: 'milk', price: 8600, storeId: FIRST }).status).toBe('accepted')
+  const after = game.snapshot()
+  expect(after.cashBalance).toBe(before.cashBalance - 162000)
+  expect(after.stock.find(row => row.id === 'milk')).toMatchObject({ quantity: 30, ownedTotalCost: 162000, retailPrice: 8600 })
+  expect(after.second).toEqual(before.second)
+  const entries = game.delta(0).entries
+  const page = journalPage(entries, { start: 11, end: 11, through: entries.length, view: 'all', storeId: SECOND,
+    sources: [], types: [], products: [], kind: 'any', text: '' }, entries.length + 1, 25)
+  expect(page.rows.map(row => row.type)).toEqual(['command_refused'])
 })
 
 

@@ -143,18 +143,30 @@ function Journal({ game, initial, read, close }: {
   }
   function search() {
     const query = text.trim().toLowerCase()
-    if (/^(op|event|receipt|supply|visit|day_\d+_visit)_\d+$/.test(query)) open(query)
+    if (/^(op|event|receipt|supply|visit|day_\d+_(?:store_002_)?visit)_\d+$/.test(query)) open(query)
     patch({ text })
   }
   return <Sheet title="Журнал" close={close} wide>
     <div className={s.body}>
       <div className={s.line}>
-        <b>{game.second && game.second.activationDay - 1 <= filter.end ? 'Сеть' :
+        <b>{filter.storeId ? (filter.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') :
+          game.second && game.second.activationDay - 1 <= filter.end ? 'Сеть' :
           game.storeOpeningDay && game.storeOpeningDay <= filter.end ? 'Магазин' : 'Ларёк'} · {days(filter)}</b>
         <button className={s.main} onClick={() => verify({ start: filter.start, end: filter.end, through: filter.through })}>
           {filter.start === filter.end ? 'Сверить весь день' : 'Сверить период'}</button>
       </div>
       <form className={s.tools} onSubmit={e => { e.preventDefault(); search() }}>
+        {game.second && <select aria-label="Точка журнала" value={filter.storeId ?? ''} onChange={event => {
+          if (event.target.value) patch({ storeId: event.target.value })
+          else {
+            const all = { ...filter, text }
+            delete all.storeId
+            apply(all)
+          }
+        }}>
+          <option value="">Вся сеть</option><option value="store_001">Магазин № 1</option>
+          <option value="store_002">Магазин № 2</option>
+        </select>}
         <select aria-label="Представление журнала" value={filter.view} onChange={e => {
           const view = e.target.value as Selection['view']
           const clear = view !== 'all' && view !== 'warnings' && view !== 'recovery' && view !== 'development' && filter.kind === 'event'

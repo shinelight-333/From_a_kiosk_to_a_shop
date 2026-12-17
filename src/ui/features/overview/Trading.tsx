@@ -59,7 +59,7 @@ function Visit({ row, open }: { row: Outcome, open?: () => void }) {
   return <section className={s.visit}>
     <h3>{result(row)}</h3>
     <p>Запрос и результат · {clock(row.time)}</p>
-    {row.route && <p>{row.storeId && 'Магазин 2 · '}{path(row)} → Касса {row.route.lane + 1} → Выход</p>}
+    {row.route && <p>{row.storeId === 'store_002' && 'Магазин 2 · '}{path(row)} → Касса {row.route.lane + 1} → Выход</p>}
     {row.items.map(i => <div key={i.productId} className={s.line}>
       <strong>{names[i.productId]} ×{i.requestedQuantity}</strong>
       <span>{i.purchasedQuantity > 0 && 'Куплено ' + i.purchasedQuantity + ' шт. '}
@@ -99,12 +99,13 @@ function RecordDetails({ record }: { record: AccountRow }) {
   </section>
 }
 
-function DayRecords({ history, day, number, operation }: Pick<Play, 'history'> &
-  { day: number, number?: number, operation?: number }) {
+function DayRecords({ history, day, number, operation, storeId }: Pick<Play, 'history'> &
+  { day: number, number?: number, operation?: number, storeId?: string | undefined }) {
   const [rows, setRows] = useState<AccountRow[]>()
   const [chosen, select] = useState<string>()
   const [expanded, expand] = useState(!!number || !!operation)
-  useEffect(() => history(day, setRows), [history, day])
+  useEffect(() => history(day, items => setRows(storeId ? items.filter(row => row.storeId === storeId) : items)),
+    [history, day, storeId])
   if (!rows) return <p role="status">Загрузка записей…</p>
   if (!rows.length) return <p>В этот день ещё нет операций и визитов.</p>
   const active = rows.find(row => chosen ? row.id === chosen : operation ?
@@ -119,8 +120,8 @@ function DayRecords({ history, day, number, operation }: Pick<Play, 'history'> &
   </div>
 }
 
-export function History({ history, day, number, operation, close, first = 1 }: Pick<Play, 'history'> &
-  { day: number, first?: number, number?: number, operation?: number, close: () => void }) {
+export function History({ history, day, number, operation, close, storeId, first = 1 }: Pick<Play, 'history'> &
+  { day: number, first?: number, storeId?: string, number?: number, operation?: number, close: () => void }) {
   const [date, choose] = useState(day)
   return <Popup title="Поставки и визиты" close={close}>
     <div className={s.line}>
@@ -128,8 +129,9 @@ export function History({ history, day, number, operation, close, first = 1 }: P
       <strong>День {date}</strong>
       <button disabled={date === day} onClick={() => choose(date + 1)}>Позже →</button>
     </div>
-    <JournalLink start={first} end={day}>Журнал</JournalLink>
-    <DayRecords key={date} history={history} day={date} {...(date === day && number ? { number } : {})}
+    {storeId && <strong>{storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1'} · </strong>}
+    <JournalLink start={first} end={day} {...(storeId ? { storeId } : {})}>Журнал</JournalLink>
+    <DayRecords key={date} storeId={storeId} history={history} day={date} {...(date === day && number ? { number } : {})}
       {...(date === day && operation ? { operation } : {})} />
   </Popup>
 }
@@ -139,14 +141,15 @@ interface Props extends Omit<Play, 'report'> {
   street: Street
   total: number
   save: ReactNode
+  network?: { overview?: ReactNode, navigation: ReactNode, neighbor: ReactNode, total: number, processed: number }
   disabled: boolean
 }
 
-export function Trading({ game, street, total, save, disabled, Scene, command, history: read }: Props) {
+export function Trading({ game, street, total, save, network, disabled, Scene, command, history: read }: Props) {
   const { queue, secondLane, browsing, history } = street
   const [department, focus] = useState(-1)
   const lanes = [queue, secondLane]
-  const departures = history.filter(row => !row.storeId && game.gameTimeMs - row.time < 1800)
+  const departures = history.filter(row => game.gameTimeMs - row.time < 1800)
   function inspect(index: number) {
     focus(index)
     setDetail('stock')
@@ -163,7 +166,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
   const visit = (row: Outcome) => <Visit row={row} open={() => setReceipt(row.number)} />
   const current = queue[0]
   function visitor(n: number) {
-    setDetail([...queue, ...secondLane, ...browsing].find(g => g.number === n) ?? history[n - 1] ?? null)
+    setDetail([...queue, ...secondLane, ...browsing].find(g => g.number === n) ?? history.find(row => row.number === n) ?? null)
   }
   function toggle() {
     setBusy(isPaused ? 'Продолжаем…' : 'Завершаем текущий визит…')
@@ -185,9 +188,13 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
   const shelves = stock.map(row => <div className={s.line} key={row.id}>
     <strong>{row.name}</strong><span>{labels[level(row.quantity + units(row.id))]}</span><b>{row.quantity}{units(row.id) > 0 && ' + ' + units(row.id) + ' под реализацию'} шт.</b>
   </div>)
-  return <main className={s.root} data-store={game.isStore}>
-    <header className={s.bar}><h1>{game.second ? 'Магазин 1' : game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
-    <div className={s.grid}>
+  const completed = detail && typeof detail === 'object' && history.find(row => row.number === detail.number)
+  const processed = network?.processed ?? history.length
+  const planned = network?.total ?? total
+  return <main className={s.root} data-store={game.isStore} data-network={!!network}>
+    <header className={s.bar}><h1>{network?.overview ? 'Сеть' : game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
+    {network?.navigation}
+    {network?.overview ?? <div className={s.grid}>
       <section className={s.scene} aria-label={game.isStore ? 'Зал магазина' : 'Улица у ларька'}>
         <div className={s.top}>
           <b>{busy || (isPaused ? 'На паузе · ×' + speed : game.isStore ? 'В зале' : 'У прилавка')}</b>
@@ -201,12 +208,12 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
             queue={queue} secondLane={secondLane} browsing={browsing} departures={departures}
             last={last} onShelf={inspect} onVisitor={visitor} />
         </div>
-        <div className={s.goal}>{first ? <button onClick={() => setDetail(first)}>Посмотреть первый чек →</button>
-          : 'Цель дня · Провести первую продажу'}</div>
+        {!network && <div className={s.goal}>{first ? <button onClick={() => setDetail(first)}>Посмотреть первый чек →</button>
+          : 'Цель дня · Провести первую продажу'}</div>}
       </section>
       <aside className={s.panel}>
         <div className={s.cash}>
-          <div>{game.second ? 'Кассы сети' : game.isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(game.cashBalance + (game.second?.cashBalance ?? 0))}</strong></div>
+          <div>{game.isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(game.cashBalance)}</strong></div>
           <div>Выручка<strong>{money(game.revenue)}</strong></div>
         </div>
         <div className={s.time}>
@@ -224,6 +231,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
               </button>
             })}
           </div>
+          {network?.neighbor}
           <div className={s.browsing}>
             <strong>В отделах</strong>
             <div>{browsing.map(guest => <button key={guest.number}
@@ -243,18 +251,18 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
         </div>
       </aside>
       <button className={s.last} disabled={!last} onClick={() => last && setDetail(last)}>
-        <span>{game.second && last && (last.storeId ? 'Магазин 2 · ' : 'Магазин 1 · ')}{last?.route && 'Касса ' + (last.route.lane + 1) + ' · '}
+        <span>{game.second && last && (last.storeId === 'store_002' ? 'Магазин 2 · ' : 'Магазин 1 · ')}{last?.route && 'Касса ' + (last.route.lane + 1) + ' · '}
           {last ? last.items.map(i => names[i.productId] + ' ×' + i.requestedQuantity).join(' · ') :
             'Последний визит'}</span><strong>{last ? result(last) : 'Ждём первого покупателя'}</strong>
       </button>
-    </div>
+    </div>}
     <SpeedBar paused={isPaused} speed={speed} pause={toggle} disabled={disabled || !!busy}
       select={speed => command({ name: 'set_game_speed', speed })}>
       <button disabled={disabled || !!busy} onClick={finish}>Завершить день</button>
     </SpeedBar>
     {detail === 'finish' && <Popup title="Завершить день?" close={close} busy={!!busy}
       cancel={resume ? 'Вернуться к торговле' : 'Остаться на паузе'}>
-      <p>На паузе · {history.length} из {total}. Осталось визитов — {total - history.length}.</p>
+      <p>На паузе · {processed} из {planned}. Осталось визитов — {planned - processed}.</p>
       <p>Обслужим остальных покупателей, учтём содержание {game.second ? 'обоих магазинов' : game.isStore ? 'магазина' : 'ларька'} и откроем итоги дня.</p>
       <button disabled={!!busy} onClick={() => {
         setBusy('Подводим итоги…')
@@ -262,11 +270,11 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
       }}>{busy || 'Подтвердить завершение'}</button>
     </Popup>}
     {detail === 'stock' && <Popup title={game.isStore ? 'Отделы' : 'Остатки'} close={close}>
-      {game.isStore ? <Departments game={game} history={history.filter(row => !row.storeId)} focus={department} /> : shelves}
+      {game.isStore ? <Departments game={game} history={history} focus={department} /> : shelves}
     </Popup>}
     {detail && typeof detail === 'object' && <Popup title={'Визит № ' + detail.number} close={close}>
       {'items' in detail ? visit(detail) : <><p>Запрос · {wishes(detail)}</p>
-        {history[detail.number - 1] ? visit(history[detail.number - 1]!) :
+        {completed ? visit(completed) :
           <>{detail.route && <p>{path(detail)} → Касса {detail.route.lane + 1}. До оплаты товар не резервируется.</p>}
             <p>Окончательный результат будет известен после расчёта.</p></>}</>}
     </Popup>}
@@ -278,7 +286,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
         {selected && visit(selected)}
       </div>
     </Popup>}
-    {receipt && <History day={game.day} history={read} number={receipt} close={() => setReceipt(undefined)} />}
+    {receipt && <History day={game.day} history={read} number={receipt} {...(network ? { storeId: game.storeId } : {})} close={() => setReceipt(undefined)} />}
   </main>
 }
 

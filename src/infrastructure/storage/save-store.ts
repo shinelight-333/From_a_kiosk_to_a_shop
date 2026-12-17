@@ -1,3 +1,5 @@
+import type { NetworkMode } from '@shared/network'
+import { storeActivity } from './store-activity'
 import type Dexie from 'dexie'
 import { SaveError, type Delta, type SavedGame } from '@application/ports/save'
 import { assign, owns, verifyOwner, type Owner, type Identity } from '../session/ownership'
@@ -63,8 +65,19 @@ export class SaveStore {
       await writeDelta(db, delta, savedAt, previous)
       const results = delta.morning ? [] : [...(previous.results ?? [])]
       for (const entry of delta.entries) if ('visit' in entry) results.push(entry.visit)
-      return { ...previous, plan: delta.morning?.plan ?? previous.plan, random: delta.morning?.random ?? previous.random,
+      const network = delta.day.second && delta.day.day >= delta.day.second.activationDay
+      return { ...previous, ...(network ? {
+        activity: storeActivity(delta.entries, delta.morning ? undefined : previous.activity),
+      } : {}), plan: delta.morning?.plan ?? previous.plan, random: delta.morning?.random ?? previous.random,
         day: delta.day, closed: delta.closed, nextVisit: delta.nextVisit, results, savedAt }
+    })
+  }
+
+  async rememberView(owner: Owner, revision: number, viewMode: NetworkMode) {
+    const db = this.db
+    await db.transaction('rw', ['appMeta', 'activeSessions', 'games', 'viewStates'], async () => {
+      await this.guard(owner, revision)
+      await db.table('viewStates').put({ gameId: owner.gameId, viewMode })
     })
   }
 

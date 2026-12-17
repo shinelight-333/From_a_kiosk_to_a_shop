@@ -4,6 +4,7 @@ import { JournalLink } from '../journal/Journal'
 import { RecoveryPanel } from '../overview/Recovery'
 import { Finance, FinanceButton } from '../overview/Finance'
 import { Development } from '../development/Development'
+import { NetworkPlay } from '../overview/NetworkPlay'
 import { Morning } from '../overview/Morning'
 import s from './SaveScreens.module.css'
 
@@ -171,6 +172,11 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   if (game.bankrupt && game.phase === 'morning') return layout('Банкротство',
     <>{cash}{journal}{access}{development}<Row label="Личные деньги">{money(game.personalBalance)}</Row></>,
     aid, restart)
+  const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
+    Scene={Scene} disabled={busy || readOnly} remember={send} tools={<>{access}{saveButton}</>}
+    controls={<>{quota}{aid}</>} />
+  if (network && (game.phase === 'morning' ||
+    (game.phase === 'trading' && (!view.street.restored || page === 'inspect')))) return network
   if (game.phase === 'morning' && page === 'hall') return <Hall Scene={Scene} back={() => setPage('game')} />
   if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
     disabled={busy || readOnly} demo={() => setPage('hall')} controls={<>
@@ -180,6 +186,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
 
   if (game.phase === 'evening') return layout('Итоги дня', <>
     {aid}
+    {network}{network && <h2>Финансы сети</h2>}
     <Finance {...finance} />
     <div className={s.today}><span>Сегодня · Обработано визитов</span>
       <b>{view.processed} из {view.total}</b><span>Сохранено в {time}</span></div>

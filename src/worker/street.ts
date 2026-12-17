@@ -21,12 +21,12 @@ export function dayHistory(entries: Entry[]): AccountRow[] {
   let index = 0
   for (const entry of entries) {
     if (entry.type === 'visit_refused') {
-      rows.push({ id: entry.id, title: 'Без покупки', visit: outcome(entry.visit, index++),
+      rows.push({ id: entry.id, storeId: entry.storeId, title: 'Без покупки', visit: outcome(entry.visit, index++),
         amount: 0, before: 0, after: 0, lines: [] })
       continue
     }
     if (!('sequence' in entry)) continue
-    const base = { id: entry.id, amount: entry.cashDelta, before: entry.cashBefore, after: entry.cashAfter }
+    const base = { id: entry.id, storeId: entry.storeId, amount: entry.cashDelta, before: entry.cashBefore, after: entry.cashAfter }
     if (entry.type === 'purchase') {
       const supplier = entry.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовый рынок'
       rows.push({ ...base, title: supplier + ' · Поставка № ' + Number(entry.supplyId.split('_').at(-1)),
@@ -62,7 +62,7 @@ export function dayHistory(entries: Entry[]): AccountRow[] {
 
 // Срез зала строится из того же плана и курсора, что и проведение чеков.
 // Движение и пауза не меняют очередь, товары или поток случайных чисел.
-export function visibleFloor(save?: SavedGame) {
+export function visibleFloor(save?: SavedGame, storeId = save?.day.storeId) {
   const lanes: [Customer[], Customer[]] = [[], []]
   const browsing: Customer[] = []
   if (save?.day.phase === 'trading') {
@@ -70,11 +70,8 @@ export function visibleFloor(save?: SavedGame) {
     if (!save.day.storeOpeningDay) lanes[0] = visibleQueue(save, ms)
     else for (let index = save.nextVisit; index < save.plan.length; index++) {
       const { route, serviceTimeMs, requests } = save.plan[index]!
-      if (save.plan[index]!.storeId) continue
-      if (!route || route.entrance > ms) {
-        if (save.day.second) continue
-        break
-      }
+      if ((save.plan[index]!.storeId ?? save.day.storeId) !== storeId) continue
+      if (!route || route.entrance > ms) break
       const guest: Customer = { route, number: index + 1, arrives: route.joined, service: serviceTimeMs,
         requests: requests.map(({ productId, requestedQuantity }) => ({ productId, requestedQuantity })) }
       if (ms < route.joined) browsing.push(guest)

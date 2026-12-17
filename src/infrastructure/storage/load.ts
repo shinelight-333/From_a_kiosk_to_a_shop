@@ -1,3 +1,5 @@
+import { storeActivity } from './store-activity'
+import { isNetworkMode } from '@shared/network'
 import { goals } from '@shared/finance'
 import { INVESTMENT, OPENING, SECOND, START_TRANSFER } from '@shared/network'
 import { withRoutes } from '@domain/customers/store-routes'
@@ -123,10 +125,15 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const needsAudit = last.cashAfter !== latest?.cashBalance || last.debtAfter !== latest?.maintenanceDebt ||
     (!!extra && extra.closingDebt !== second?.maintenanceDebt) ||
     (!!settlement && settlement.closingDebt !== store.maintenanceDebt)
+  const mode = active && (await db.table('viewStates').get(gameId))?.viewMode
+  const activity = active && storeActivity(await db.table('operations').where('[gameId+day+sequence]')
+    .between([gameId, day, 0], [gameId, day, Infinity]).toArray())
   const { phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence } = game
   const { cashBalance, maintenanceDebt, paidReceiptCount, supplyCount } = store
   const { nextVisit, closed, revenue, accrued, costOfGoodsSold } = progress
   return {
+    ...(isNetworkMode(mode) ? { mode } : {}),
+    ...(activity ? { activity } : {}),
     ...(needsAudit ? { needsAudit } : {}),
     day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
       ...(expansion ? { storeOpeningDay } : {}), ...(second ? { second } : {}),

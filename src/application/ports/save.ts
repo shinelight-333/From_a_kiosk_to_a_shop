@@ -1,3 +1,4 @@
+import type { NetworkMode, StoreActivity } from '@shared/network'
 import type { DailySummary } from '../reconciliation/daily'
 import type { Day, Entry } from '../journal/ledger'
 import type { CommandResult, Visit, VisitResult } from '@shared/economy'
@@ -44,6 +45,8 @@ export interface RandomState {
 }
 
 export interface SavedGame extends Progress {
+  mode?: NetworkMode
+  activity?: [StoreActivity, StoreActivity]
   needsAudit?: boolean
   results?: VisitResult[]
   random: RandomState[]

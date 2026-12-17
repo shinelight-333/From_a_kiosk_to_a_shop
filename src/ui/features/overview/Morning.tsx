@@ -43,31 +43,23 @@ interface Props extends Pick<Play, 'Scene' | 'command'> {
   controls: ReactNode
   disabled: boolean
   demo: () => void
-}
-
-export function Morning(props: Props) {
-  const { snapshot, command } = props
-  const [selected, select] = useState(snapshot.second?.activationDay === snapshot.day)
-  const [greeted, dismiss] = useState(false)
-  const other = selected && snapshot.second
-  const send: Play['command'] = (action, done) => {
-    if (other && (action.name === 'update_purchase_cart' || action.name === 'purchase_products' ||
-      action.name === 'set_retail_price' || action.name === 'reset_retail_price')) {
-      command({ ...action, storeId: SECOND }, done)
-    } else command(action, done)
+  network?: {
+    section: 'hall' | 'buy' | 'prices'
+    change: (section: 'hall' | 'buy' | 'prices') => void
+    navigation: ReactNode
+    neighbor: ReactNode
+    greeted: boolean
+    dismiss: () => void
   }
-  return <StoreMorning {...props} key={other ? SECOND : snapshot.storeId}
-    snapshot={other ? { ...snapshot, ...other, recovery: null } : snapshot} command={send}
-    switchStore={() => select(!selected)} greeted={greeted} dismiss={() => dismiss(true)} />
 }
 
-function StoreMorning({ snapshot, controls, Scene, command, disabled, demo, switchStore, greeted, dismiss }:
-  Props & { switchStore: () => void, greeted: boolean, dismiss: () => void }) {
+export function Morning({ snapshot, controls, Scene, command, disabled, demo, network }: Props) {
   const selected = snapshot.storeId === SECOND
+  const dismiss = () => network?.dismiss()
   const [catalog, show] = useState<{ index: number, pricing: boolean }>()
   const [suppliers, deliver] = useState<CartItem['supplierId'][]>([])
   const { cashBalance, dailyMaintenance, day, stock, isStore } = snapshot
-  const [welcome, greet] = useState(!greeted && (selected ? snapshot.second?.activationDay : snapshot.storeOpeningDay) === day &&
+  const [welcome, greet] = useState(!network?.greeted && (selected ? snapshot.second?.activationDay : snapshot.storeOpeningDay) === day &&
     !snapshot.purchasedToday && !snapshot.cart.length)
   const quantity = (item: GameSnapshot['stock'][number]) => item.quantity + remaining(snapshot, item.id)
   const stocked = stock.filter(item => item.quantity + remaining(snapshot, item.id) > 0).length
@@ -91,35 +83,41 @@ function StoreMorning({ snapshot, controls, Scene, command, disabled, demo, swit
         money(rows.reduce((n, i) => n + i.expectedUnitPrice * i.quantity, 0))
     }).join(' · '))
     show(undefined)
+    network?.change('hall')
   }
   function open(index = -1, pricing = false) {
     setNotice('')
     setDelivery(0)
-    show({ index, pricing })
+    if (network) network.change(pricing ? 'prices' : 'buy')
+    else show({ index, pricing })
   }
-  if (catalog) return <Catalog game={snapshot} focus={catalog.index} pricing={catalog.pricing}
-    close={() => show(undefined)} delivered={delivered} command={command} disabled={disabled} />
+  if (catalog || (network && network.section !== 'hall')) return <>
+    {network?.navigation}
+    <Catalog game={snapshot} focus={catalog?.index ?? -1} pricing={catalog?.pricing ?? network?.section === 'prices'}
+      close={() => { show(undefined); network?.change('hall') }} delivered={delivered} command={command}
+      onPricing={value => network?.change(value ? 'prices' : 'buy')} disabled={disabled} />
+  </>
   return (
     <>
-      <header className={styles.top}>
+      {!network && <header className={styles.top}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 7h18v15H3ZM7 7V5a5 5 0 0 1 10 0v2m-2 0v15" />
         </svg>
         <h1>{snapshot.second ? (selected ? 'Магазин № 2' : 'Магазин № 1') : isStore ? 'Магазин' : 'Ларёк'}</h1>
-        {snapshot.second ? <button className={styles.demo} onClick={switchStore}>
-          К № {selected ? 1 : 2} →</button> : isStore &&
+        {isStore &&
           <Development game={snapshot} disabled={disabled} command={command} Scene={Scene} />}
         <span className={styles.section}>Обзор</span>
         {!isStore && <button className={styles.demo} onClick={demo}>Демо магазина</button>}
         <span className={styles.day}>День {day} · Утро</span>
-      </header>
+      </header>}
+      {network?.navigation}
       {controls}
       {department !== undefined && <Popup title="Отделы" close={() => inspect(undefined)}>
         <Departments game={snapshot} history={[]} focus={department} />
       </Popup>}
       {welcome && <Welcome game={snapshot} command={command} disabled={disabled}
         close={() => { dismiss(); greet(false) }} catalog={() => { dismiss(); greet(false); open() }} />}
-      <main className={styles.screen} data-store={isStore}>
+      <main className={styles.screen} data-store={isStore} data-network={!!network}>
         <section className={styles.scene} aria-label={isStore ? 'Магазин до открытия' : 'Ларёк до открытия'}>
           <div className={styles.caption}><span>Моя точка / {selected ? '02' : '01'}</span>До открытия</div>
           <div className={styles.art}>
@@ -152,6 +150,7 @@ function StoreMorning({ snapshot, controls, Scene, command, disabled, demo, swit
               </li>
             ))}
           </ul>
+          {network?.neighbor}
           {snapshot.recovery && <small>Свой запас + под реализацию</small>}
           <Goal stocked={stocked} />
           {notice && <small role="status">{notice}</small>}

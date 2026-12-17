@@ -115,10 +115,10 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       if (!(error instanceof Refusal || error instanceof RangeError)) throw error
       refusal = error instanceof Refusal ? error : new Refusal('number_out_of_range')
       tx = new Transaction(current, commandId)
+      if ('storeId' in action && tx.day.second && action.storeId === tx.day.second.storeId) tx.point = tx.day.second
       if (current.phase === 'morning' && action.name === 'purchase_products' &&
         !['unavailable_product', 'duplicate_product', 'invalid_quantity', 'empty_cart'].includes(refusal.code)) {
-        const point = action.storeId === tx.day.second?.storeId && tx.day.second ? tx.day.second : tx.day
-        if (!['wrong_store', 'wrong_phase'].includes(refusal.code)) point.cart = action.items
+        if (!['wrong_store', 'wrong_phase'].includes(refusal.code)) tx.point.cart = action.items
       }
       tx.event({ type: 'command_refused', reason: refusal.code, details: refusal.details })
     }

@@ -173,3 +173,19 @@
 @media (max-width: 23rem) {
   .top svg { display: none; }
 }
+.screen[data-network=true] { min-height:calc(100svh - 12rem) }
+.screen[data-network=true] .goal { display:none }
+.screen[data-network=true] .stock { margin-bottom:.45rem }
+.screen[data-network=true] .buttons { margin-top:.6rem }
+@media (max-width:50rem) {
+  .screen[data-network=true] { min-height:0 }
+  .screen[data-network=true] .panel { padding:.6rem .9rem }
+  .screen[data-network=true] .art { max-width:25svh }
+  .screen[data-network=true] .cash { padding-bottom:.6rem }
+  .screen[data-network=true] .cash strong { margin-top:.25rem; font-size:1.2rem }
+  .screen[data-network=true] .stock li { min-height:2.2rem }
+  .screen[data-network=true] .stock { row-gap:.25rem }
+  .screen[data-network=true] .heading { margin:.4rem 0 }
+  .screen[data-network=true] .buttons button { padding:.75rem .4rem }
+  .screen[data-network=true] .action { font-size:1rem; padding:.8rem 1.8rem }
+}

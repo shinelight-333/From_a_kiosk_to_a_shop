@@ -23,6 +23,7 @@ export const titles = {
 
 export interface Period { start: number, end: number, through: number }
 export interface Selection extends Period {
+  storeId?: string
   view: keyof typeof views
   text: string
   products: ProductId[]

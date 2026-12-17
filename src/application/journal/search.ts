@@ -67,11 +67,12 @@ function visible(e: Entry, view: Selection['view']) {
 
 function predicate(f: Selection) {
   const text = normalize(f.text)
-  const lookup = /^(op|event|visit|day_\d+_visit|receipt|supply)_/.test(text)
+  const lookup = /^(op|event|visit|day_\d+_(?:store_002_)?visit|receipt|supply)_/.test(text)
   const products = new Set(PRODUCT_IDS.filter(id => (!f.products.length || f.products.includes(id)) &&
     (lookup || normalize(names[id]).includes(text))))
   const filtered = !!f.products.length || (!!text && !lookup)
   function matches(e: Entry) {
+    if (f.storeId && e.storeId !== f.storeId) return false
     if (e.day < f.start || e.day > f.end || !visible(e, f.view)) return false
     if (lookup && !documentMatches(e, text)) return false
     if (f.kind !== 'any' && (f.kind === 'operation') !== ('sequence' in e)) return false
@@ -115,7 +116,7 @@ export function journalTotals(entries: Entry[], filter: Selection, before: numbe
   for (; n > stop; n--) {
     const e = entries[n - 1]!
     if (e.day < filter.start) return { totals, next: null }
-    if (e.day <= filter.end && e.type === 'sale') totals.periodRevenue += e.revenue
+    if ((!filter.storeId || filter.storeId === e.storeId) && e.day <= filter.end && e.type === 'sale') totals.periodRevenue += e.revenue
     if (!matches(e)) continue
     totals.count++
     if (!('sequence' in e)) continue

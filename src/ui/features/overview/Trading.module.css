@@ -143,3 +143,28 @@ button.last:enabled:hover { background:#fafff3 }
   .browsing { display:none }
   .departments button { font-size:.9rem; padding:.65rem .45rem; grid-template-columns:1fr 1.25fr auto }
 }
+.root[data-network=true] .grid { padding-block:.65rem; gap:.65rem }
+.root[data-network=true] .panel { gap:.8rem }
+.root[data-network=true] .art { max-width:min(100%,82svh) }
+.root[data-network=true] .controls { position:sticky; bottom:0; z-index:2 }
+.root[data-network=true] .browsing div { max-height:15svh }
+@media (min-width:54.01rem) {
+  .root[data-network=true] .panel { padding:1.15rem; gap:.65rem }
+  .root[data-network=true] .request,.root[data-network=true] .actions button { padding:.7rem 1rem }
+  .root[data-network=true] .controls,.root[data-network=true] .bar { padding-block:.7rem }
+  .root[data-network=true] .browsing div { max-height:13svh }
+  .root[data-network=true] .browsing button { padding:.48rem .7rem }
+}
+@media (max-width:54rem) {
+  .root[data-network=true] .bar { min-height:3.3rem; padding:.35rem .65rem; gap:.32rem }
+  .root[data-network=true] .bar h1 { font-size:.88rem }
+  .root[data-network=true] .bar span { font-size:.77rem }
+  .root[data-network=true] .bar button { padding:.65rem .4rem; font-size:.77rem }
+  .root[data-network=true] .controls { grid-template-columns:1.9fr repeat(3,1fr) 2fr; gap:.3rem; align-items:stretch }
+  .root[data-network=true] .controls button { grid-column:auto; font-size:.87rem; padding:.43rem .1rem; line-height:1.12 }
+  .root[data-network=true] .grid { gap:.35rem; padding-block:.4rem }
+  .root[data-network=true] .scene { min-height:min(63vw,32svh) }
+  .root[data-network=true] .art { max-width:min(100%,41svh) }
+  .root[data-network=true] .actions button { padding:.55rem .25rem }
+  .root[data-network=true] .request,.root[data-network=true] .last { padding:.4rem .7rem }
+}

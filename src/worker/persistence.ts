@@ -1,3 +1,4 @@
+import { isNetworkMode, SECOND } from '@shared/network'
 import { firstMorning } from '@application/game/first-morning'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
 import { outcome, visibleFloor } from './street'
@@ -52,7 +53,13 @@ export function persistentWorker(notify: Notify) {
     const save = current?.save
     const street = { restored, ...visibleFloor(save),
       history: save?.results?.map(outcome) ?? [] }
-    return { street, needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
+    const network: SaveView['network'] = save?.activity && save.day.second && {
+      mode: save.mode ?? (save.day.second.activationDay === save.day.day ? SECOND : 'network'),
+      activity: save.activity,
+      secondFloor: visibleFloor(save, SECOND),
+      secondTotal: save.plan.filter(visit => visit.storeId === SECOND).length,
+    }
+    return { street, ...(network ? { network } : {}), needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
       snapshot: save ? snapshot(save.day) : null, savedAt: save?.savedAt ?? '',
       total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
   }
@@ -303,6 +310,11 @@ export function persistentWorker(notify: Notify) {
       return
     }
     if (!owner()) throw new SaveError('stale', 'Вкладка открыта для просмотра.')
+    if (isNetworkMode(data.name) && current.save.activity) {
+      await store.rememberView(current.owner, current.save.day.revision, data.name)
+      current.save.mode = data.name
+      return show()
+    }
     if (data.name === 'restart' && data.confirmed === true) return create()
     if (data.name === 'save') {
       status('Сохранение…')

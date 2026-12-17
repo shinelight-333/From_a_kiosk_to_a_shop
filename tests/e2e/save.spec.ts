@@ -54,7 +54,7 @@ async function morning(page: Page) {
 
 async function screen(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const viewportOnly = name.endsWith('18-3') || name.endsWith('18-2') || ['progress18', 'confirm18', 'welcome18'].includes(name) ||
+  const viewportOnly = name.endsWith('18-4') || name.endsWith('18-3') || name.endsWith('18-2') || ['progress18', 'confirm18', 'welcome18'].includes(name) ||
     name.endsWith('17') || ['catalog16', 'period16', 'withdraw16', 'personal16'].includes(name)
   await page.screenshot({ path: test.info().outputPath(name + '.png'), fullPage: !viewportOnly })
 }
@@ -1142,7 +1142,7 @@ test('18.2. Расписание магазина из 18.1 восстанавл
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('18.3. П102–П106, П108, П331–П334. Распределение, откат, повторная загрузка и первая закупка', async ({ page }) => {
+async function reachNetwork(page: Page) {
   const { game, snapshot, development } = await reachStore(page)
   test.setTimeout(180000)
   const click = (name: string) => button(page, name).click({ timeout: 6000 })
@@ -1264,7 +1264,12 @@ test('18.3. П102–П106, П108, П331–П334. Распределение, о�
   expect(stocked.second!.cashBalance).toBe(102000)
   expect(stocked.cashBalance).toBe(500000)
   expect(stocked.stock).toEqual(before.stock)
-  await click('К № 1 →')
+  return { click, run, snapshot, stocked }
+}
+
+test('18.3. П102–П106, П108, П331–П334. Распределение, откат, повторная загрузка и первая закупка', async ({ page }) => {
+  const { click, run, snapshot } = await reachNetwork(page)
+  await click('Магазин № 1')
   await expect(page.getByRole('heading', { name: 'Магазин № 1' })).toBeVisible()
   await expect(button(page, 'Начать торговлю в сети')).toBeInViewport({ ratio: 1 })
   await click('Начать торговлю в сети')
@@ -1276,6 +1281,101 @@ test('18.3. П102–П106, П108, П331–П334. Распределение, о�
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
   expect(await snapshot()).toEqual(evening)
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
+test('18.4. П110–П112. Корзины, четыре очереди, общий день, пауза и восстановление режима', async ({ page }) => {
+  const { click, snapshot, stocked } = await reachNetwork(page)
+  const view = () => page.evaluate(() => (window as unknown as {
+    currentView: import('../../src/contracts/save').SaveView
+  }).currentView)
+  await click('Закупить товары')
+  await click('Городской склад · Молоко')
+  await page.locator('#qty-milk').fill('3')
+  await expect.poll(async () => (await snapshot()).second?.cart[0]?.quantity).toBe(3)
+  await click('Магазин № 1')
+  await expect(page.locator('#qty-milk')).toHaveValue('')
+  await click('Городской склад · Молоко')
+  await page.locator('#qty-milk').fill('7')
+  await expect.poll(async () => (await snapshot()).cart[0]?.quantity).toBe(7)
+  await click('Магазин № 2')
+  await expect(page.locator('#qty-milk')).toHaveValue('3')
+  await click('Цены')
+  await click('Магазин № 1')
+  await expect(page.getByRole('heading', { name: 'Розничные цены' })).toBeVisible()
+  await click('Закупка')
+  await expect(page.locator('#qty-milk')).toHaveValue('7')
+  await click('Сеть')
+  await click('Разделы · Магазин № 2')
+  await screen(page, 'sections18-4')
+  await click('Журнал магазина →')
+  await expect(page.getByLabel('Точка журнала')).toHaveValue('store_002')
+  await page.keyboard.press('Escape')
+  if (await page.getByRole('dialog').count()) await page.keyboard.press('Escape')
+  expect((await snapshot()).second!.cashBalance).toBe(stocked.second!.cashBalance)
+  await click('Начать торговлю в сети')
+  await expect.poll(async () => (await snapshot()).gameTimeMs, { timeout: 16000 }).toBeGreaterThan(9500)
+  await click('Пауза')
+  await expect(button(page, 'Продолжить')).toBeVisible()
+  const paused = await view()
+  const state = await snapshot()
+  expect(paused.total).toBeGreaterThanOrEqual(200)
+  expect(paused.total).toBeLessThanOrEqual(280)
+  expect(paused.network!.activity[1].purchased).toBe(398000)
+  expect(paused.network!.activity.reduce((sum, a) => sum + a.revenue, 0)).toBe(state.revenue)
+  await screen(page, 'network18-4')
+  await page.getByRole('article', { name: 'Магазин № 2' }).getByRole('button', { name: /ещё|Принято поставок/ }).click()
+  const alerts = page.getByRole('dialog', { name: 'Магазин № 2' })
+  await expect(alerts).toContainText('На закупки сегодня потрачено')
+  await screen(page, 'messages18-4')
+  await click('Финансы магазина')
+  await expect(alerts).toContainText('Себестоимость продаж')
+  await click('Остатки и дефицит')
+  await expect(alerts).toContainText('Напитки')
+  await page.keyboard.press('Escape')
+  for (const [i, floor] of [paused.street, paused.network!.secondFloor].entries()) {
+    await click('Магазин № ' + (i + 1))
+    for (const [lane, line] of [floor.queue, floor.secondLane].entries()) {
+      const expected = 'Касса ' + (lane + 1) + ' · Визит № ' + line[0]!.number + ' '
+      await expect(page.getByRole('button', { name: new RegExp('^' + expected) })).toBeVisible()
+    }
+  }
+  await expect.poll(async () => (await view()).network?.mode).toBe('store_002')
+  await expect(button(page, 'История визитов')).toBeInViewport({ ratio: 1 })
+  await screen(page, 'hall18-4')
+  await click('История визитов')
+  const history = page.getByRole('dialog', { name: 'История визитов' })
+  const sale = paused.street.history.find(v => v.storeId === 'store_002' && v.revenue > 0)
+  if (sale) {
+    await history.getByRole('button', { name: new RegExp('№ ' + sale.number + ' ·') }).click()
+    await history.getByRole('button', { name: /Чек на/ }).click()
+    const receipt = page.getByRole('dialog', { name: 'Поставки и визиты' })
+    await expect(receipt).toContainText('Магазин № 2')
+    await expect(receipt).toContainText('Чек №')
+    await page.keyboard.press('Escape')
+  }
+  await page.keyboard.press('Escape')
+  expect(await snapshot()).toEqual(state)
+  await page.reload()
+  await click('Посмотреть состояние')
+  await expect(button(page, 'Магазин № 2')).toHaveAttribute('aria-pressed', 'true')
+  expect(await snapshot()).toEqual(state)
+  const restored = await view()
+  expect(restored.network!.secondFloor).toEqual(paused.network!.secondFloor)
+  expect(restored.network!.activity).toEqual(paused.network!.activity)
+  expect(restored.street.queue).toEqual(paused.street.queue)
+  expect(restored.street.secondLane).toEqual(paused.street.secondLane)
+  await click('×5')
+  await click('Продолжить')
+  await click('Магазин № 1')
+  await click('Сеть')
+  await expect.poll(async () => (await view()).processed).toBeGreaterThan(paused.processed + 10)
+  await click('Завершить день')
+  await click('Подтвердить завершение')
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  const end = await view()
+  expect(end.processed).toBe(paused.total)
+  expect(end.network!.activity.reduce((sum, a) => sum + a.gross, 0)).toBe((await snapshot()).grossProfit)
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 

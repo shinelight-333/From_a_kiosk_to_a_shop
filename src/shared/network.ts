@@ -1,4 +1,18 @@
+export const FIRST = 'store_001'
 export const SECOND = 'store_002'
+export type NetworkMode = 'network' | typeof FIRST | typeof SECOND
+
+export function isNetworkMode(value: unknown): value is NetworkMode {
+  return value === 'network' || value === FIRST || value === SECOND
+}
+
+export interface StoreActivity {
+  revenue: number
+  gross: number
+  supplies: number
+  purchased: number
+}
+
 export const OPENING = 'open_second_store'
 export const START_TRANSFER = 'opening_transfer'
 export const INVESTMENT = 1_500_000

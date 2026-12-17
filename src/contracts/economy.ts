@@ -161,7 +161,9 @@ function period(value: Record<string, unknown>) {
 }
 
 function selection(value: unknown) {
-  if (!record(value) || !period(value) || Object.keys(value).length !== 9) return false
+  if (!record(value) || !period(value)) return false
+  if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
+  if (Object.keys(value).length !== ('storeId' in value ? 10 : 9)) return false
   const keys = (items: unknown, dictionary: object) => Array.isArray(items) &&
     items.length <= Object.keys(dictionary).length && Array.from(items).every(i => typeof i === 'string' && Object.hasOwn(dictionary, i))
   return typeof value.view === 'string' && Object.hasOwn(views, value.view) &&

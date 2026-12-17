@@ -34,6 +34,7 @@ export interface AccountLine {
 }
 
 export interface AccountRow {
+  storeId: string
   id: string
   title: string
   amount: number

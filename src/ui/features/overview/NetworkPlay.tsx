@@ -1,0 +1,208 @@
+import { useState, type ReactNode } from 'react'
+import type { GameSnapshot } from '@contracts/economy'
+import type { SaveView } from '@contracts/save'
+import { FIRST, SECOND, type NetworkMode } from '@shared/network'
+import { kopecks } from '@shared/money'
+import { JournalLink } from '../journal/Journal'
+import { Morning } from './Morning'
+import { Trading, Popup } from './Trading'
+import { Departments } from './Departments'
+import { clock, money, type Play } from './play'
+import s from './NetworkPlay.module.css'
+
+type Section = 'hall' | 'buy' | 'prices'
+type Panel = { index: 0 | 1, page: 'sections' | 'alerts' | 'finance' | 'stock' }
+type Props = Omit<Play, 'report'> & {
+  view: SaveView
+  game: GameSnapshot
+  remember: (mode: NetworkMode) => void
+  disabled: boolean
+  controls: ReactNode
+  tools: ReactNode
+}
+
+function storefront(blue: boolean) {
+  return <svg viewBox="0 0 42 38" width="38" aria-hidden="true">
+    <rect x="4" y="7" width="34" height="30" rx="4" fill="#f3d09d" />
+    <rect x="8" y="18" width="12" height="11" rx="2" fill="#add7c8" />
+    <path d="M24 37V18h9v19" fill="#1c493f" />
+    <path d="M1 4h40v7H1z" fill="#fffdf3" />
+    <path d="M1 1h40v4H1z M1 5h8v6a4 4 0 0 1-8 0z M17 5h8v6a4 4 0 0 1-8 0z M33 5h8v6a4 4 0 0 1-8 0z"
+      fill={blue ? '#166e65' : '#be401c'} />
+  </svg>
+}
+
+function Stat({ label, value }: { label: string, value: ReactNode }) {
+  return <div className={s.stat}><span>{label}</span><b>{value}</b></div>
+}
+
+export function NetworkPlay({ view, game, remember, controls, tools, disabled, history, command, Scene }: Props) {
+  const net = view.network!
+  const [mode, select] = useState(net.mode)
+  const [section, change] = useState<Section>('hall')
+  const [panel, show] = useState<Panel>()
+  const [greeted, dismiss] = useState(false)
+  const morning = game.phase === 'morning'
+  const evening = game.phase === 'evening'
+  const trading = game.phase === 'trading'
+  const overview = mode === 'network'
+  const points = ([FIRST, SECOND] as const).map((id, i) => {
+    const point = i ? game.second! : game
+    const activity = net.activity[i]!
+    const visits = view.street.history.filter(v => (v.storeId ?? FIRST) === id)
+    const total = i ? net.secondTotal : view.total - net.secondTotal
+    const snapshot: GameSnapshot = { ...game, ...point, recovery: i ? null : game.recovery,
+      revenue: kopecks(activity.revenue), grossProfit: kopecks(activity.gross) }
+    const empty = point.stock.filter(item => !item.quantity &&
+      !snapshot.recovery?.items.some(row => row.productId === item.id && row.quantity))
+    const value = point.stock.reduce((sum, item) => sum + item.ownedTotalCost, 0)
+    const alerts: { tone: string, text: string, reason: string }[] = []
+    if (point.maintenanceDebt) alerts.push({ tone: 'debt', text: 'Долг ' + money(point.maintenanceDebt),
+      reason: 'Не оплачено содержание. До погашения долга вывод из сети закрыт.' })
+    if (empty.length) alerts.push({ tone: 'warning', text: 'Пустых полок · ' + empty.length,
+      reason: 'Нет в наличии · ' + empty.map(item => item.name).join(', ') })
+    if (trading && activity.gross < game.dailyMaintenance) alerts.push({ tone: 'warning',
+      text: 'До покрытия расходов ' + money(game.dailyMaintenance - activity.gross),
+      reason: 'Содержание ' + money(game.dailyMaintenance) + ' − валовая прибыль ' + money(activity.gross) })
+    if (activity.supplies) alerts.push({ tone: 'info', text: 'Принято поставок · ' + activity.supplies,
+      reason: 'На закупки сегодня потрачено ' + money(activity.purchased) })
+    if (!alerts.length) alerts.push({ tone: 'info', text: 'Все товары в наличии', reason: 'На полках есть все десять товаров.' })
+    return { id, title: 'Магазин № ' + (i + 1), activity, snapshot, value, visits, total, alerts,
+      stocked: point.stock.length - empty.length }
+  })
+  const index = mode === SECOND ? 1 : 0
+  const other = index ? 0 : 1
+  const current = points[index]!
+  const neighbor = points[other]!
+  const charge = evening ? game.accrued : game.dailyMaintenance * 2
+  const state = evening ? 'День закрыт' : morning ? 'Утро' : game.isPaused ? 'Пауза' : 'Торгует'
+  function go(id: NetworkMode, next: Section = section) {
+    show(undefined)
+    change(id === 'network' ? 'hall' : next)
+    select(id)
+    if (view.owner) remember(id)
+    window.scrollTo(0, 0)
+  }
+  const send: Play['command'] = (action, done) => {
+    if (action.name === 'update_purchase_cart' || action.name === 'purchase_products' ||
+      action.name === 'set_retail_price' || action.name === 'reset_retail_price') {
+      command({ ...action, storeId: current.id }, done)
+    } else command(action, done)
+  }
+
+  const nav = <nav aria-label="Режим просмотра" className={s.nav}>
+    {(['network', FIRST, SECOND] as const).map((id, i) => <button key={id}
+      aria-pressed={mode === id} onClick={() => go(id)}>{i ? 'Магазин № ' + i : 'Сеть'}</button>)}
+    <strong>2 магазина · {trading ? clock(game.gameTimeMs) + ' из 02:00' : 'День ' + game.day}</strong>
+  </nav>
+
+  const summary = <section className={s.board} aria-label="Обзор сети">
+    <div className={s.totals}>
+      <strong>2 магазина · {trading ? clock(game.gameTimeMs) : state}</strong>
+      <Stat label="В кассах" value={money(game.cashBalance + game.second!.cashBalance)} />
+      <Stat label="Запасы" value={money(points[0]!.value + points[1]!.value)} />
+      <Stat label="Выручка" value={money(game.revenue)} />
+      <Stat label="Валовая прибыль" value={money(game.grossProfit)} />
+      <Stat label="Содержание" value={money(charge)} />
+      <Stat label={evening ? 'Результат' : 'Итог дня'} value={money(game.grossProfit - charge)} />
+      <Stat label="Личные деньги" value={money(game.personalBalance)} />
+    </div>
+    <div className={s.cards}>
+      {([0, 1] as const).map(i => {
+        const point = points[i]!
+        const alert = point.alerts[0]!
+        const open = () => show({ index: i, page: 'sections' })
+        return <article key={i} className={s.card} aria-label={point.title}>
+          <div className={s.head}>
+            <button onClick={open} aria-label={'Разделы · ' + point.title}>{storefront(!!i)}{point.title} ›</button>
+            <b>{state}</b>
+          </div>
+          <div className={s.stats}>
+            <Stat label="Касса" value={money(point.snapshot.cashBalance)} />
+            <Stat label="Запасы" value={money(point.value)} />
+            <Stat label="Выручка" value={money(point.activity.revenue)} />
+            <Stat label="Валовая прибыль" value={money(point.activity.gross)} />
+            <Stat label="В наличии" value={point.stocked + ' из 10'} />
+            <Stat label="Активные правила" value="0" />
+          </div>
+          {trading && <progress aria-label={'Визиты · ' + point.title} value={point.visits.length} max={point.total} />}
+          <button className={s.alert} data-tone={alert.tone} onClick={() => show({ index: i, page: 'alerts' })}>
+            {alert.text}{point.alerts.length > 1 && ' · ещё ' + (point.alerts.length - 1)} ›
+          </button>
+          <div className={s.links}>
+            <button onClick={() => go(point.id, 'hall')}>{evening ? 'Итоги' : 'В зал'} ›</button>
+            <span>{trading ? point.visits.length + ' из ' + point.total : 'Корзина · ' + point.snapshot.cart.length}</span>
+            <button onClick={open}>Разделы ›</button>
+          </div>
+        </article>
+      })}
+    </div>
+  </section>
+
+  const aside = <button className={s.neighbor} data-tone={neighbor.alerts[0]!.tone}
+    onClick={() => show({ index: other, page: 'alerts' })}>
+    <b>№ {other + 1} · {money(neighbor.snapshot.cashBalance)}</b>
+    <span>{neighbor.alerts[0]!.text} ›</span>
+  </button>
+
+  function details(i: 0 | 1) {
+    const point = points[i]!
+    return <>
+      <Stat label="Касса" value={money(point.snapshot.cashBalance)} />
+      <Stat label="Стоимость запасов" value={money(point.value)} />
+      <Stat label="Закупки сегодня" value={money(point.activity.purchased)} />
+      <Stat label="Выручка" value={money(point.activity.revenue)} />
+      <Stat label="Себестоимость продаж" value={money(point.activity.revenue - point.activity.gross)} />
+      <Stat label="Валовая прибыль" value={money(point.activity.gross)} />
+      <Stat label="Долг" value={money(point.snapshot.maintenanceDebt)} />
+      <Stat label="Визиты" value={point.visits.length + ' из ' + point.total} />
+    </>
+  }
+
+  function sheet({ index: i, page }: Panel) {
+    const point = points[i]!
+    return <Popup title={point.title} close={() => show(undefined)}>
+      <div className={s.menu}>
+        {page === 'stock' ? <Departments game={point.snapshot} history={point.visits} focus={-1} /> : <>
+          {page === 'alerts' && point.alerts.map(alert => <div key={alert.text} data-tone={alert.tone}>
+            <strong>{alert.text}</strong><p>{alert.reason}</p>
+          </div>)}
+          {page === 'finance' ? details(i) : <Stat label="В кассе" value={money(point.snapshot.cashBalance)} />}
+          {!evening && <button onClick={() => go(point.id, 'hall')}>В зал магазина № {i + 1}</button>}
+          {morning && <>
+            <button onClick={() => go(point.id, 'buy')}>Закупка товаров</button>
+            <button onClick={() => go(point.id, 'prices')}>Товары и цены</button>
+          </>}
+          <button onClick={() => show({ index: i, page: 'stock' })}>Остатки и дефицит</button>
+          {page !== 'finance' && <button onClick={() => show({ index: i, page: 'finance' })}>Финансы магазина</button>}
+          <JournalLink storeId={point.id} start={game.day}>Журнал магазина →</JournalLink>
+          <small>Автозакупки выключены</small>
+        </>}
+      </div>
+    </Popup>
+  }
+
+  const navigation = <>
+    {morning && <header className={s.bar}><h1>{overview ? 'Сеть' : current.title}</h1>
+      <span>День {game.day} · Утро</span>{tools}</header>}
+    {nav}
+  </>
+  return <>
+    {evening ? <>{nav}{overview ? summary : <div className={s.detail}>
+      <strong>{current.title}</strong>{details(index)}
+      <JournalLink storeId={current.id} start={game.day}>Журнал магазина →</JournalLink>
+      {aside}
+    </div>}</> : morning ? overview ? <div className={s.morning}>
+      {navigation}{controls}{summary}
+      <footer><button disabled={disabled} onClick={() => command({ name: 'start_trading' })}>
+        Начать торговлю в сети</button></footer>
+    </div> : <Morning key={mode} snapshot={current.snapshot} controls={controls} Scene={Scene}
+      command={send} disabled={disabled} demo={() => {}} network={{ navigation, neighbor: aside, section, change,
+        greeted, dismiss: () => dismiss(true) }} /> :
+      <Trading key={mode} game={current.snapshot} save={tools} Scene={Scene} history={history} disabled={disabled}
+        command={command} total={current.total} street={{ ...view.street, ...(index ? net.secondFloor : {}),
+          history: current.visits }} network={{ navigation, neighbor: aside, total: view.total, processed: view.processed,
+          ...(overview ? { overview: summary } : {}) }} />}
+    {panel && sheet(panel)}
+  </>
+}

@@ -1,3 +1,4 @@
+import { isNetworkMode } from '@shared/network'
 import type { JournalReplies, JournalRequest } from '@shared/journal'
 import type { PeriodReport } from '@shared/finance'
 import type { AccountRow } from '@contracts/world'
@@ -115,6 +116,10 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
       })
     },
     send(name: SaveAction) {
+      if (isNetworkMode(name)) {
+        if (view?.owner && view.network) post(name)
+        return
+      }
       if (pending) return
       pending = true
       status(name === 'transfer' ? 'Запрашиваем управление…' : 'Ожидается сохранение')

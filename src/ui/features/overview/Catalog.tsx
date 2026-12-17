@@ -15,8 +15,9 @@ const ids = Object.keys(suppliers) as SupplierId[]
 const clean = (s: string) => s.trim().toLowerCase().replaceAll('ё', 'е')
 const initial = { search: '', category: '', availability: '', orderOnly: false, sort: '', descending: false }
 
-export function Catalog({ game, disabled, command, close, delivered, focus, pricing }: Pick<Play, 'command'> & {
+export function Catalog({ game, disabled, command, close, delivered, focus, pricing, onPricing }: Pick<Play, 'command'> & {
   game: GameSnapshot, disabled: boolean, close: () => void, focus: number, pricing: boolean,
+  onPricing?: (value: boolean) => void
   delivered: (items: CartItem[]) => void
 }) {
   const [prices, setPrices] = useState(pricing)
@@ -112,8 +113,8 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
   const blocked = !writable || !!invalid || !cart.length || total > cashBalance
   return <main className={s.root}>
     <header><button onClick={close} disabled={busy}>← Обзор</button>
-      <strong>{game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}</strong>
-      <button disabled={busy} onClick={() => { setPrices(!prices); review(false); confirmRisk('') }}>
+      <strong>{game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}{game.second && ' · ' + money(cashBalance)}</strong>
+      <button disabled={busy} onClick={() => { setPrices(!prices); onPricing?.(!prices); review(false); confirmRisk('') }}>
         {prices ? 'Закупка' : 'Цены'}</button>
     </header>
     <div className={s.layout} data-check={checking} data-prices={prices}>
