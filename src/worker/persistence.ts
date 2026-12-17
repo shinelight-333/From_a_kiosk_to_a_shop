@@ -1,0 +1,248 @@
+import { firstMorning } from '@application/game/first-morning'
+import { restoreKiosk, type Kiosk } from '@application/game/kiosk'
+import { snapshot } from '@application/journal/ledger'
+import { validateSave } from '@application/persistence/validate'
+import { SaveError, type SavedGame } from '@application/ports/save'
+import { isEconomyRequest, record } from '@contracts/economy'
+import type { SaveMessage, SaveView } from '@contracts/save'
+import { isSnapshotQuery, PROTOCOL_VERSION } from '@contracts/worker-messages'
+import { randomStream } from '@infrastructure/random/xoshiro'
+import { database } from '@infrastructure/storage/database'
+import { SaveStore } from '@infrastructure/storage/save-store'
+import { alive, owns, registerSession, type Owner } from '@infrastructure/session/ownership'
+import { createHandler } from './message-handler'
+
+type Session = { save: SavedGame, owner: Owner }
+type Notify = (message: SaveMessage) => void
+
+function describe(error: unknown) {
+  if (error instanceof SaveError) return { code: error.code, message: error.message }
+  if (error instanceof Error && error.name === 'VersionError') {
+    return { code: 'version', message: 'Обновите приложение для чтения более новой базы.' }
+  }
+  if (error instanceof Error && error.name === 'QuotaExceededError') {
+    return { code: 'quota', message: 'Освободите место на устройстве и повторите загрузку. История сохранена.' }
+  }
+  return { code: 'storage', message: 'Проверьте доступ к локальному хранилищу и повторите загрузку. Не очищайте данные сайта.' }
+}
+
+export function persistentWorker(notify: Notify) {
+  const sessionId = crypto.randomUUID()
+  const db = database()
+  let store: SaveStore
+  let current: Session | null = null
+  let kiosk: Kiosk | null = null
+  let channel: BroadcastChannel | undefined
+  let failed = false
+  let usage: number | null = null
+  let queue = Promise.resolve()
+  let waiting = false
+
+  const owner = () => current !== null && owns(current.owner, store.identity)
+  const status = (payload: string) => notify({ type: 'storage_status', payload })
+  function view(): SaveView {
+    const save = current?.save
+    return { sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
+      snapshot: save ? snapshot(save.day) : null, savedAt: save?.savedAt ?? '',
+      total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
+  }
+  function show() { notify({ type: 'storage_result', payload: view() }) }
+  function signal() { channel?.postMessage('refresh') }
+
+  async function reload() {
+    current = await store.inspect()
+    if (current) validateSave(current.save)
+    kiosk = null
+  }
+
+  async function recoverRequest() {
+    // Владелец мог закрыться между проверкой блокировки и записью запроса.
+    // Снова читаем актуальную версию, не захватываем право по одному таймеру.
+    const observed = current?.owner
+    if (!observed || observed.request?.sessionId !== sessionId || await alive(observed)) return
+    signal()
+    if (!navigator.locks) await new Promise(resolve => setTimeout(resolve, 400))
+    await store.request(observed, true)
+    await reload()
+    signal()
+  }
+
+  async function tick() {
+    if (!store || !db.isOpen() || failed) return
+    const wasOwner = owner()
+    if (current && wasOwner) {
+      if (!(await store.pulse(current.owner, current.save.day.revision))) return
+      signal()
+    }
+    const token = () => [current?.owner.ownershipVersion, current?.save.day.gameId,
+      current?.save.savedAt, current?.owner.request?.sessionId, current?.save.day.revision].join('/')
+    const old = token()
+    await reload()
+    await recoverRequest()
+    if (old !== token() || wasOwner !== owner()) show()
+  }
+
+  function scheduleTick() {
+    if (waiting || failed) return
+    waiting = true
+    enqueue(async () => {
+      waiting = false
+      try { await tick() } catch (error) {
+        if (!(error instanceof SaveError && error.code === 'stale')) throw error
+        await reload()
+        show()
+      }
+    })
+  }
+
+  async function open(tabId: string) {
+    status('Загрузка игры…')
+    db.on('blocked', () => status('Закройте другие вкладки с игрой, чтобы обновить хранилище.'))
+    db.on('versionchange', () => stop(new SaveError('version', 'Обновите страницу для работы с новой версией базы.')))
+    await db.open()
+    if (db.verno !== 1) throw new SaveError('version', 'Приложение не поддерживает эту версию базы.')
+    store = new SaveStore(db, { tabId, sessionId })
+    await registerSession(sessionId)
+    status('Восстановление игры…')
+    await reload()
+    if (current && current.owner.tabId === tabId && !await alive(current.owner)) {
+      await store.request(current.owner, true)
+      await reload()
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('kiosk:ownership')
+      channel.onmessage = scheduleTick
+    }
+    setInterval(scheduleTick, 3000)
+    if (navigator.storage?.estimate) {
+      const estimate = await navigator.storage.estimate().catch(() => null)
+      if (estimate?.quota) usage = Math.floor((estimate.usage ?? 0) * 100 / estimate.quota)
+    }
+    show()
+    if (owner()) void store.cleanup().catch(() => { /* Задание останется до следующего запуска. */ })
+  }
+
+  async function create() {
+    status('Сохранение…')
+    const attendance = randomStream()
+    const customers = randomStream()
+    const game = firstMorning('game_' + crypto.randomUUID(), attendance.draw, customers.draw)
+    const save = { ...game.progress(), savedAt: new Date().toISOString(), random: [
+      { streamId: 'attendance_store_001', ...attendance.state },
+      { streamId: 'customers_store_001', ...customers.state },
+      { streamId: 'supplier_offers', ...randomStream().state },
+    ] }
+    validateSave(save)
+    const assigned = await store.replace(save, game.delta(0), current?.owner ?? null, current?.save.day.revision)
+    current = { save, owner: assigned }
+    kiosk = game
+    signal()
+    show()
+    void store.cleanup().catch(() => { /* Незавершённое задание сохранено. */ })
+  }
+
+  async function economy(data: unknown, active: Session) {
+    const { day } = active.save
+    const requestId = record(data) ? data.requestId : null
+    const reply = { protocolVersion: PROTOCOL_VERSION, messageId: crypto.randomUUID(), requestId,
+      sessionId, gameId: day.gameId, revision: day.revision }
+    const error = (code: string) => ({ ...reply, type: 'error', payload: { code } })
+    if (isSnapshotQuery(data) && !('sessionId' in data) && !('gameId' in data)) {
+      return { ...reply, type: 'query_result', payload: snapshot(day) }
+    }
+    if (!isEconomyRequest(data)) return error('invalid_request')
+    if (data.gameId !== day.gameId || data.sessionId !== sessionId) return error('wrong_session')
+    if (data.type === 'command' && !owner()) return error('read_only')
+    if (data.type === 'query' && data.payload.name === 'get_game_snapshot') {
+      return { ...reply, type: 'query_result', payload: snapshot(day) }
+    }
+    // Архив читается по запросу истории или при первом обращении к учёту после загрузки.
+    kiosk ??= restoreKiosk(active.save, await store.archive(day.gameId, day.revision))
+    const game = kiosk
+    const handle = createHandler(game, sessionId)
+    if (data.type === 'query' || game.result(data.commandId)) return handle(data)
+    status('Сохранение…')
+    const before = game.snapshot()
+    if (data.payload.name === 'finish_trading') {
+      while (game.serveNext()) {
+        const delta = game.delta(active.save.day.lastEventSequence)
+        active.save = await store.commit(active.save, active.owner, delta)
+      }
+    }
+    const response = handle(data, before)
+    if (response.type === 'error') throw new SaveError('corrupt', 'Не удалось сверить изменения с журналом.')
+    const delta = game.delta(active.save.day.lastEventSequence, data.commandId)
+    active.save = await store.commit(active.save, active.owner, delta)
+    signal()
+    show()
+    return response
+  }
+
+  async function process(data: unknown) {
+    if (!record(data) || data.protocolVersion !== PROTOCOL_VERSION) {
+      return { type: 'error', payload: { code: 'protocol_mismatch' } }
+    }
+    if (data.type !== 'storage') {
+      if (!current) return { type: 'error', payload: { code: 'no_game' } }
+      return economy(data, current)
+    }
+    if (!store && data.name === 'open' && typeof data.tabId === 'string' && data.tabId) {
+      await open(data.tabId)
+      return
+    }
+    if (!store || data.sessionId !== sessionId || data.gameId !== (current?.save.day.gameId ?? null)) {
+      throw new SaveError('stale', 'Обновите сведения о прохождении.')
+    }
+    if (!current && data.name === 'create_game') return create()
+    if (!current) throw new SaveError('missing', 'Сначала начните игру.')
+    if (data.name === 'transfer' && !owner()) {
+      const observed = current.owner
+      signal()
+      const inactive = !await alive(observed)
+      if (inactive && !navigator.locks) await new Promise(resolve => setTimeout(resolve, 400))
+      await store.request(observed, inactive)
+      signal()
+      await reload()
+      if (current.owner.request?.sessionId === sessionId) setTimeout(scheduleTick, 350)
+      show()
+      return
+    }
+    if (!owner()) throw new SaveError('stale', 'Вкладка открыта для просмотра.')
+    if (data.name === 'restart' && data.confirmed === true) return create()
+    if (data.name === 'save') {
+      status('Сохранение…')
+      current.save.savedAt = await store.manual(current.owner, current.save.day.revision)
+      signal()
+      show()
+    } else if (data.name === 'resume' && current.save.day.phase === 'trading') {
+      await economy({ protocolVersion: PROTOCOL_VERSION, type: 'command', sessionId,
+        gameId: current.save.day.gameId, messageId: crypto.randomUUID(), requestId: crypto.randomUUID(),
+        commandId: 'cmd_' + crypto.randomUUID(), payload: { name: 'finish_trading' } }, current)
+    } else throw new SaveError('invalid', 'Действие недоступно в текущей фазе.')
+  }
+
+  function stop(reason: unknown) {
+    failed = true
+    kiosk = null
+    notify({ type: 'storage_error', payload: describe(reason) })
+  }
+
+  function enqueue(task: () => Promise<void>) {
+    queue = queue.then(async () => { if (!failed) await task() }).catch(stop)
+  }
+
+  return (data: unknown, send: (reply: unknown) => void) => {
+    enqueue(async () => {
+      try {
+        const reply = await process(data)
+        if (reply) send(reply)
+      } catch (error) {
+        if (record(data) && data.type !== 'storage') {
+          send({ type: 'error', protocolVersion: PROTOCOL_VERSION, messageId: crypto.randomUUID(),
+            requestId: data.requestId, commandId: data.commandId, payload: describe(error) })
+        }
+        stop(error)
+      }
+    })
+  }
+}

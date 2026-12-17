@@ -1,0 +1,58 @@
+import { CATALOG } from '@domain/catalog'
+import { firstDayOffers, validateCart } from '@domain/purchasing/purchase'
+import { SaveError, type SavedGame } from '../ports/save'
+
+export function intact(ok: unknown, reason: string): asserts ok {
+  if (!ok) throw new SaveError('corrupt', reason)
+}
+
+function natural(n: number) {
+  return Number.isSafeInteger(n) && n >= 0
+}
+
+export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: SavedGame) {
+  intact(Number.isFinite(Date.parse(savedAt)) && day.day === 1 && day.storeId === 'store_001'
+    && ['morning', 'trading', 'evening'].includes(day.phase), 'Не удалось определить сохранённую фазу.')
+  intact([day.cashBalance, day.personalBalance, day.maintenanceDebt, day.revenue, day.accrued,
+    day.costOfGoodsSold, day.paidReceiptCount, day.supplyCount, day.gameTimeMs, day.revision,
+    day.lastOperationSequence, day.lastEventSequence].every(natural) && day.revision > 0 &&
+    day.lastOperationSequence >= 1 && day.lastEventSequence >= day.lastOperationSequence,
+  'Нарушены денежные суммы или счётчики операций.')
+  const catalog = CATALOG.filter(row => row.availableFromStage === 'kiosk')
+  intact(day.stock.length === catalog.length, 'Не удалось восстановить все полки.')
+  for (const product of catalog) {
+    const row = day.stock.find(item => item.id === product.id)
+    intact(row && row.basePurchasePrice === product.basePurchasePrice && row.name === product.name &&
+      row.unit === product.unit && row.initialRetailPrice === product.initialRetailPrice && natural(row.quantity)
+      && natural(row.ownedTotalCost) && (row.quantity || row.ownedTotalCost === 0)
+      && natural(row.retailPrice) && row.retailPrice >= product.basePurchasePrice * 0.8
+      && row.retailPrice <= product.basePurchasePrice * 2, 'Проверьте остаток и цену товара «' + product.name + '».')
+  }
+  const offers = firstDayOffers(day.stock)
+  intact(day.offers.length === offers.length && offers.every(item => day.offers.some(row =>
+    item.productId === row.productId && item.supplierId === row.supplierId && item.unitPrice === row.unitPrice &&
+    item.minimumQuantity === row.minimumQuantity && item.discountBps === row.discountBps)),
+  'Предложения поставщиков не совпадают с правилами дня.')
+  try { validateCart(day.stock, day.cart) } catch { throw new SaveError('corrupt', 'Повреждена корзина.') }
+  intact(natural(nextVisit) && nextVisit <= plan.length && day.paidReceiptCount <= nextVisit &&
+    (day.phase !== 'morning' || !nextVisit) && (day.phase === 'evening') === !!closed &&
+    (!closed || nextVisit === plan.length) && day.gameTimeMs === (day.phase === 'trading' && nextVisit
+      ? plan[nextVisit - 1]?.serviceTimeMs : 0), 'Нарушена позиция в очереди покупателей.')
+  intact(plan.length >= 50 && plan.length <= 70 && new Set(plan.map(row => row.id)).size === plan.length &&
+    plan.every((visit, index) => visit.id && natural(visit.serviceTimeMs) &&
+      visit.serviceTimeMs > (plan[index - 1]?.serviceTimeMs ?? 0) && visit.serviceTimeMs <= 118000 &&
+      visit.requests.length > 0 && visit.requests.length <= 3 &&
+      new Set(visit.requests.map(item => item.productId)).size === visit.requests.length &&
+      visit.requests.every(item => catalog.some(row => row.id === item.productId) &&
+        natural(item.requestedQuantity) && item.requestedQuantity > 0 && natural(item.maxUnitPrice))),
+  'Повреждён план визитов.')
+  for (const id of ['attendance_store_001', 'customers_store_001', 'supplier_offers']) {
+    const state = random.find(row => row.streamId === id)
+    if (state && state.version !== 'xoshiro128ss-v1') {
+      throw new SaveError('version', 'Для генератора покупателей нужна совместимая версия игры.')
+    }
+    intact(state && [state.initialSeed, state.currentState].every(values => values.length === 4 &&
+      values.some(Boolean) && values.every(value => natural(value) && value <= 0xffffffff)),
+    'Не удалось восстановить последовательность случайных значений.')
+  }
+}

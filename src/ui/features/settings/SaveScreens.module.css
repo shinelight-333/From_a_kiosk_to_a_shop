@@ -1,0 +1,94 @@
+.wrap { min-height: 100svh; display: flex; flex-direction: column; font-size: clamp(1rem, 1.45vw, 1.32rem); }
+.bar, .title, .actions, .strip, .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+.bar {
+  color: white;
+  background: var(--ink);
+  padding: 0 clamp(1.25rem, 3.35vw, 4rem);
+  min-height: 5.2rem;
+  font-size: 1.2em;
+}
+.bar span { font-size: .82em; font-weight: 700; }
+.main {
+  width: min(100%, 100rem);
+  margin: 0 auto;
+  padding: 0 clamp(1.25rem, 3.35vw, 4rem);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.title { padding: 2rem 0 1.55rem; border-bottom: 1px solid var(--line); }
+.title h1 { font-size: 1.55em; line-height: 1.16; }
+.strip {
+  min-height: 4rem;
+  padding: .5rem 3.35vw;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.strip span { margin-right: auto; }
+.wrap button:disabled, .strip button:disabled { cursor: progress; opacity: .8; }
+.badge, .secondary, .link {
+  color: var(--ink);
+  background: #eef4ea;
+}
+.badge { padding: .85em 1.2em; text-align: center; font-weight: bold; border-radius: 1rem; font-size: .88em; }
+button.badge { background: #e0f0e2; min-width: 13em; }
+.link { align-self: flex-start; background: transparent; padding-left: 0; text-decoration: underline; }
+.secondary:hover, button.badge:hover { background: #d7e9d8; }
+.link:hover { color: var(--accent); background: transparent; }
+.body { display: grid; grid-template-columns: minmax(0, 41fr) minmax(0, 56fr); gap: 3.5%; padding: 1.65rem 0; }
+.body h2 { font-size: 1.2em; }
+.body p { color: var(--muted); font-size: .94em; margin: .85em 0; }
+.card, .info { display: flex; flex-direction: column; gap: .6em; min-width: 0; }
+.card { background: #eef4ea; border-radius: 1.5rem; padding: 1.1em; }
+.info { padding: .65em 0; }
+.hero, .note { background: #e0f0e2; padding: 1em; border-radius: 1rem; }
+.hero { margin-bottom: .65em; color: var(--muted); }
+.hero strong { display: block; font-size: 2em; margin-top: .18em; color: var(--ink); }
+.note { margin: .4em 0; font-size: .94em; line-height: 1.4; }
+.note strong { display: block; color: #116446; font-size: 1.05em; }
+.row { padding: .34em .4em; color: var(--muted); }
+.row strong { color: var(--ink); text-align: right; }
+.info .row { border-top: 1px solid var(--line); padding: .7em 0; }
+.clock { padding: 1em; background: var(--ink); color: white; border-radius: 1.2rem; }
+.clock .row { color: white; padding: 0 0 .35em; }
+.clock .row strong { color: #ffbc79; }
+.clock > strong { font-size: 2.2em; }
+.clock progress { display: block; margin-top: .65em; width: 100%; accent-color: #ffbc79; }
+.actions { margin-top: auto; border-top: 1px solid var(--line); padding: 1.5rem 0 2rem; }
+.actions button { min-width: 27%; }
+.actions button:last-child { min-width: 33%; margin-left: auto; }
+@media (min-width: 47.01rem) and (max-height: 60rem) {
+  .title { padding: 1.4rem 0 1.2rem; }
+  .info { padding: .3em 0; gap: .45em; }
+  .body { padding: 1.25rem 0; }
+  .actions { padding: 1.2rem 0; }
+}
+@media (max-width: 47rem) {
+  .wrap { font-size: .96rem; }
+  .bar { min-height: 4rem; }
+  .title { padding: 1.1rem 0; border: 0; gap: .45rem; }
+  .title h1 { font-size: 1.32em; }
+  .strip { padding: .5rem 1.25rem; gap: .5rem; font-size: .9rem; }
+  .badge, button.badge { padding: .9em .7em; min-width: 0; max-width: 46%; }
+  .body { display: flex; flex-direction: column; gap: .45rem; padding: 0 0 .65rem; }
+  .body .card, .info { background: none; padding: 0; gap: .25rem; }
+  .body h2 { font-size: 1.1rem; }
+  .body .info > h2:first-child { margin: .35rem 0; }
+  .card:has(h2) h2 { order: -1; margin: 0 0 .6rem; }
+  .card:has(h2) + .info > h2:first-child { display: none; }
+  .row, .info .row { padding: .33rem 0; border: 0; }
+  .link { padding: .65rem 0; }
+  .hero { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+  .hero strong { font-size: 1.15em; margin: 0; }
+  .note { margin: .1rem 0; padding: .85em 1em; }
+  .body p { margin: .35em 0; }
+  .actions { flex-direction: column-reverse; gap: .2rem; padding: .65rem 0 .35rem; }
+  .actions button { width: 100%; font-size: 1.05rem; }
+  .actions .secondary { background: transparent; padding: .75rem; }
+}

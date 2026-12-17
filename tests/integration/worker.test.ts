@@ -1,6 +1,6 @@
 import { once } from 'node:events'
 import { MessageChannel } from 'node:worker_threads'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { firstMorning } from '@application/game/first-morning'
 import { isSnapshotResult, PROTOCOL_VERSION } from '@contracts/worker-messages'
 import type { EconomyRequest, Query } from '@contracts/economy'
@@ -25,17 +25,16 @@ function session() {
   return { handle, address, initial, command, query }
 }
 
-it('08.7. Точка входа Worker принимает и отправляет сообщения через MessageChannel', async () => {
+it('08.7. Обработчик принимает и отправляет сообщения через MessageChannel', async () => {
   const { port1, port2 } = new MessageChannel()
-  vi.stubGlobal('self', port1)
+  const { handle, initial } = session()
+  port1.on('message', data => port1.postMessage(handle(data)))
   async function send(data: unknown) {
     const reply = once(port2, 'message')
     port2.postMessage(data)
     return (await reply)[0] as unknown
   }
   try {
-    await vi.importActual('@worker/game.worker')
-    const { initial } = session()
     const first = await send(initial)
     if (!isSnapshotResult(first)) throw new Error('Нет первого утра')
     const address = { gameId: first.gameId, sessionId: first.sessionId }
@@ -50,7 +49,6 @@ it('08.7. Точка входа Worker принимает и отправляе�
   } finally {
     port1.close()
     port2.close()
-    vi.unstubAllGlobals()
   }
 })
 

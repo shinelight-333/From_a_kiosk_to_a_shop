@@ -1,0 +1,174 @@
+import { useState, type ReactNode } from 'react'
+import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
+import { Morning } from '../overview/Morning'
+import s from './SaveScreens.module.css'
+
+interface Props {
+  view: SaveView | null
+  pending: string
+  error: SaveFailure | null
+  retry: () => void
+  send: (action: SaveAction) => void
+}
+
+const rubles = new Intl.NumberFormat('ru-RU', {
+  style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 2,
+})
+function money(value: number) { return rubles.format(value / 100) }
+function clock(ms: number) {
+  const minutes = Math.floor(ms / 60000)
+  return [minutes, Math.floor(ms / 1000) % 60].map(n => String(n).padStart(2, '0')).join(':')
+    + ',' + Math.floor(ms % 1000 / 100)
+}
+
+function Row({ label, children }: { label: string, children: ReactNode }) {
+  return <div className={s.row}><span>{label}</span><strong>{children}</strong></div>
+}
+
+function Note({ title, children }: { title: string, children: ReactNode }) {
+  return <div className={s.note}><strong>{title}</strong>{children}</div>
+}
+
+const phases = { morning: 'Утро', trading: 'День', evening: 'Вечер' }
+const failures: Record<string, string> = {
+  corrupt: 'Нарушена целостность сохранения', version: 'Версии не совпадают',
+  quota: 'Недостаточно места', stale: 'Управление изменилось', worker: 'Связь прервана',
+}
+
+export function SaveScreens({ view, pending, error, retry, send }: Props) {
+  const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'finish'>('game')
+  const game = view?.snapshot
+  const time = view?.savedAt ? new Date(view.savedAt).toLocaleTimeString('ru-RU') : '—'
+  const readOnly = !!game && !view?.owner
+  const busy = !!pending || !!view?.pending
+  const state = pending || (view?.pending ? 'Ожидаем передачу…' : readOnly ? 'Режим просмотра' : 'Сохранено')
+  const button = (label: string, run: () => void, secondary = false) =>
+    <button className={secondary ? s.secondary : undefined} disabled={busy} onClick={run}>{label}</button>
+  const back = button('К игре', () => setPage('game'), true)
+  const saveButton = <button className={s.badge} disabled={busy} aria-label={state + ' · Сведения о сохранении'} onClick={() =>
+    setPage(page === 'details' ? 'game' : 'details')}><span role="status">{state}</span>  ›</button>
+
+  function layout(title: string, left: ReactNode, right: ReactNode, primary: ReactNode, secondary?: ReactNode) {
+    return <div className={s.wrap}>
+      <header className={s.bar}>
+        <strong>{game ? 'Ларёк' : 'От ларька до торговой сети'}</strong>
+        {game && <span>День {game.day} · {phases[game.phase]}</span>}
+      </header>
+      <main className={s.main}>
+        <div className={s.title}>
+          <h1>{title}</h1>
+          {game && !error ? saveButton : <span className={s.badge} role="status">
+            {error ? 'Ошибка' : pending || 'Первый запуск'}</span>}
+        </div>
+        <div className={s.body}><section className={s.card}>{left}</section>
+          <section className={s.info}>{right}</section></div>
+        <footer className={s.actions}>{secondary}{primary}</footer>
+      </main>
+    </div>
+  }
+
+  if (error) return layout(failures[error.code] ?? 'Не удалось сохранить или загрузить игру',
+    <div role="alert"><h2>Игра приостановлена</h2><p>{error.message}</p>
+      {game && <><Row label="Последняя известная запись">{time}</Row>
+        <Row label="Фаза">{phases[game.phase]}</Row></>}</div>,
+    <Note title="Как продолжить">{error.code === 'version'
+      ? 'Откройте совместимую версию игры в этом профиле браузера. '
+      : 'Повторите загрузку, чтобы проверить последнюю успешную запись. '}
+      Не удаляйте данные браузера. Новая игра автоматически не создаётся.</Note>,
+    <button onClick={retry}>Повторить загрузку</button>)
+  if (!view) return <main className="startup"><p role="status">{pending}</p></main>
+
+  const storage = <>
+    <Row label="Место хранения">Этот браузер</Row>
+    <Row label="Сохранение">Одно</Row>
+  </>
+  const warning = <Note title="Прогресс сохранится здесь">
+    При очистке данных сайта или удалении профиля можно потерять прохождение.
+    Независимой резервной копии нет.</Note>
+  if (!game) return layout(page === 'help' ? 'Хранение игры' : 'Первая игра',
+    <>
+      <div className={s.hero}><span>Стартовая касса</span><strong>10 000 ₽</strong></div>
+      <h2>Начать с ларька</h2>
+      <Row label="Стартовый капитал">10 000 ₽</Row>
+      <Row label="Личный баланс">0 ₽</Row>
+      <Row label="Товар на полке">0 шт.</Row>
+      <Note title="Автосохранение">Подтверждённые операции записываются сразу.</Note>
+    </>, <>
+      <h2>{page === 'help' ? 'Локальное сохранение' : 'Где хранится игра'}</h2>
+      {warning}{storage}
+      <p>{page === 'help' ? 'Чтобы продолжить, откройте игру по тому же адресу в этом профиле браузера. Ручная запись обновляет то же прохождение.' :
+        'Сохранённых игр в этом браузере пока нет.'}</p>
+    </>, button('Начать игру', () => send('create_game')),
+    page === 'help' ? back : button('Как хранится прогресс', () => setPage('help'), true))
+
+  const cash = <Row label="Касса ларька">{money(game.cashBalance)}</Row>
+  const moment = game.phase === 'evening' ? '02:00' : clock(game.gameTimeMs)
+  const visits = <Row label="Обработано визитов">{view.processed} из {view.total}</Row>
+  const info = <>
+    <div className={s.hero}><span>Последняя запись</span><strong>{time}</strong></div>
+    <Row label="Игровая отметка">{moment} из 02:00</Row>
+    <Row label="Торговля">{game.phase === 'trading' ? 'Пауза · ×1' : phases[game.phase]}</Row>
+    {cash}{visits}
+  </>
+  const quota = view.usage !== null && view.usage >= 75 &&
+    <p role="alert">Хранилище заполнено на {view.usage}%. Освободите место, сохранив данные игры.</p>
+  const transfer = button('Перенести управление', () => send('transfer'))
+  if (page === 'reset' && !readOnly) return layout('Начать заново?', info,
+    <div role="alert"><h2>Текущее прохождение будет удалено</h2>
+      <p>Вы потеряете кассу, товары, личные деньги, достижения и журнал. Восстановить их будет нельзя.</p>
+      <p>Новая игра начнётся с пустого ларька и 10 000 ₽.</p></div>,
+    button('Начать заново', () => send('restart')), button('Отмена', () => setPage('details'), true))
+
+  if (page === 'details') return layout('Сохранение', info, <>
+    <h2>Состояние игры</h2>
+    <Note title={readOnly ? 'Только просмотр' : 'Игра сохраняется автоматически'}>
+      {readOnly ? 'Изменения доступны в управляющей вкладке.' :
+        'Ручная запись обновляет это прохождение. Второй копии и отката покупок не будет.'}</Note>
+    {storage}{quota}{warning}
+    {!readOnly && <button className={s.link} disabled={busy} onClick={() => setPage('reset')}>Новая игра</button>}
+  </>, readOnly ? transfer : button('Сохранить', () => send('save')), back)
+
+  if (readOnly && page !== 'inspect') return layout('Вторая вкладка', info, <>
+    <h2>Управление в другой вкладке</h2>
+    <Note title="Как перенести управление">Дождёмся текущего действия и сохраним игру.
+      После передачи прежняя вкладка перейдёт в режим просмотра.</Note>
+    <Row label="Вносить изменения">Нельзя</Row><Row label="Смотреть состояние">Можно</Row>
+    <p>Показаны данные последней успешной записи.</p>
+  </>, transfer, button('Остаться в режиме просмотра', () => setPage('inspect'), true))
+
+  if (game.phase === 'morning') return <Morning snapshot={{ ...game, phase: 'morning' }} controls={
+    <div className={s.strip}>
+      <span>{game.cart.length ? 'Корзина сохранена · позиций ' + game.cart.length : 'Этот браузер'}</span>
+      {quota}{saveButton}
+    </div>} />
+
+  const shelves = <><h2>На полках</h2>
+    {game.stock.map(item => <Row key={item.id} label={item.name}>{item.quantity} шт.</Row>)}</>
+  if (game.phase === 'evening') return layout('Итоги дня', <>
+    <div className={s.hero}><span>Касса ларька</span><strong>{money(game.cashBalance)}</strong></div>
+    <Row label="Выручка">{money(game.revenue)}</Row>
+    <Row label="Себестоимость">{money(game.costOfGoodsSold)}</Row>
+    <Row label="Содержание">{money(game.accrued)}</Row>
+    <Row label="Операционная прибыль">{money(game.operatingProfit)}</Row>
+    <Row label="Долг">{money(game.maintenanceDebt)}</Row>
+    <Row label="Личный баланс">{money(game.personalBalance)}</Row>
+  </>, <>{shelves}{visits}<p>День закрыт. Последняя запись в {time}.</p></>,
+  button('Сведения о сохранении', () => setPage('details')))
+
+  const finish = page === 'finish'
+  return layout(finish ? 'Завершить день?' : 'Продолжение', <>
+    <div className={s.clock}>
+      <Row label="Торговля на паузе">×1</Row>
+      <strong>{moment}</strong> из 02:00
+      <progress value={game.gameTimeMs} max={120000} />
+    </div>
+    {visits}<p>Осталось визитов — {view.total - view.processed}.</p>
+    <p>Последняя запись в {time} · Этот браузер</p>
+  </>, <>{cash}{page === 'inspect' ? shelves :
+    <Note title={finish ? 'Сразу перейти к итогам' : 'Ларёк на паузе'}>
+      {finish ? 'Игра обслужит оставшихся посетителей, начислит содержание и откроет вечерний отчёт.' :
+        'За время отсутствия игра не продвинулась. До продолжения можно посмотреть запасы.'}</Note>}</>,
+  readOnly ? transfer : finish ? button('Завершить день', () => send('resume')) :
+    button('Продолжить торговлю · ×1', () => setPage('finish')),
+  page === 'game' ? button('Посмотреть состояние', () => setPage('inspect'), true) : back)
+}

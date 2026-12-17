@@ -27,8 +27,7 @@ function changes(before: GameSnapshot, after: GameSnapshot) {
 }
 
 export function createHandler(game: Kiosk, sessionId: string) {
-  return (data: unknown) => {
-    const before = game.snapshot()
+  return (data: unknown, before = game.snapshot()) => {
     const { gameId, revision } = before
     const base = { protocolVersion: PROTOCOL_VERSION, messageId: crypto.randomUUID(),
       requestId: record(data) && typeof data.requestId === 'string' ? data.requestId : null }

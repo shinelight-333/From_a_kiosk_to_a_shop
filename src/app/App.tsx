@@ -1,19 +1,9 @@
-import { Morning } from '@ui/features/overview/Morning'
-import { useMorning } from '@ui/store/morning'
-import { bootstrap } from './bootstrap'
+import { useGame } from '@ui/store/morning'
+import { SaveScreens } from '@ui/features/settings/SaveScreens'
+import { bootstrap, send } from './bootstrap'
 
 export function App() {
-  const state = useMorning()
-  if (state.status === 'ready') return <Morning snapshot={state.snapshot} />
-
-  return (
-    <main className="startup">
-      {state.status === 'loading' ? <p role="status">Готовим ларёк…</p> : (
-        <>
-          <p role="alert">Не удалось загрузить данные ларька.</p>
-          <button onClick={bootstrap}>Повторить запуск</button>
-        </>
-      )}
-    </main>
-  )
+  const { view, pending, error } = useGame()
+  return <SaveScreens key={[view?.sessionId, view?.snapshot?.gameId, view?.snapshot?.phase,
+    view?.owner].join(':')} view={view} pending={pending} error={error} retry={bootstrap} send={send} />
 }

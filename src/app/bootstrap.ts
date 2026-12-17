@@ -1,31 +1,26 @@
-import { requestMorning } from '@ui/bridge/worker-client'
-import { useMorning } from '@ui/store/morning'
+import type { SaveAction } from '@contracts/save'
+import { connect } from '@ui/bridge/worker-client'
+import { useGame } from '@ui/store/morning'
 
-let dispose: (() => void) | undefined
+let client: ReturnType<typeof connect> | undefined
 
 export function bootstrap() {
-  dispose?.()
-  useMorning.setState({ status: 'loading' }, true)
-
-  let worker: Worker | undefined
+  client?.close()
+  useGame.setState({ pending: 'Загрузка игры…', view: null, error: null })
   try {
-    worker = new Worker(new URL('../worker/game.worker.ts', import.meta.url), { type: 'module' })
-    const detach = requestMorning(worker, snapshot => {
-      if (snapshot) {
-        useMorning.setState({ status: 'ready', snapshot }, true)
-      } else {
-        worker?.terminate()
-        useMorning.setState({ status: 'error' }, true)
-      }
-    })
-    dispose = () => {
-      detach()
-      worker?.terminate()
-    }
+    const worker = new Worker(new URL('../worker/game.worker.ts', import.meta.url), { type: 'module' })
+    client = connect(worker,
+      view => useGame.setState({ view, pending: '', error: null }),
+      pending => useGame.setState({ pending }),
+      error => {
+        client?.close()
+        useGame.setState({ pending: '', error })
+      })
   } catch {
-    worker?.terminate()
-    useMorning.setState({ status: 'error' }, true)
+    useGame.setState({ pending: '', error: { code: 'worker', message: 'Не удалось запустить игру.' } })
   }
 }
 
-if (import.meta.hot) import.meta.hot.dispose(() => dispose?.())
+export function send(name: SaveAction) { client?.send(name) }
+
+if (import.meta.hot) import.meta.hot.dispose(() => client?.close())

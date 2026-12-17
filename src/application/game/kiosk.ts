@@ -8,6 +8,7 @@ import { firstDayOffers } from '@domain/purchasing/purchase'
 import { checkout, execute } from '../commands/execute'
 import { snapshot, Transaction, type Entry } from '../journal/ledger'
 import { reconcile, replay } from '../reconciliation/replay'
+import type { Archive, CommandRecord, Delta, Progress } from '../ports/save'
 
 type Catalog = ReadonlyArray<typeof CATALOG[number]>
 
@@ -27,11 +28,6 @@ function start(gameId: string, catalog: Catalog) {
   return tx
 }
 
-interface CommandRecord {
-  signature: string
-  result: CommandResult
-}
-
 function signature(action: PlayerAction) {
   // Порядок свойств объекта не меняет смысл повторно доставленной команды.
   return JSON.stringify(action, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
@@ -46,16 +42,21 @@ export class JournalError extends Error {
 
 export function createKiosk(gameId: string, plan: Visit[], catalog: Catalog = CATALOG) {
   const initial = start(gameId, catalog)
-  const visits = structuredClone(plan)
+  return restoreKiosk({ day: initial.day, plan, nextVisit: 0, closed: null },
+    { history: initial.entries, commands: [] })
+}
+
+export function restoreKiosk(progress: Progress, archive: Archive) {
+  const { day, plan: visits, nextVisit: cursor, closed: settlement } = structuredClone(progress)
   if (new Set(visits.map(visit => visit.id)).size !== visits.length) {
     throw new RangeError('Повтор идентификатора визита')
   }
-  const commands = new Map<string, CommandRecord>()
-  const history: Entry[] = initial.entries
-  let current = initial.day
-  let nextVisit = 0
+  const commands = new Map<string, CommandRecord>(archive.commands)
+  const history: Entry[] = structuredClone(archive.history)
+  let current = day
+  let nextVisit = cursor
   let failure: JournalError | undefined
-  let closed: CommandResult | undefined
+  let closed = settlement
 
   function commit(tx: Transaction) {
     const check = reconcile(tx.day, [...history, ...tx.entries])
@@ -145,7 +146,12 @@ export function createKiosk(gameId: string, plan: Visit[], catalog: Catalog = CA
   }
 
   return {
-    command, page, details,
+    command, page, details, serveNext,
+    progress: (): Progress => structuredClone({ day: current, plan: visits, nextVisit, closed }),
+    delta: (after: number, id?: string): Delta => structuredClone({
+      day: current, nextVisit, closed, entries: history.slice(after),
+      command: id ? commands.get(id) ?? null : null,
+    }),
     snapshot: () => structuredClone(snapshot(current)),
     result: (id: string) => structuredClone(commands.get(id)?.result ?? null),
     report: (fromSequence?: number) => replay(history, fromSequence),

@@ -1,0 +1,254 @@
+import { test, expect, type Page } from '@playwright/test'
+
+// Используем настоящий Worker приложения без отладочного API в рабочей сборке.
+async function observe(page: Page) {
+  await page.addInitScript(() => {
+    const Native = window.Worker
+    window.Worker = class extends Native {
+      constructor(url: URL | string, options?: WorkerOptions) {
+        super(url, options)
+        Object.assign(window, { gameWorker: this })
+        this.addEventListener('message', ({ data }) => {
+          if (data.type === 'storage_result') Object.assign(window, { currentView: data.payload })
+        })
+      }
+    }
+  })
+}
+
+async function ask(page: Page, name: string, fields = {}, commandId?: string) {
+  return page.evaluate(({ name, fields, commandId }) => new Promise<Record<string, unknown>>(resolve => {
+    const { gameWorker: worker, currentView } = window as unknown as {
+      gameWorker: Worker, currentView: { sessionId: string, snapshot: { gameId: string } }
+    }
+    const requestId = crypto.randomUUID()
+    function receive({ data }: MessageEvent) {
+      if (data.requestId === requestId) {
+        worker.removeEventListener('message', receive)
+        resolve(data)
+      }
+    }
+    worker.addEventListener('message', receive)
+    worker.postMessage({ type: commandId ? 'command' : 'query', protocolVersion: 1,
+      messageId: crypto.randomUUID(), requestId, gameId: currentView.snapshot.gameId,
+      sessionId: currentView.sessionId, commandId, payload: { name, ...fields } })
+  }), { name, fields, commandId })
+}
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const cart = { items: [
+  { productId: 'bread', quantity: 10, supplierId: 'city_warehouse', expectedUnitPrice: 3000 },
+  { productId: 'milk', quantity: 30, supplierId: 'wholesale_market', expectedUnitPrice: 5400 },
+] }
+
+async function morning(page: Page) {
+  await expect(page.getByRole('heading', { name: 'На полках' })).toBeVisible()
+}
+
+async function screen(page: Page, name: string) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath(name + '.png'), fullPage: true })
+}
+
+test.beforeEach(async ({ page }) => {
+  await observe(page)
+  await page.goto('/')
+  await expect(button(page, 'Начать игру')).toBeVisible()
+})
+
+test('П239–П241, П244, П270–П271. Старт, корзина, журнал и новая игра', async ({ page }) => {
+  await screen(page, 'start')
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  const initial = await ask(page, 'get_game_snapshot')
+  expect(initial.payload).toMatchObject({ cashBalance: 1000000, lastOperationSequence: 1 })
+  expect(await ask(page, 'update_purchase_cart', cart, 'cmd_cart')).toMatchObject({ type: 'commit_batch' })
+  await page.reload()
+  await morning(page)
+  expect(await ask(page, 'get_game_snapshot')).toMatchObject({ gameId: initial.gameId,
+    payload: { ...initial.payload as object, cart: cart.items, revision: 2 } })
+  expect(await ask(page, 'purchase_products', cart, 'cmd_buy')).toMatchObject({ type: 'commit_batch' })
+  await page.getByRole('button', { name: /Сохранено/ }).click()
+  await screen(page, 'save')
+  await button(page, 'Сохранить').click()
+  await expect(button(page, 'Сохранить')).toBeEnabled()
+  await page.reload()
+  await morning(page)
+  expect(await ask(page, 'purchase_products', cart, 'cmd_buy')).toMatchObject({ type: 'command_result' })
+  expect(await ask(page, 'get_game_snapshot')).toMatchObject({ payload: { cashBalance: 808000,
+    lastOperationSequence: 3, cart: [], stock: expect.arrayContaining([expect.objectContaining({
+      id: 'milk', quantity: 30, ownedTotalCost: 162000 })]) } })
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+  await page.getByRole('button', { name: /Сохранено/ }).click()
+  await button(page, 'Новая игра').click()
+  await button(page, 'Отмена').click()
+  expect((await ask(page, 'get_game_snapshot')).gameId).toBe(initial.gameId)
+  await button(page, 'Новая игра').click()
+  await button(page, 'Начать заново').click()
+  await morning(page)
+  await page.reload()
+  await morning(page)
+  const next = await ask(page, 'get_game_snapshot')
+  expect(next.gameId).not.toBe(initial.gameId)
+  expect(next.payload).toMatchObject({ cashBalance: 1000000, lastOperationSequence: 1 })
+})
+
+test('П249, П251. Торговля на паузе и возврат к закрытому вечеру', async ({ page }) => {
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await ask(page, 'purchase_products', cart, 'cmd_buy')
+  await ask(page, 'start_trading', {}, 'cmd_open')
+  await page.reload()
+  await expect(page.getByText('Торговля на паузе')).toBeVisible()
+  await screen(page, 'pause')
+  await page.getByRole('button', { name: /Продолжить торговлю/ }).click()
+  await button(page, 'Завершить день').click()
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  const evening = await ask(page, 'get_game_snapshot')
+  expect(evening.payload).toMatchObject({ phase: 'evening', accrued: 25000 })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  await ask(page, 'finish_trading', {}, 'cmd_close_again')
+  const restored = await ask(page, 'get_game_snapshot')
+  expect(restored.revision).toBe(evening.revision)
+  expect(restored.payload).toEqual(evening.payload)
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
+test('П262–П265. Передача права записи между вкладками', async ({ page, context }) => {
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  const other = await context.newPage()
+  await observe(other)
+  await other.goto('/')
+  await expect(button(other, 'Перенести управление')).toBeVisible()
+  await screen(other, 'viewer')
+  expect(await ask(other, 'purchase_products', cart, 'cmd_buy')).toMatchObject({ payload: { code: 'read_only' } })
+  await button(other, 'Перенести управление').click()
+  await morning(other)
+  await expect(button(page, 'Перенести управление')).toBeVisible()
+  expect(await ask(page, 'purchase_products', cart, 'cmd_buy')).toMatchObject({ payload: { code: 'read_only' } })
+  expect(await ask(other, 'purchase_products', cart, 'cmd_buy')).toMatchObject({ type: 'commit_batch' })
+  await other.close()
+  await button(page, 'Перенести управление').click()
+  await morning(page)
+  expect(await ask(page, 'get_game_snapshot')).toMatchObject({ payload: { cashBalance: 808000 } })
+})
+
+test('П267. Повреждение пустого запаса блокирует перезапись', async ({ page }) => {
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('KioskToRetailNetworkDB')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('stockPositions', 'readwrite')
+      const cursor = tx.objectStore('stockPositions').openCursor()
+      cursor.onsuccess = () => cursor.result!.update({ ...cursor.result!.value, ownedTotalCost: 1 })
+      tx.oncomplete = () => { db.close(); resolve() }
+    }
+  }))
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('остаток')
+  await expect(button(page, 'Начать игру')).toHaveCount(0)
+  await button(page, 'Повторить загрузку').click()
+  await expect(page.getByRole('alert')).toContainText('остаток')
+})
+
+test('П268. Ошибка записи второй поставки отменяет всю корзину', async ({ page }) => {
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await page.workers()[0]!.evaluate(() => {
+    const add = IDBObjectStore.prototype.add
+    let remaining = 2
+    IDBObjectStore.prototype.add = function (...args) {
+      if (this.name === 'supplies' && --remaining === 0) {
+        throw new DOMException('Test quota', 'QuotaExceededError')
+      }
+      return add.apply(this, args)
+    }
+  })
+  expect(await ask(page, 'purchase_products', cart, 'cmd_order')).toMatchObject({ type: 'error' })
+  await expect(page.getByRole('heading', { name: 'Недостаточно места' })).toBeVisible()
+  await button(page, 'Повторить загрузку').click()
+  await morning(page)
+  expect(await ask(page, 'get_game_snapshot')).toMatchObject({ payload: {
+    cashBalance: 1000000, lastOperationSequence: 1, supplyCount: 0 } })
+  expect((await ask(page, 'get_command_result', { id: 'cmd_order' })).payload).toBeNull()
+  expect(await ask(page, 'purchase_products', cart, 'cmd_order')).toMatchObject({ type: 'commit_batch' })
+  expect(await ask(page, 'get_game_snapshot')).toMatchObject({ payload: { cashBalance: 808000 } })
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
+test('П249. После сбоя в середине торговли уже проведённые визиты не повторяются', async ({ page }) => {
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await ask(page, 'purchase_products', cart, 'cmd_buy')
+  await ask(page, 'start_trading', {}, 'cmd_open')
+  await page.workers()[0]!.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'storeDayStates' && args[0].nextVisit === 14) {
+        throw new DOMException('Test quota', 'QuotaExceededError')
+      }
+      return put.apply(this, args)
+    }
+  })
+  expect(await ask(page, 'finish_trading', {}, 'cmd_close')).toMatchObject({ type: 'error' })
+  await page.reload()
+  await expect(page.getByText(/^13 из /)).toBeVisible()
+  await ask(page, 'finish_trading', {}, 'cmd_close')
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
+test('П64, П251. Вывод и достижение остаются после перезагрузки', async ({ page }) => {
+  // Фиксируем зерно только в Worker этой изолированной игры до создания первого утра.
+  await page.workers()[0]!.evaluate(() => {
+    const fill = crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = function <T extends ArrayBufferView<ArrayBuffer>>(array: T): T {
+      if (array instanceof Uint32Array && array.length === 4) {
+        array.set([5, 6, 7, 8])
+        return array
+      }
+      return fill(array)
+    }
+  })
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  const prices = { water: 2000, bread: 3000, cookies: 4500, juice: 5500, milk: 6000, eggs: 9000 }
+  const items = Object.entries(prices).map(([productId, expectedUnitPrice]) =>
+    ({ productId, expectedUnitPrice, quantity: 20, supplierId: 'city_warehouse' }))
+  await ask(page, 'purchase_products', { items }, 'cmd_buy')
+  await ask(page, 'start_trading', {}, 'cmd_open')
+  await ask(page, 'finish_trading', {}, 'cmd_close')
+  await ask(page, 'withdraw_money', { amount: 1 }, 'cmd_draw')
+  const before = await ask(page, 'get_game_snapshot')
+  expect(before.payload).toMatchObject({ personalBalance: 1, achievements: [{ code: 'first_withdrawal' }] })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  expect(await ask(page, 'withdraw_money', { amount: 1 }, 'cmd_draw')).toMatchObject({ type: 'command_result' })
+  expect((await ask(page, 'get_game_snapshot')).payload).toEqual(before.payload)
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
+})
+
+test('П269. Несовместимый формат не заменяется пустой игрой', async ({ page }) => {
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('KioskToRetailNetworkDB')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('games', 'readwrite')
+      const cursor = tx.objectStore('games').openCursor()
+      cursor.onsuccess = () => cursor.result!.update({ ...cursor.result!.value, schemaVersion: 999 })
+      tx.oncomplete = () => { db.close(); resolve() }
+    }
+  }))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Версии не совпадают' })).toBeVisible()
+  await expect(button(page, 'Начать игру')).toHaveCount(0)
+  await screen(page, 'version')
+})

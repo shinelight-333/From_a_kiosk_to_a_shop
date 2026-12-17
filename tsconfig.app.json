@@ -17,6 +17,7 @@
     "src/ui",
     "src/world",
     "src/contracts",
-    "src/shared"
+    "src/shared",
+    "tests/e2e/**/*.spec.ts"
   ]
 }

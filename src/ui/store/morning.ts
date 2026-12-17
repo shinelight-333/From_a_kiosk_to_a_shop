@@ -1,8 +1,12 @@
 import { create } from 'zustand'
-import type { MorningSnapshot } from '@contracts/worker-messages'
+import type { SaveFailure, SaveView } from '@contracts/save'
 
-type MorningState =
-  | { status: 'loading' | 'error' }
-  | { status: 'ready', snapshot: MorningSnapshot }
+interface GameState {
+  view: SaveView | null
+  pending: string
+  error: SaveFailure | null
+}
 
-export const useMorning = create<MorningState>(() => ({ status: 'loading' }))
+export const useGame = create<GameState>(() => ({
+  view: null, pending: 'Загрузка игры…', error: null,
+}))

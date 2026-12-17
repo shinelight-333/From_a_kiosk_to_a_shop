@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import type { MorningSnapshot } from '@contracts/worker-messages'
 import type { ProductId } from '@shared/product'
 import styles from './Morning.module.css'
@@ -28,7 +28,7 @@ function Goal() {
   )
 }
 
-export function Morning({ snapshot }: { snapshot: MorningSnapshot }) {
+export function Morning({ snapshot, controls }: { snapshot: MorningSnapshot, controls: ReactNode }) {
   const prices = useRef<HTMLDialogElement>(null)
   const { cashBalance, dailyMaintenance, day, stock } = snapshot
   const stocked = stock.filter(item => item.quantity > 0).length
@@ -43,6 +43,7 @@ export function Morning({ snapshot }: { snapshot: MorningSnapshot }) {
         <span className={styles.section}>Обзор</span>
         <span className={styles.day}>День {day} · Утро</span>
       </header>
+      {controls}
       <main className={styles.screen}>
         <section className={styles.scene} aria-label="Ларёк до открытия">
           <div className={styles.caption}><span>Моя точка / 01</span>До открытия</div>

@@ -31,7 +31,7 @@
 .screen {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(26rem, 34.3vw, 36rem);
-  min-height: calc(100svh - 5.4rem);
+  min-height: calc(100svh - 9.4rem);
 }
 
 .scene {
