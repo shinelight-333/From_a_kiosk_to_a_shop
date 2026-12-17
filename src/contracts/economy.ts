@@ -191,7 +191,8 @@ function period(value: Record<string, unknown>) {
 function selection(value: unknown) {
   if (!record(value) || !period(value)) return false
   if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
-  const optional = ['storeId', 'results', 'levels', 'modes', 'checksOnly'].filter(k => k in value)
+  const optional = ['storeId', 'results', 'levels', 'modes', 'checksOnly', 'firstSequence'].filter(k => k in value)
+  if ('firstSequence' in value && (!positive(value.firstSequence) || Number(value.firstSequence) > Number(value.through) + 1)) return false
   if ('checksOnly' in value && (typeof value.checksOnly !== 'boolean' || (value.checksOnly && value.view !== 'automation'))) return false
   if (Object.keys(value).length !== 9 + optional.length) return false
   const keys = (items: unknown, dictionary: object) => Array.isArray(items) &&
@@ -212,6 +213,8 @@ function query(value: unknown): value is Query {
     case 'get_adaptation_history':
       return fields(value, 'storeId', 'productId', 'beforeDay') && positive(value.beforeDay) &&
         (value.storeId === 'store_001' || value.storeId === 'store_002') && product(value.productId)
+    case 'simulation_report':
+      return fields(value, 'simulationId', 'through') && commandId(value.simulationId) && positive(value.through)
     case 'journal_page':
       return fields(value, 'filter', 'before', 'limit') && selection(value.filter) && positive(value.before) &&
         (value.limit === 25 || value.limit === 50 || value.limit === 100)

@@ -4,6 +4,7 @@ import type { SaveView } from '@contracts/save'
 import type { CommandResult, SimulationAction, SimulationProgress } from '@shared/economy'
 import { clock, money } from '../overview/play'
 import { Popup } from '../overview/Trading'
+import { RunJournal } from '../journal/Journal'
 import layout from '../settings/SaveScreens.module.css'
 import { duration, period, storageForecast, supplies } from './period'
 import s from './Simulation.module.css'
@@ -11,7 +12,9 @@ import s from './Simulation.module.css'
 export type SimulationCommand = (action: SimulationAction, done: (result: CommandResult) => void) => void
 type Props = { game: GameSnapshot, command: SimulationCommand, close: () => void }
 
-export function SimulationProgressScreen({ game, run, command, close }: Props & { run: SimulationProgress }) {
+export function SimulationProgressScreen({ game, run, command, close, openReport }: Props & {
+  run: SimulationProgress, openReport: () => void
+}) {
   const { busy, send, error } = useRequest(command)
   const paused = run.status === 'paused'
   const stopping = !paused && (busy || run.stopping)
@@ -37,9 +40,10 @@ export function SimulationProgressScreen({ game, run, command, close }: Props & 
     actions={paused ? <>
       <button className={layout.secondary} disabled={busy} onClick={() => resume('normal')}>Перейти к обычной игре</button>
       <button disabled={busy} onClick={() => resume('simulation')}>Продолжить симуляцию</button>
-    </> : <button className={s.stop} disabled={stopping}
+    </> : <><RunJournal run={run} className={layout.secondary}>Журнал периода</RunJournal>
+    <button className={s.stop} disabled={stopping}
       onClick={() => send({ name: 'stop_simulation', simulationId: run.id })}>
-      {stopping ? 'Останавливаем…' : 'Остановить симуляцию'}</button>}>
+      {stopping ? 'Останавливаем…' : 'Остановить симуляцию'}</button></>}>
     <h2>{paused ? state : day}</h2>
     {paused && <strong>{day}</strong>}
     <div className={s.progress}>
@@ -56,6 +60,7 @@ export function SimulationProgressScreen({ game, run, command, close }: Props & 
       <Row label="Поставок">{run.supplies.toLocaleString('ru-RU')}</Row>
       <Row label="Финансовых операций">{run.processedOperations.toLocaleString('ru-RU')}</Row>
     </div>
+    {paused && <button className={layout.secondary} disabled={busy} onClick={openReport}>Отчёт за пройденную часть</button>}
     <div className={s.note}>{paused ? 'Операции сохранены. При переходе к обычной игре остаток периода не запустится автоматически.' :
       stopping ? 'Завершаем текущее действие и связанные проверки. Дождитесь сохранения позиции.' :
         'Можно остановить расчёт. После текущего действия сохраним позицию и все проведённые операции.'}</div>
@@ -82,11 +87,11 @@ function useRequest(command: SimulationCommand) {
   return { busy, send, error }
 }
 
-function Row({ label, children }: { label: string, children: ReactNode }) {
+export function Row({ label, children }: { label: string, children: ReactNode }) {
   return <div className={s.row}><span>{label}</span><strong>{children}</strong></div>
 }
 
-function Screen({ game, day, phase = game.phase, title, badge, summary, children, actions, error }: {
+export function Screen({ game, day, phase = game.phase, title, badge, summary, children, actions, error }: {
   phase?: GameSnapshot['phase']
   game: GameSnapshot, day: number, title: string, badge: ReactNode, summary: ReactNode,
   children: ReactNode, actions: ReactNode, error: string,

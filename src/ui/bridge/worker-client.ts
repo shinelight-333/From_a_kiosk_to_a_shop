@@ -23,6 +23,8 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
         data.gameId !== view.snapshot.gameId || !record(data.payload) || data.payload.gameId !== data.gameId ||
         typeof data.payload.id !== 'string' || typeof data.payload.revision !== 'number' ||
         data.payload.revision < (view.simulation?.revision ?? view.snapshot.revision)) return
+      // Конечная позиция приходит вместе с новым снимком в storage_result.
+      if (data.payload.status !== 'running') return
       view = { ...view, simulation: data.payload as unknown as SimulationProgress }
       delete view.feedback
       update(view)

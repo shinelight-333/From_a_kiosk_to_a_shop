@@ -37,6 +37,21 @@
 .progress progress::-webkit-progress-value { background:#ffbc79; border-radius:1rem }
 .progress progress::-moz-progress-bar { background:#ffbc79; border-radius:1rem }
 .mobile { display:none }
+.result,.loss { padding:.65em 1em; background:#e0f0e2; border-radius:1rem }
+.result .row,.loss .row { font-weight:700; color:var(--ink) }
+.loss { background:#fceada }
+.loss strong { color:#a43513 }
+.result strong { color:#116446 }
+.figures .row { padding:.23em 0 }
+.links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; margin-top:auto }
+.links button { font-size:.95em; padding:.75rem .4rem; min-height:44px }
+.links button:last-child { grid-column:1/-1 }
+.details { padding:1rem clamp(.85rem,3vw,1.8rem) 1.5rem }
+.details .row { padding:.65em 0; border-bottom:1px solid var(--line); flex-wrap:wrap }
+.details .row strong { margin-left:auto }
+.details button { width:100%; min-height:44px; margin:.4rem 0 }
+.details summary { padding:1em .2em; cursor:pointer; font-weight:700; border-bottom:1px solid var(--line) }
+.details details>strong { display:block; margin-top:1rem; text-align:right }
 .actions { position:sticky; bottom:0; background:var(--paper); z-index:1 }
 @media (min-width:47.01rem) {
   .body { flex:1; padding-block:1.25rem }

@@ -59,7 +59,8 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
     rent: 'Аренда', service: 'Обслуживание', utilities: 'Коммунальные платежи',
   }[e.article]
   else if ('rule' in e) {
-    const result = 'evaluation' in e && (view === 'automation' || e.evaluation?.result !== 'threshold') ? e.evaluation : undefined
+    const result = 'evaluation' in e && (e.type === 'rule_checked' || view === 'automation' ||
+      e.evaluation?.result !== 'threshold') ? e.evaluation : undefined
     label = names[e.productId] + ' · ' + (result ? decisions[result.result] :
       e.type === 'rule_deleted' ? 'Удалено' : e.rule.enabled ? 'Включено' :
         e.source === 'system' ? 'Приостановлено' : 'Выключено')
@@ -127,7 +128,8 @@ function predicate(f: Selection) {
   const filtered = !!f.products.length || (!!text && !lookup)
   function matches(e: Entry) {
     if (f.storeId && e.storeId !== f.storeId) return false
-    if (e.day < f.start || e.day > f.end || !visible(e, f.view)) return false
+    // В журнале запуска считаются и проверки без заказа, и пересчёты без смены цели.
+    if (e.day < f.start || e.day > f.end || (!(f.firstSequence && f.view === 'all') && !visible(e, f.view))) return false
     if (lookup && !documentMatches(e, text)) return false
     if (f.kind !== 'any' && (f.kind === 'operation') !== ('sequence' in e)) return false
     if (f.types.length && !f.types.includes(e.type)) return false
@@ -157,7 +159,7 @@ export function journalPage(entries: Entry[], filter: Selection, before: number,
   const rows: JournalRow[] = []
   for (let n = Math.min(before - 1, filter.through, entries.length); n > 0; n--) {
     const e = entries[n - 1]!
-    if (e.day < filter.start) break
+    if (e.day < filter.start || e.eventSequence < (filter.firstSequence ?? 1)) break
     if (!matches(e)) continue
     if (rows.length === limit) return { rows, next: rows.at(-1)!.number }
     rows.push(summary(e, filter.view))
@@ -176,7 +178,7 @@ export function journalTotals(entries: Entry[], filter: Selection, before: numbe
   const stop = Math.max(0, n - 250)
   for (; n > stop; n--) {
     const e = entries[n - 1]!
-    if (e.day < filter.start) return { totals, next: null }
+    if (e.day < filter.start || e.eventSequence < (filter.firstSequence ?? 1)) return { totals, next: null }
     if ((!filter.storeId || filter.storeId === e.storeId) && e.day <= filter.end && e.type === 'sale') totals.periodRevenue += e.revenue
     if (!matches(e)) continue
     totals.count++

@@ -21,6 +21,7 @@ import type { ProductId } from '@shared/product'
 import { feedback, visibleFloor } from '@worker/street'
 import { receiveFeedback } from '@ui/store/feedback'
 import { supplies } from '@ui/features/simulation/period'
+import { simulationReport } from '@application/simulation/report'
 import type { SaveView } from '@contracts/save'
 import type { Selection } from '@shared/journal'
 import { createKiosk, restoreKiosk } from '@application/game/kiosk'
@@ -2022,6 +2023,41 @@ it('21.2. П134, П207. Шесть дней одним запуском совп
   expect(game.reconciliation().ok).toBe(true)
 })
 
+it('21.6. П60. Шесть дней двух магазинов, история целей, полный журнал и независимые проверки по точкам', async () => {
+  const { game, visits } = sixDaysOfDemand()
+  const writes: Delta[] = []
+  let next = 1
+  await simulatePeriod(game, 'cmd_report', { name: 'start_simulation', days: 6, confirmed: true,
+    expectedRevision: game.snapshot().revision }, async d => { writes.push(d) },
+  () => ({ plan: visits(next++), offers: firstDayOffers(game.snapshot().stock), random: [] }))
+  const run = writes.at(-1)!.simulation!
+  const history = game.delta(0).entries
+  const day = game.progress().day
+  const report = simulationReport(day, history, run)
+  expect(report).toMatchObject({ visits: 96, receipts: 96, calculations: 120, issues: [],
+    closing: { cash: 798000 }, stores: [{ cash: 622000 }, { cash: 176000 }] })
+  expect(report.changes.map(i => i.productId)).toEqual(['milk', 'milk'])
+  const entries = writes.flatMap(d => d.entries)
+  expect(report.entries).toBe(entries.length)
+  expect(report.operations).toBe(entries.filter(e => 'sequence' in e).length)
+  expect(report.rules.order).toBe(report.supplies)
+  expect(report.rules.threshold).toBeGreaterThan(0)
+  expect(report.checks.map(c => c.difference)).toEqual([0, 0, 0, 0, 0])
+  const filter: Selection = { start: 11, end: 16, through: run.lastConfirmedSequence,
+    firstSequence: run.firstSequence, view: 'all', text: '', products: [], sources: [], types: [], kind: 'any' }
+  let before: number | null = filter.through + 1
+  let total = 0
+  while (before) {
+    const portion = journalTotals(history, filter, before)
+    total += portion.totals.count
+    before = portion.next
+  }
+  expect(total).toBe(report.entries)
+  day.stock.find(i => i.id === 'milk')!.quantity++
+  day.second!.stock.find(i => i.id === 'milk')!.quantity--
+  expect(simulationReport(day, history, run).checks[1]!.difference).toBe(2)
+})
+
 it('21.2. П75. Банкротство сети после 12 из 30 дней не запускает 13-й день или автоматическую помощь', async () => {
   const game = openNetwork(networkEvening())
   nextNetwork(game)
@@ -2039,6 +2075,10 @@ it('21.2. П75. Банкротство сети после 12 из 30 дней �
   expect(game.snapshot()).toMatchObject({ day: 22, phase: 'evening', bankrupt: true, recovery: null,
     cashBalance: 0, maintenanceDebt: 40000, second: { cashBalance: 0, maintenanceDebt: 140000 } })
   expect(game.dayEntries(23)).toEqual([])
+  const report = simulationReport(game.progress().day, game.delta(0).entries, evenings.at(-1)!.simulation!)
+  expect(report).toMatchObject({ visits: 0, receipts: 0, opening: { cash: 1500000 }, closing: { cash: 0, debt: 180000 },
+    accrued: 1680000, paid: 1500000, operatingProfit: -1680000, issues: [] })
+  expect(report.checks.map(c => c.difference)).toEqual([0, 0, 0, 0, 0])
   expect(writes.flatMap(d => d.entries).some(e => e.type === 'transfer_out' || e.type === 'consignment_received')).toBe(false)
   expect(writes.filter(d => d.simulationResult)).toHaveLength(1)
   const loaded = restoreKiosk(game.progress(), { history: game.delta(0).entries,

@@ -307,10 +307,8 @@ export function persistentWorker(notify: Notify) {
       return { ...response, type: 'commit_batch', payload: commitBatch(game, before, after, result) }
     }
     const handle = createHandler(game, sessionId, true)
-    if (data.type === 'query' && data.payload.name === 'audit_period') {
-      const result = handle(data)
-      if (result.type !== 'query_result' || !record(result.payload)) return result
-      const { start, end, through } = data.payload
+    async function compareDays(start: number, end: number, through: number) {
+      if (start > end) return []
       const stored = (id: string) => db.table('storeDayStates').where('[gameId+storeId+day]')
         .between([day.gameId, id, start], [day.gameId, id, end], true, true).toArray()
       const saved = await stored(day.storeId)
@@ -321,7 +319,28 @@ export function persistentWorker(notify: Notify) {
           differences.push(...game.compareDays(rows.filter(row => row.summary?.throughEventSequence <= through), id))
         }
       }
-      const differentDays = [...new Set(differences)].sort((a, b) => a - b)
+      return [...new Set(differences)].sort((a, b) => a - b)
+    }
+    if (data.type === 'query' && data.payload.name === 'simulation_report') {
+      const run = active.save.simulation
+      const payload = game.journal(data.payload, run)
+      if (run && 'report' in payload && payload.report) {
+        const report = payload.report
+        report.differentDays = await compareDays(run.startDay, run.startDay + run.completedDays - 1, run.lastConfirmedSequence)
+        // Пересчитываемый дневной итог сам по себе даёт только предупреждение.
+        if (!active.save.needsAudit && (report.issues.length || report.checks.some(c => c.difference))) {
+          active.save.needsAudit = true
+          clock.running = false
+          show()
+        }
+      }
+      return { ...reply, type: 'query_result', payload }
+    }
+    if (data.type === 'query' && data.payload.name === 'audit_period') {
+      const result = handle(data)
+      if (result.type !== 'query_result' || !record(result.payload)) return result
+      const { start, end, through } = data.payload
+      const differentDays = await compareDays(start, end, through)
       return { ...result, payload: { ...result.payload, differentDays } }
     }
     if (data.type === 'query' || game.result(data.commandId)) return handle(data)
@@ -418,6 +437,13 @@ export function persistentWorker(notify: Notify) {
   }
 
   return (data: unknown, send: (reply: unknown) => void) => {
+    // Читаем только подтверждённый срез IndexedDB, без доступа к черновику очередного действия.
+    if (running && current && isEconomyRequest(data) && data.type === 'query' &&
+      (data.payload.name === 'journal_page' || data.payload.name === 'journal_totals' || data.payload.name === 'journal_card')) {
+      void economy(data, current).then(send).catch(error => send({ type: 'error', protocolVersion: PROTOCOL_VERSION,
+        requestId: data.requestId, messageId: crypto.randomUUID(), payload: describe(error) }))
+      return
+    }
     // Установка флага не запускает вторую задачу с правом записи. Через общую
     // очередь запрос остановки дошёл бы только после окончания всего периода.
     if (running && (isStopRequest(data) || isSimulationRequest(data) ||

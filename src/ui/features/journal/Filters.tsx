@@ -47,7 +47,7 @@ export function Filters({ filter: f, today, patch, catalog }: Props) {
     patch({ start: a, end: b })
   }
   return <section className={s.filters}>
-    <h3>Игровые дни · с 1 по {today}</h3>
+    {!f.firstSequence && <><h3>Игровые дни · с 1 по {today}</h3>
     <div>
       <button onClick={() => apply(today, today)}>Сегодня</button>
       <button disabled={today < 2} onClick={() => apply(today - 1, today - 1)}>Вчера</button>
@@ -64,6 +64,7 @@ export function Filters({ filter: f, today, patch, catalog }: Props) {
       <button>Применить</button>
     </form>
     {error && <p role="alert">Укажите дни с 1 по {today} в прямом порядке.</p>}
+    </>}
     <h3>Товары</h3><div>{choices(names, f.products, products => patch({ products }), catalog)}</div>
     <h3>Источник</h3><div>{choices(sources, f.sources, sources => patch({ sources }))}</div>
     {f.view === 'automation' && <>

@@ -1,5 +1,6 @@
 import { kopecks } from '@shared/money'
-import type { CommandResult, PlayerAction, SimulationAction, SimulationRequest, Visit } from '@shared/economy'
+import type { CommandResult, PlayerAction, SimulationAction, SimulationRequest, SimulationState, Visit } from '@shared/economy'
+import { simulationReport } from '../simulation/report'
 import type { ProductId } from '@shared/product'
 import { CATALOG } from '@domain/catalog'
 import type { DemandObservation } from '@domain/adaptation/target'
@@ -239,8 +240,11 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     return structuredClone(row ?? null)
   }
 
-  function journal(query: JournalRequest) {
+  function journal(query: JournalRequest, run?: SimulationState) {
     switch (query.name) {
+      case 'simulation_report':
+        return { report: run && run.id === query.simulationId && run.lastConfirmedSequence === query.through &&
+          run.status !== 'running' ? simulationReport(current, history, run) : null }
       case 'get_adaptation_history': {
         const rows: JournalReplies['get_adaptation_history']['rows'] = []
         for (let i = history.length - 1; i >= 0 && rows.length < 26; i--) {

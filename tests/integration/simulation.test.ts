@@ -11,6 +11,9 @@ import { recoverSimulation, simulatePeriod } from '@application/simulation/day'
 import { prepareMorning } from '@infrastructure/random/morning'
 import { randomStream } from '@infrastructure/random/xoshiro'
 import { duration, period, storageForecast } from '@ui/features/simulation/period'
+import { simulationReport } from '@application/simulation/report'
+import { journalPage, journalTotals } from '@application/journal/search'
+import type { Selection } from '@shared/journal'
 
 it('21.5. Срок учитывает остаток дня и границу вечера. Дробные сроки и ввод вне диапазона отклоняются', () => {
   expect(period('7', { day: 24, phase: 'trading' })).toEqual({ days: 7, start: 24, end: 30 })
@@ -47,6 +50,55 @@ function request(game: Kiosk) {
 function unexpectedMorning(): never {
   throw new Error('План текущего дня уже создан')
 }
+
+it('21.6. П60, П314. Промежуточный отчёт и журнал исключают семь визитов до запуска и сохраняют границу после продолжения', async () => {
+  const game = morning()
+  game.command('cmd_play', { name: 'start_trading' })
+  for (let i = 0; i < 7; i++) game.serveNext()
+  game.command('cmd_pause', { name: 'pause_trading' })
+  const opening = game.snapshot()
+  const writes: Delta[] = []
+  const save = async (delta: Delta) => { writes.push(delta) }
+  const control = { stopId: '', confirmed(state: SimulationState) {
+    if (state.processedVisits === 6) control.stopId = 'cmd_stop'
+  } }
+  await simulatePeriod(game, 'cmd_period', request(game), save, unexpectedMorning, control)
+  const run = writes.at(-1)!.simulation!
+  const filter: Selection = { view: 'all', text: '', products: [], sources: [], types: [], kind: 'any',
+    start: 1, end: 1, firstSequence: run.firstSequence, through: run.lastConfirmedSequence }
+  const report = simulationReport(game.progress().day, game.delta(0).entries, run)
+  expect(report).toMatchObject({ visits: 6, priorVisits: 7, firstDayVisits: 6, receipts: 6, refused: 0, entries: 6, operations: 6,
+    opening: { cash: opening.cashBalance }, revenue: 17400, purchases: 0, costOfGoodsSold: 12000,
+    operatingProfit: 5400, accrued: 0, paid: 0, calculations: 0, issues: [] })
+  expect(report.checks.map(c => c.difference)).toEqual([0, 0, 0, 0, 0])
+  const before = game.progress()
+  const query = { name: 'simulation_report', simulationId: run.id, through: run.lastConfirmedSequence } as const
+  expect(game.journal(query, run)).toEqual({ report })
+  expect(game.journal({ ...query, simulationId: 'cmd_other' }, run)).toEqual({ report: null })
+  expect(game.progress()).toEqual(before)
+  await simulatePeriod(game, 'cmd_continue', resume(run), save, unexpectedMorning, undefined, run)
+  const entries = game.delta(0).entries
+  expect(journalPage(entries, filter, entries.length + 1, 25).rows.map(e => e.number))
+    .toEqual(Array.from({ length: 6 }, (_, i) => run.lastConfirmedSequence - i))
+  expect(journalTotals(entries, filter, entries.length + 1).totals).toMatchObject({ count: 6, receipts: 6,
+    revenue: 17400, periodRevenue: 17400, bought: 0 })
+  const final = simulationReport(game.progress().day, entries, writes.at(-1)!.simulation!)
+  expect(final).toMatchObject({ visits: 43, receipts: 11, refused: 32, revenue: 31900, purchases: 0,
+    accrued: 25000, paid: 25000, closing: { cash: game.snapshot().cashBalance }, issues: [] })
+  expect(final.checks.map(c => c.difference)).toEqual([0, 0, 0, 0, 0])
+  expect(() => simulationReport(game.progress().day, entries, run)).toThrow(/Граница/)
+})
+
+it('21.6. Пауза до первого события даёт пустой отчёт без начислений и прежних записей', async () => {
+  const game = morning()
+  const writes: Delta[] = []
+  await simulatePeriod(game, 'cmd_empty', request(game), async d => { writes.push(d) }, unexpectedMorning,
+    { stopId: 'cmd_stop', confirmed: () => {} })
+  const run = writes.at(-1)!.simulation!
+  const result = simulationReport(game.progress().day, game.delta(0).entries, run)
+  expect(result).toMatchObject({ entries: 0, operations: 0, visits: 0, operatingProfit: 0, issues: [] })
+  expect(result.opening).toEqual(result.closing)
+})
 
 it('21.1. П185, П206. Один день с утра совпадает с обычной торговлей, включая отказы и сверку', async () => {
   const game = morning()

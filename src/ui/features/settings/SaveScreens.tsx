@@ -10,6 +10,7 @@ import { Development } from '../development/Development'
 import { NetworkPlay } from '../overview/NetworkPlay'
 import { Morning } from '../overview/Morning'
 import { SimulationSetup, SimulationProgressScreen, type SimulationCommand } from '../simulation/Simulation'
+import { SimulationReport } from '../simulation/Report'
 import s from './SaveScreens.module.css'
 
 import type { Play } from '../overview/play'
@@ -50,6 +51,7 @@ const failures: Record<string, string> = {
 
 export function SaveScreens({ view, pending, error, retry, send, Scene, command, history, report }: Props) {
   const [setup, setSetup] = useState(false)
+  const [reportOpen, showReport] = useState<boolean>()
   const [fromStop, setFromStop] = useState(false)
   const [records, showRecords] = useState(false)
   const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'hall'>('game')
@@ -121,6 +123,12 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     </>, button('Начать игру', () => send('create_game')),
     page === 'help' ? back : button('Как хранится прогресс', () => setPage('help'), true))
 
+  const run = view.simulation
+  const finished = run?.status === 'completed' || run?.status === 'bankrupt' || run?.status === 'refused'
+  if (run && run.revision === game.revision && (finished || run.status === 'paused') &&
+    (reportOpen ?? (finished && !readOnly && !view.needsAudit))) {
+    return <SimulationReport key={run.id} game={game} run={run} close={() => showReport(false)} />
+  }
   if (view.needsAudit) return <div className={s.wrap}>
     <main className={s.main}>
       <div className={s.title}><h1>Проверка сохранения</h1></div>
@@ -129,6 +137,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
         <p>{game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}. Данные не сходятся с журналом. История доступна для просмотра.</p>
       </section>
       <div className={s.strip}><JournalLink audit>Проверить баланс</JournalLink>
+        {run && (finished || run.status === 'paused') && <button onClick={() => showReport(true)}>Отчёт запуска</button>}
         <JournalLink>Журнал</JournalLink></div>
     </main>
   </div>
@@ -172,20 +181,21 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     <p>Показаны данные последней успешной записи.</p>
   </>, transfer, button('Остаться в режиме просмотра', () => setPage('inspect'), true))
 
-  const run = view.simulation
   if (!readOnly && run && (run.status === 'running' || run.status === 'paused')) {
     return <SimulationProgressScreen key={run.status} game={game} run={run} command={command}
+      openReport={() => showReport(true)}
       close={() => { setSetup(false); setPage('inspect') }} />
   }
   const canStart = !readOnly && !game.bankrupt && (game.phase !== 'trading' || game.isPaused)
   if (setup && canStart) return <SimulationSetup game={game} view={view} command={command} badge={saveButton}
     close={() => setSetup(false)} />
   const simulation = canStart && <button className={s.secondary} disabled={busy} onClick={() => setSetup(true)}>Симуляция</button>
-  const result = run && (run.status === 'completed' || run.status === 'bankrupt') &&
+  const result = run && finished &&
     <div role="status" className={s.note}><strong>{run.status === 'completed' ? 'Симуляция завершена' :
-      'Симуляция остановлена из-за банкротства'}</strong>
+      run.status === 'bankrupt' ? 'Симуляция остановлена из-за банкротства' : 'Запуск отклонён'}</strong>
       Завершено дней — {run.completedDays} из {run.requestedDays}. Визитов — {run.processedVisits}.
-      Чеков — {run.receipts}. Поставок — {run.supplies}.</div>
+      Чеков — {run.receipts}. Поставок — {run.supplies}.
+      <button className={s.link} onClick={() => showReport(true)}>Отчёт запуска</button></div>
   const finance = { game, disabled: busy || readOnly, command, history, report }
   const development = <Development key={game.day} game={game} disabled={busy || readOnly} command={command} Scene={Scene} />
   const access = <FinanceButton {...finance} />

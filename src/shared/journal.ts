@@ -1,6 +1,7 @@
 import type { ProductId } from './product'
 import type { Forecast } from './replenishment'
 import type { DemandDay } from './target'
+import type { RunReport } from './simulation-report'
 
 export const decisions = {
   order: 'Заказ проведён', threshold: 'Условие не выполнено', minimum: 'Меньше оптового минимума',
@@ -38,6 +39,7 @@ export const titles = {
 
 export interface Period { start: number, end: number, through: number }
 export interface Selection extends Period {
+  firstSequence?: number
   storeId?: string
   view: keyof typeof views
   text: string
@@ -52,6 +54,7 @@ export interface Selection extends Period {
 }
 
 export type JournalRequest =
+  | { name: 'simulation_report', simulationId: string, through: number }
   | { name: 'get_adaptation_history', storeId: string, productId: ProductId, beforeDay: number }
   | { name: 'journal_page', filter: Selection, before: number, limit: number }
   | { name: 'journal_totals', filter: Selection, before: number }
@@ -126,6 +129,7 @@ export interface Audit extends Period {
 }
 
 export interface JournalReplies {
+  simulation_report: { report: RunReport | null }
   get_adaptation_history: { rows: (DemandDay & { eligible: boolean, isRecoveryDay: boolean })[], next: number | null }
   journal_page: { rows: JournalRow[], next: number | null }
   journal_totals: { totals: Totals, next: number | null }

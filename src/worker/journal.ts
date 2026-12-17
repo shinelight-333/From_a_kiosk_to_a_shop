@@ -5,7 +5,7 @@ import { readBlock, readDemandDays, readGroup } from '@infrastructure/storage/jo
 import type { JournalRequest, JournalRow } from '@shared/journal'
 
 export async function readJournal(db: Parameters<typeof readBlock>[0], day: Day,
-  query: Exclude<JournalRequest, { name: 'audit_period' }>) {
+  query: Exclude<JournalRequest, { name: 'audit_period' | 'simulation_report' }>) {
   if (query.name === 'get_adaptation_history') {
     return readDemandDays(db, day.gameId, query.storeId, query.productId, query.beforeDay)
   }
@@ -17,7 +17,8 @@ export async function readJournal(db: Parameters<typeof readBlock>[0], day: Day,
   const block = (before: number) => readBlock(db, day.gameId, day.lastOperationSequence, filter, before)
   if (query.name === 'journal_totals') {
     const { rows, next } = await block(query.before)
-    return { totals: journalTotals(rows, filter, query.before).totals, next }
+    return { totals: journalTotals(rows, filter, query.before).totals,
+      next: next && next > (filter.firstSequence ?? 1) ? next : null }
   }
   const rows: JournalRow[] = []
   let before: number | null = query.before
@@ -28,7 +29,7 @@ export async function readJournal(db: Parameters<typeof readBlock>[0], day: Day,
     if (rows.length > query.limit || page.next) {
       return { rows: rows.slice(0, query.limit), next: rows[query.limit - 1]!.number }
     }
-    before = portion.next
+    before = portion.next && portion.next > (filter.firstSequence ?? 1) ? portion.next : null
   }
   return { rows, next: null }
 }

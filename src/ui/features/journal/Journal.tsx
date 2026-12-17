@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { views, type JournalRow, type Period, type ReadJournal, type Selection, type Totals } from '@shared/journal'
 import type { GameSnapshot } from '@contracts/economy'
+import type { SimulationState } from '@shared/economy'
 import { useGame } from '../../store/morning'
 import { money } from '../overview/play'
 import { DemandChart } from '../automation/DemandChart'
@@ -20,6 +21,12 @@ interface LinkProps extends Partial<Selection> {
   audit?: boolean
   recordId?: string
   className?: string | undefined
+}
+
+export function RunJournal({ run, ...props }: LinkProps & { run: SimulationState }) {
+  if (run.firstSequence > run.lastConfirmedSequence) return <span>В журнале запуска пока нет записей</span>
+  return <JournalLink {...props} start={run.startDay} end={run.day}
+    firstSequence={run.firstSequence} through={run.lastConfirmedSequence} />
 }
 
 export function JournalLink({ children, audit, recordId, className, ...options }: LinkProps) {
@@ -150,14 +157,15 @@ function Journal({ game, initial, read, close }: {
   }, [filter, text])
   function reset() {
     edit('')
-    apply(selection(game))
+    apply(initial.firstSequence ? { ...selection(game), firstSequence: initial.firstSequence,
+      through: initial.through, start: initial.start, end: initial.end } : selection(game))
     resetPage(n => n + 1)
     toggle(false)
     explain('')
   }
   function search() {
     const query = text.trim().toLowerCase()
-    if (/^(op|event|transfer|receipt|supply|visit|day_\d+_(?:store_002_)?visit)_\d+$/.test(query)) open(query)
+    if (!initial.firstSequence && /^(op|event|transfer|receipt|supply|visit|day_\d+_(?:store_002_)?visit)_\d+$/.test(query)) open(query)
     patch({ text })
   }
   return <Sheet title={initial.view === 'adaptation' && filter.view === 'adaptation' ? 'История пересчётов' : 'Журнал'} close={close} wide>
@@ -166,8 +174,9 @@ function Journal({ game, initial, read, close }: {
         <b>{filter.storeId ? (filter.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') :
           game.second && game.second.activationDay - 1 <= filter.end ? 'Сеть' :
           game.storeOpeningDay && game.storeOpeningDay <= filter.end ? 'Магазин' : 'Ларёк'} · {days(filter)}</b>
-        <button className={s.main} onClick={() => verify({ start: filter.start, end: filter.end, through: filter.through })}>
-          {filter.start === filter.end ? 'Сверить весь день' : 'Сверить период'}</button>
+        {filter.firstSequence ? <span>Запуск · записи {filter.firstSequence}–{filter.through}</span> :
+          <button className={s.main} onClick={() => verify({ start: filter.start, end: filter.end, through: filter.through })}>
+            {filter.start === filter.end ? 'Сверить весь день' : 'Сверить период'}</button>}
       </div>
       <form className={s.tools} onSubmit={e => { e.preventDefault(); search() }}>
         {game.second && <select aria-label="Точка журнала" value={filter.storeId ?? ''} onChange={event => {
@@ -201,9 +210,9 @@ function Journal({ game, initial, read, close }: {
         <b>Новые сверху</b>
         <label>По <select aria-label="Записей на странице" value={limit} onChange={e => size(Number(e.target.value))}>
           {[25, 50, 100].map(n => <option key={n}>{n}</option>)}</select></label>
-        <button onClick={() => patch({ through: game.lastEventSequence })}>Обновить</button>
+        {!filter.firstSequence && <button onClick={() => patch({ through: game.lastEventSequence })}>Обновить</button>}
       </div>
-      {filter.through < game.lastEventSequence && <p className={s.highlight} role="status">
+      {!filter.firstSequence && filter.through < game.lastEventSequence && <p className={s.highlight} role="status">
         Есть новые записи. Нажмите «Обновить», чтобы включить их в итоги.</p>}
       <Pages key={key + limit} read={read} filter={filter} limit={limit} open={open} />
       {id && <Card id={id} through={filter.through} read={read} close={() => open('')} />}
