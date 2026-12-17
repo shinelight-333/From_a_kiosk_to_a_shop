@@ -9,10 +9,10 @@ export function dailySummaries(entries: readonly Entry[]) {
   let cash = 0, debt = 0
   function begin(e: Entry) {
     return {
-      summaryVersion: 1, day: e.day, storeId: e.storeId, throughEventSequence: e.eventSequence,
+      summaryVersion: 2, day: e.day, storeId: e.storeId, throughEventSequence: e.eventSequence,
       openingCash: cash, closingCash: cash, openingDebt: debt, closingDebt: debt,
       revenue: 0, purchasePayments: 0, costOfGoodsSold: 0, grossProfit: 0, operatingProfit: 0,
-      maintenanceAccrued: 0, maintenancePaid: 0, supplierPayments: 0, withdrawals: 0,
+      maintenanceAccrued: 0, maintenancePaid: 0, supplierPayments: 0, withdrawals: 0, investments: 0,
       visitors: 0, paidReceipts: 0, soldQuantity: 0, openingStock: inventory(), closingStock: inventory(),
       productTotals: {} as Partial<Record<ProductId, { sold: number, bought: number, revenue: number, cost: number }>>,
     }
@@ -40,6 +40,7 @@ export function dailySummaries(entries: readonly Entry[]) {
     debt += e.debtDelta
     switch (e.type) {
       case 'initial_capital': row.openingCash = cash; break
+      case 'development_investment': row.investments += e.amount; break
       case 'withdrawal': row.withdrawals += e.amount; break
       case 'maintenance_accrual': row.maintenanceAccrued += e.amount; break
       case 'maintenance_payment': row.maintenancePaid += e.amount; break

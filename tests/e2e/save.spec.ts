@@ -54,7 +54,7 @@ async function morning(page: Page) {
 
 async function screen(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const viewportOnly = name.endsWith('17') || ['catalog16', 'period16', 'withdraw16', 'personal16'].includes(name)
+  const viewportOnly = ['progress18', 'confirm18', 'welcome18'].includes(name) || name.endsWith('17') || ['catalog16', 'period16', 'withdraw16', 'personal16'].includes(name)
   await page.screenshot({ path: test.info().outputPath(name + '.png'), fullPage: !viewportOnly })
 }
 
@@ -937,5 +937,79 @@ test('Этап 17. П303–П304. Запоздалые ответы не под�
   await expect(totals).not.toContainText('1 620 ₽')
   await expect(page.getByRole('button', { name: /supply_001/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /supply_002/ })).toHaveCount(0)
+})
+
+test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', async ({ page }) => {
+  test.setTimeout(110000)
+  await seed(page)
+  await button(page, 'Начать игру').click()
+  await morning(page)
+  const development = page.getByRole('button', { name: /^Развитие/ })
+  await development.click()
+  await expect(page.getByRole('dialog')).toContainText('Оплаченные чеки')
+  await screen(page, 'progress18')
+  await button(page, 'К обзору').click()
+  const snapshot = async () => (await ask(page, 'get_game_snapshot')).payload as import('../../src/contracts/economy').GameSnapshot
+  let game = await snapshot()
+  for (let day = 1; day <= 14 && !game.upgrade.eligible; day++) {
+    if (day > 1) await ask(page, 'next_morning', {}, 'cmd_next_' + day)
+    const items = game.stock.filter(i => i.quantity < 19).map(i => ({
+      productId: i.id, supplierId: 'city_warehouse', quantity: 19 - i.quantity, expectedUnitPrice: i.basePurchasePrice,
+    }))
+    if (items.length) await ask(page, 'purchase_products', { items }, 'cmd_buy_' + day)
+    await ask(page, 'start_trading', {}, 'cmd_start_' + day)
+    await ask(page, 'finish_trading', {}, 'cmd_finish_' + day)
+    game = await snapshot()
+  }
+  expect(game.upgrade.eligible).toBe(true)
+  await development.click()
+  await button(page, 'Открыть магазин →').click()
+  await expect(page.getByRole('dialog')).toContainText('Лимит вывода после')
+  await button(page, 'Отложить').click()
+  expect(await snapshot()).toEqual(game)
+  await development.click()
+  await button(page, 'Открыть магазин →').click()
+  if (test.info().project.name === 'desktop') await expect(page.locator('dialog canvas')).toBeVisible()
+  await screen(page, 'confirm18')
+  await page.getByRole('button', { name: /^Вложить/ }).click()
+  await expect(page.getByText(/Открытие завтра/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(/Открытие завтра/)).toBeVisible()
+  const paid = await snapshot()
+  await page.getByRole('button', { name: /^Вложено/ }).click()
+  const journal = page.getByRole('dialog', { name: 'Журнал', exact: true })
+  await expect(journal.getByLabel('Представление журнала')).toHaveValue('development')
+  await expect(journal).toContainText('Вложение в магазин')
+  await page.keyboard.press('Escape')
+  await expect(journal).not.toBeVisible()
+  expect(paid).toMatchObject({ cashBalance: game.cashBalance - 1000000, invested: 1000000,
+    lastOperationSequence: game.lastOperationSequence + 1, operatingProfit: game.operatingProfit,
+    dailyMaintenance: 25000, storeOpeningDay: game.day + 1, isStore: false })
+  await button(page, 'Следующее утро').click()
+  await expect(page.getByRole('dialog', { name: 'Магазин открыт' })).toBeVisible()
+  await expect(page.locator('canvas')).toBeVisible()
+  await screen(page, 'welcome18')
+  const shop = await snapshot()
+  expect(shop).toMatchObject({ cashBalance: paid.cashBalance, dailyMaintenance: 70000,
+    day: paid.day + 1, storeId: game.storeId, isStore: true, cart: [], lastOperationSequence: paid.lastOperationSequence })
+  expect(shop.stock.slice(0, 6)).toEqual(game.stock)
+  expect(shop.stock.slice(6).map(i => i.quantity)).toEqual([0, 0, 0, 0])
+  await button(page, 'Добавить в корзину').click()
+  await expect(page.getByRole('heading', { name: 'Закупка товаров' })).toBeVisible()
+  await page.reload()
+  await morning(page)
+  const restored = await snapshot()
+  expect(restored.cashBalance).toBe(paid.cashBalance)
+  expect(restored.cart.reduce((n, i) => n + i.quantity * i.expectedUnitPrice, 0)).toBe(236000)
+  await expect(page.locator('canvas')).toBeVisible()
+  await expect(button(page, 'Начать торговлю')).toBeInViewport({ ratio: 1 })
+  await screen(page, 'store18')
+  await ask(page, 'purchase_products', { items: restored.cart }, 'cmd_store_purchase')
+  expect((await snapshot()).cashBalance).toBe(paid.cashBalance - 236000)
+  await ask(page, 'start_trading', {}, 'cmd_store_open')
+  await ask(page, 'finish_trading', {}, 'cmd_store_close')
+  await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+  expect((await snapshot()).accrued).toBe(70000)
+  expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 

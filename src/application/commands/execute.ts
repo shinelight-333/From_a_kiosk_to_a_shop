@@ -3,7 +3,8 @@ import { kopecks } from '@shared/money'
 import { changePrice, position, Refusal } from '@domain/inventory/stock'
 import { purchase, validateCart } from '@domain/purchasing/purchase'
 import { sale } from '@domain/sales/sale'
-import { TARIFF, withdraw } from '@domain/finance/kiosk'
+import { stockForMorning, UPGRADE_COST } from '@domain/development/store-upgrade'
+import { tariff, withdraw } from '@domain/finance/kiosk'
 import type { MorningPlan } from '../ports/save'
 import { changeBatchPrice, completeRecovery, giveBack, receive } from './recovery'
 import { minimumPurchase, serial, snapshot, type Transaction } from '../journal/ledger'
@@ -41,9 +42,10 @@ function closeDay(tx: Transaction) {
     recovery.idleDays = recovery.soldToday ? 0 : recovery.idleDays + 1
     recovery.soldToday = false
   } else day.regularDays = Math.min(3, day.regularDays + 1)
-  for (const article of Object.keys(TARIFF) as (keyof typeof TARIFF)[]) {
-    const amount = free ? kopecks(0) : TARIFF[article]
-    tx.post({ type: 'maintenance_accrual', article, amount, waived: TARIFF[article] - amount }, 'system', 0, amount)
+  const rates = tariff(day)
+  for (const article of Object.keys(rates) as (keyof typeof rates)[]) {
+    const amount = free ? kopecks(0) : rates[article]
+    tx.post({ type: 'maintenance_accrual', article, amount, waived: rates[article] - amount }, 'system', 0, amount)
     day.accrued = kopecks(day.accrued + amount)
   }
   const amount = kopecks(Math.min(day.cashBalance, day.maintenanceDebt))
@@ -66,6 +68,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     if (!morning || day.phase === 'trading' || (waiting ? !bankrupt || !delayed :
       bankrupt || day.phase !== 'evening')) throw new Refusal('morning_unavailable')
     day.priorProfit = kopecks(day.priorProfit + operatingProfit)
+    day.stock = stockForMorning(day.stock, day)
     day.day++
     day.phase = 'morning'
     day.revenue = day.costOfGoodsSold = day.accrued = kopecks(0)
@@ -74,10 +77,13 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     day.offers = structuredClone(morning.offers)
     day.isPaused = false
     day.gameTimeMs = 0
+    if (day.storeOpeningDay === day.day) {
+      tx.event({ type: 'store_upgraded', investmentDay: day.day - 1 }, 'system')
+    }
     tx.event({ type: waiting ? 'waiting_completed' : 'morning_opened' })
     return
   }
-  const required = action.name === 'withdraw_money' ? 'evening' :
+  const required = action.name === 'withdraw_money' || action.name === 'upgrade_to_store' ? 'evening' :
     ['finish_trading', 'pause_trading', 'resume_trading', 'set_game_speed'].includes(action.name)
       ? 'trading' : 'morning'
   if (day.phase !== required) throw new Refusal('wrong_phase', { required, phase: day.phase })
@@ -125,6 +131,17 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     case 'finish_trading':
       closeDay(tx)
       break
+    case 'upgrade_to_store': {
+      const { upgrade, bankrupt } = snapshot(day)
+      // Транзакция уже получила следующую ревизию. Проверяем показанный игроку расчёт.
+      if (day.storeOpeningDay || bankrupt || !upgrade.eligible || action.expectedRevision !== day.revision - 1) {
+        throw new Refusal('upgrade_unavailable')
+      }
+      day.storeOpeningDay = day.day + 1
+      tx.post({ type: 'development_investment', activationDay: day.storeOpeningDay,
+        amount: UPGRADE_COST }, 'player', -UPGRADE_COST)
+      break
+    }
     case 'withdraw_money': {
       const result = withdraw(day, action.amount, !!action.confirmRisk,
         minimumPurchase(day), day.stock.every(row => !row.quantity) && !day.recovery?.items.some(row => row.quantity))

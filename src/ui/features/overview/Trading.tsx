@@ -173,15 +173,17 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
     <strong>{row.name}</strong><span>{labels[level(row.quantity + units(row.id))]}</span><b>{row.quantity}{units(row.id) > 0 && ' + ' + units(row.id) + ' под реализацию'} шт.</b>
   </div>)
   return <main className={s.root}>
-    <header className={s.bar}><h1>Ларёк</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
+    <header className={s.bar}><h1>{game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
     <div className={s.grid}>
-      <section className={s.scene} aria-label="Улица у ларька">
+      <section className={s.scene} aria-label={game.isStore ? 'Зал магазина' : 'Улица у ларька'}>
         <div className={s.top}>
-          <b>{busy || (isPaused ? 'На паузе · ×' + speed : 'У прилавка')}</b>
+          <b>{busy || (isPaused ? 'На паузе · ×' + speed : game.isStore ? 'В зале' : 'У прилавка')}</b>
           <span>В очереди · {Math.max(0, queue.length - 1)} из 4</span>
         </div>
         <div className={s.art}>
-          <Scene time={gameTimeMs} speed={speed} paused={isPaused} stock={stock.map(i => i.quantity + units(i.id))}
+          <Scene hall={game.isStore} time={gameTimeMs} speed={speed} paused={isPaused}
+            stock={game.isStore ? departments.flatMap(d => d.ids.map(id =>
+              stock.find(item => item.id === id)!.quantity + units(id))) : stock.map(i => i.quantity + units(i.id))}
             queue={queue} last={last} onShelf={() => setDetail('stock')} onVisitor={visitor} />
         </div>
         <div className={s.goal}>{first ? <button onClick={() => setDetail(first)}>Посмотреть первый чек →</button>
@@ -189,7 +191,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
       </section>
       <aside className={s.panel}>
         <div className={s.cash}>
-          <div>Касса ларька<strong>{money(game.cashBalance)}</strong></div>
+          <div>{game.isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(game.cashBalance)}</strong></div>
           <div>Выручка<strong>{money(game.revenue)}</strong></div>
         </div>
         <div className={s.time}>
@@ -197,7 +199,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
         </div>
         <progress value={gameTimeMs} max={120000} />
         <button className={s.request} disabled={!current} onClick={() => current && setDetail(current)}>
-          {current ? <><span>Запрос у прилавка · № {current.number}</span><strong>{wishes(current)}</strong></>
+          {current ? <><span>{game.isStore ? 'Запрос у кассы' : 'Запрос у прилавка'} · № {current.number}</span><strong>{wishes(current)}</strong></>
             : 'Все визиты обработаны'}
         </button>
         <section className={s.stock}><h2>Остатки</h2>{shelves}</section>
@@ -218,7 +220,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
     {detail === 'finish' && <Popup title="Завершить день?" close={close} busy={!!busy}
       cancel={resume ? 'Вернуться к торговле' : 'Остаться на паузе'}>
       <p>На паузе · {history.length} из {total}. Осталось визитов — {total - history.length}.</p>
-      <p>Обслужим остальных покупателей, учтём содержание ларька и откроем итоги дня.</p>
+      <p>Обслужим остальных покупателей, учтём содержание {game.isStore ? 'магазина' : 'ларька'} и откроем итоги дня.</p>
       <button disabled={!!busy} onClick={() => {
         setBusy('Подводим итоги…')
         command({ name: 'finish_trading' }, () => setBusy(''))

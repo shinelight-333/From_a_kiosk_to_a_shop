@@ -1,3 +1,4 @@
+import { isStore } from '@domain/development/store-upgrade'
 import Dexie from 'dexie'
 import { arrivalTime } from '@shared/economy'
 import type { Archive, Delta, SavedGame } from '@application/ports/save'
@@ -44,7 +45,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     id: gameId, schemaVersion: 1, rulesVersion: '1.0.0', status: 'active', savedAt,
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
-    player: { personalBalance }, business: { stage: 'kiosk', recoveryId: state.recovery?.id, regularDays: state.regularDays },
+    player: { personalBalance }, business: { stage: isStore(state) ? 'store' : 'kiosk', recoveryId: state.recovery?.id, regularDays: state.regularDays },
   })
   await db.table('stores').put({ gameId, id: storeId, status: 'active', cashBalance,
     maintenanceDebt, paidReceiptCount, supplyCount })
@@ -74,6 +75,16 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
         })))
       }
     } else await db.table('gameEvents').add(entry)
+    if (entry.type === 'development_investment') {
+      await db.table('expansions').add({ gameId, id: 'upgrade_to_store', type: 'upgrade_to_store',
+        sourceStoreId: storeId, targetStoreId: storeId, confirmationDay: day, activationDay: entry.activationDay,
+        investmentAmount: entry.amount, investmentOperationId: entry.id, status: 'pending', pendingGameId: gameId })
+    }
+    if (entry.type === 'store_upgraded') {
+      const updated = await db.table('expansions').update([gameId, 'upgrade_to_store'],
+        { status: 'active', pendingGameId: undefined })
+      if (!updated) throw new SaveError('corrupt', 'Не найдена оплата магазина.')
+    }
     if (entry.type === 'consignment_received') {
       await db.table('supplies').add({ ...entry, operationId: entry.id, id: entry.batchId })
     }

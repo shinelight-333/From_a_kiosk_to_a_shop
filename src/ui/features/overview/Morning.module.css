@@ -92,6 +92,25 @@
   padding: .58rem;
   border-radius: .9rem;
 }
+@media (min-width:50.01rem) {
+  .screen[data-store=true] .stock {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:.55rem;
+  }
+  .screen[data-store=true] .stock li {
+    flex-wrap:wrap;
+    min-height:3.6rem;
+    gap:.3rem;
+    padding:.5rem;
+    border:0;
+    border-radius:.85rem;
+    background:#eff3ea;
+    font-size:.84em;
+  }
+  .screen[data-store=true] .stock svg { width:1.55rem; padding:0; background:transparent; }
+  .screen[data-store=true] .units { display:none; }
+}
 .stock [data-product="water"] { color: #217598; fill: currentColor; background: #dff3fa; }
 .stock [data-product="milk"] { color: #37725f; background: #e3efe3; }
 .stock [data-product="juice"], .stock [data-product="bread"] { background: #ffebcf; }
@@ -114,7 +133,10 @@
   .section, .caption, .scene .goal, .units { display: none; }
   .screen { display: block; min-height: 0; }
   .scene { padding: 0; }
-  .art { max-width: min(29rem, 43svh); }
+  .art { max-width: min(29rem, 38svh); }
+  .screen[data-store=true] .art { max-width: min(26rem, 29svh); }
+  .screen[data-store=true] .stock { row-gap:.42rem; }
+  .screen[data-store=true] .stock li { min-height:2.5rem; padding-block:.35rem; }
   .panel { padding: 1.25rem; max-width: 32rem; margin: auto; font-size: .94rem; }
   .panel .goal { display: flex; padding: 0; margin: .4rem 0 1.4rem; font-size: 1rem; gap: .65rem; }
   .cash { padding-bottom: 1rem; gap: .5rem; }

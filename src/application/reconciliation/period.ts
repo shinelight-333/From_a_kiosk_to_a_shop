@@ -1,3 +1,4 @@
+import { CATALOG } from '@domain/catalog'
 import type { PeriodReport } from '@shared/finance'
 import type { Day, Entry } from '../journal/ledger'
 import { reconcile, replay } from './replay'
@@ -11,7 +12,8 @@ export function periodReport(day: Day, history: Entry[], start: number, end: num
   const prior = replay(history.filter(e => e.day < start || e.type === 'initial_capital'))
   const current = end === day.day ? reconcile(day, history) : null
   const through = current?.report ?? replay(history.filter(e => e.day <= end))
-  const goods = day.stock.map(item => {
+  const goods = day.stock.filter(item => through.opened ||
+    CATALOG.some(product => product.id === item.id && product.availableFromStage === 'kiosk')).map(item => {
     const before = prior.closing.stock.find(i => i.productId === item.id)
     const after = through.closing.stock.find(i => i.productId === item.id)
     return {
@@ -65,6 +67,7 @@ export function periodReport(day: Day, history: Entry[], start: number, end: num
     grossProfit: through.grossProfit - prior.grossProfit,
     operatingProfit: through.operatingProfit - prior.operatingProfit, cumulative: through.operatingProfit,
     paid: through.paid - prior.paid, accrued: through.accrued - prior.accrued,
+    invested: through.invested - prior.invested, cumulativeInvested: through.invested,
     withdrawn: through.withdrawn - prior.withdrawn, supplierPayments: through.supplierPayments - prior.supplierPayments,
     receipts: through.receipts - prior.receipts, visitors, shortage, refused, expenses, goods, withdrawals,
     verified: current?.ok ?? (through.issues.length ? false : null) }

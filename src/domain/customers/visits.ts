@@ -14,6 +14,21 @@ const EXTRAS: Record<keyof typeof MAIN, Weights> = {
   eggs: { bread: 50, milk: 35, water: 15 },
 }
 
+const STORE_MAIN = { water: 14, bread: 17, cookies: 8, juice: 8, milk: 14, eggs: 9,
+  yogurt: 10, chocolate: 8, tea: 6, cheese: 6 }
+const STORE_EXTRAS: Record<ProductId, Weights> = {
+  water: { cookies: 35, juice: 25, bread: 20, chocolate: 20 },
+  bread: { milk: 35, cheese: 30, eggs: 25, cookies: 10 },
+  cookies: { tea: 35, milk: 30, juice: 20, yogurt: 15 },
+  juice: { cookies: 35, chocolate: 25, water: 20, yogurt: 20 },
+  milk: { bread: 35, cookies: 30, yogurt: 20, eggs: 15 },
+  eggs: { bread: 40, cheese: 25, milk: 20, water: 15 },
+  yogurt: { cookies: 35, juice: 25, milk: 25, chocolate: 15 },
+  chocolate: { tea: 40, juice: 25, milk: 20, water: 15 },
+  tea: { cookies: 40, chocolate: 30, milk: 20, cheese: 10 },
+  cheese: { bread: 45, eggs: 25, milk: 20, tea: 10 },
+}
+
 function pick<T extends Weights>(weights: T, draw: Draw) {
   const ids = Object.keys(weights) as (keyof T & ProductId)[]
   let choice = draw(ids.reduce((sum, id) => sum + weights[id]!, 0))
@@ -24,8 +39,8 @@ function pick<T extends Weights>(weights: T, draw: Draw) {
   throw new RangeError('Недопустимые веса')
 }
 
-export function planVisits(attendance: Draw, draw: Draw): Visit[] {
-  const count = 50 + attendance(21)
+export function planVisits(attendance: Draw, draw: Draw, store = false): Visit[] {
+  const count = store ? 100 + attendance(41) : 50 + attendance(21)
   const interval = 115_000 / (count - 1)
   return Array.from({ length: count }, (_, index) => {
     const shift = index === 0 || index === count - 1 ? 0 : (attendance(301) - 150) / 1000
@@ -33,11 +48,12 @@ export function planVisits(attendance: Draw, draw: Draw): Visit[] {
     const type = draw(100)
     const customerType = type < 30 ? 'budget' : type < 80 ? 'regular' : 'premium'
     const lower = type < 30 ? 85 : type < 80 ? 95 : 105
-    const main = pick(MAIN, draw)
+    const main = store ? pick(STORE_MAIN, draw) : pick(MAIN, draw)
     const size = draw(100)
     const products: ProductId[] = [main]
-    const options = { ...EXTRAS[main] }
-    while (products.length < (size < 60 ? 1 : size < 90 ? 2 : 3)) {
+    const extras: Partial<Record<ProductId, Weights>> = store ? STORE_EXTRAS : EXTRAS
+    const options = { ...extras[main] }
+    while (products.length < (size < (store ? 50 : 60) ? 1 : size < (store ? 85 : 90) ? 2 : 3)) {
       const extra = pick(options, draw)
       products.push(extra)
       delete options[extra]

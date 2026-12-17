@@ -112,7 +112,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
   const blocked = !writable || !!invalid || !cart.length || total > cashBalance
   return <main className={s.root}>
     <header><button onClick={close} disabled={busy}>← Обзор</button>
-      <strong>Ларёк · День {game.day}</strong>
+      <strong>{game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}</strong>
       <button disabled={busy} onClick={() => { setPrices(!prices); review(false); confirmRisk('') }}>
         {prices ? 'Закупка' : 'Цены'}</button>
     </header>

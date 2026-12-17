@@ -22,6 +22,14 @@ export interface GameSnapshot {
   grossProfit: MoneyKopecks
   operatingProfit: MoneyKopecks
   withdrawalLimit: MoneyKopecks
+  storeOpeningDay?: number
+  isStore: boolean
+  invested: number
+  upgrade: {
+    targets: { receipts: number, profit: number, cash: number }
+    eligible: boolean, recovering: boolean, batch: boolean
+    cost: number, reserve: number, after: number, profit: number
+  }
   priorProfit: MoneyKopecks
   accrued: MoneyKopecks
   paidReceiptCount: number
@@ -112,6 +120,8 @@ function action(value: unknown): value is PlayerAction {
         && isMoney(value.price)
     case 'reset_retail_price':
       return fields(value, 'productId', 'confirmLoss') && product(value.productId)
+    case 'upgrade_to_store':
+      return fields(value, 'expectedRevision') && positive(value.expectedRevision)
     case 'withdraw_money':
       return fields(value, 'amount', 'confirmRisk') && isMoney(value.amount)
         && (!('confirmRisk' in value) || typeof value.confirmRisk === 'boolean')

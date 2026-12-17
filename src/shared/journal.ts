@@ -10,12 +10,13 @@ export const sources = { player: 'Игрок', system: 'Система', custome
 export const titles = {
   initial_capital: 'Стартовый капитал', purchase: 'Закупка', sale: 'Продажа',
   maintenance_accrual: 'Начисление', maintenance_payment: 'Оплата содержания',
+  development_investment: 'Вложение в магазин', store_upgraded: 'Открытие магазина',
   withdrawal: 'Вывод средств', supplier_payment: 'Выплата поставщику',
   consignment_received: 'Приём партии', consignment_returned: 'Возврат партии',
   visit_refused: 'Без покупки', command_refused: 'Действие отклонено',
   price_changed: 'Изменение цены', consignment_price_changed: 'Цена партии',
   trading_started: 'Начало торговли', day_closed: 'Завершение дня', morning_opened: 'Начало дня',
-  waiting_completed: 'Ожидание завершено', recovery_completed: 'Ларёк восстановлен',
+  waiting_completed: 'Ожидание завершено', recovery_completed: 'Бизнес восстановлен',
 }
 
 export interface Period { start: number, end: number, through: number }

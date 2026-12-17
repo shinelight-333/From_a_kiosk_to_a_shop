@@ -36,13 +36,16 @@ export function audit(day: Day, history: Entry[], period: Period): Audit {
     expectedCost += owned?.cost ?? 0
     actualCost += item.ownedTotalCost
   }
+  const openingAssets = prior.closing.cash - prior.closing.debt +
+    prior.closing.stock.reduce((sum, item) => sum + item.cost, 0)
   const checks = [
     compare('Касса', closing.cash, day.cashBalance),
     compare('Количество товаров', expectedQty, actualQty, true),
     compare('Стоимость своего запаса', expectedCost, actualCost),
     compare('Долг за содержание', closing.debt, day.maintenanceDebt),
-    compare('Общий баланс', result.capital + result.operatingProfit,
-      day.cashBalance + actualCost + day.personalBalance - day.maintenanceDebt),
+    compare('Общий баланс', openingAssets + result.operatingProfit - prior.operatingProfit,
+      day.cashBalance + actualCost - day.maintenanceDebt + (day.personalBalance - prior.closing.personal)
+        + (result.invested - prior.invested)),
   ]
   const mismatch = issues.length > 0 || [...checks, ...itemized].some(i => i.actual !== null && i.actual !== i.expected)
   const first = entries.find(e => e.eventSequence === result.firstIssue)

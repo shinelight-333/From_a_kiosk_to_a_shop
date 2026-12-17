@@ -48,6 +48,7 @@ export function dayHistory(entries: Entry[]): AccountRow[] {
         ? ({ rent: 'Аренда', utilities: 'Коммунальные', service: 'Обслуживание' })[entry.article] +
           ' · начислено ' + entry.amount / 100 + ' ₽' + (entry.waived ? ' · льгота ' + entry.waived / 100 + ' ₽' : '')
         : entry.type === 'maintenance_payment' ? 'Оплата содержания'
+        : entry.type === 'development_investment' ? 'Вложение в магазин'
         : entry.type === 'withdrawal' ? 'Личные деньги' : 'Стартовый капитал'
       rows.push({ ...base, title, lines: [] })
     }

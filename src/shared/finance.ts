@@ -30,6 +30,8 @@ export interface PeriodReport {
   cumulative: number
   paid: number
   accrued: number
+  invested: number
+  cumulativeInvested: number
   withdrawn: number
   supplierPayments: number
   receipts: number

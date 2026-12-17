@@ -49,7 +49,7 @@ export function Card({ id, through, read, close }: {
   return <Sheet title={row ? titles[row.type] + ' · ' + row.id : 'Карточка записи'} close={close}>
     <div className={s.body}>
       {!detail || !row ? <p>{detail === null ? 'Запись не найдена в этом прохождении.' : 'Загружаем запись…'}</p> : <>
-        <p>Ларёк · День {row.day} · {phases[row.phase]} · {clock(row.time)} · {sources[row.source]}</p>
+        <p>Точка № 1 · День {row.day} · {phases[row.phase]} · {clock(row.time)} · {sources[row.source]}</p>
         <small>Обычная игра · Событие № {row.number}{row.operation && ' · Операция № ' + row.operation}</small>
         {row.label && <h3>{row.label}</h3>}
         {detail.cash && detail.debt && <section className={s.highlight}>
@@ -100,7 +100,7 @@ export function Balance({ period, read, close, records }: {
     through: period.through }, set), [period, read])
   return <Sheet title="Проверка баланса" close={close}>
     <div className={s.body}>
-      <p>Ларёк · {days(period)} · Все операции без фильтров</p>
+      <p>Точка № 1 · {days(period)} · Все операции без фильтров</p>
       {!data ? <><progress /><p role="status">Восстанавливаем остатки по журналу…</p></> : <>
         {data.status === 'mismatch' ? <section role="alert" className={s.warning}>
           <b>Обнаружено расхождение. Экономические действия остановлены.</b>
@@ -124,7 +124,8 @@ export function Balance({ period, read, close, records }: {
             {data.inventory.map(r => <CheckLine key={r.name} item={r} />)}
           </details>}
         </section>)}
-        <p>Общий баланс включает кассу, стоимость своего запаса и личный баланс за вычетом долга.</p>
+        <p>Общий баланс сравнивает средства на начало и прибыль с остатком на конец, выводами и вложениями за период.
+          Средства включают кассу и стоимость своего запаса за вычетом долга.</p>
         <button className={s.main} onClick={records}>Все записи периода →</button>
         {id && <Card id={id} through={period.through} read={read} close={() => open('')} />}
       </>}

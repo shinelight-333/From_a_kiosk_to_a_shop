@@ -15,6 +15,8 @@ export function summary(e: Entry): JournalRow {
   if (e.type === 'purchase') label = (e.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовый рынок') +
     ' · ' + e.supplyId
   else if (e.type === 'sale') label = e.receiptId + ' · ' + e.items.map(i => names[i.productId]).join(', ')
+  else if (e.type === 'development_investment') label = 'Открытие утром дня ' + e.activationDay
+  else if (e.type === 'store_upgraded') label = 'Вложение в день ' + e.investmentDay
   else if (e.type === 'supplier_payment') label = e.receiptId
   else if (e.type === 'visit_refused') label = names[e.visit.requests[0]!.productId] +
     (e.visit.outcome === 'price_refusal' ? ' · Слишком дорого' : ' · Нет товара')
@@ -34,6 +36,7 @@ function refusal(code: string) {
     outstanding_debt: 'Есть долг за содержание', limit_exceeded: 'Превышен лимит',
     loss_confirmation_required: 'Нужно подтвердить убыток', below_minimum: 'Не достигнут минимум',
     offer_changed: 'Цена поставщика изменилась', invalid_price: 'Недопустимая цена',
+    upgrade_unavailable: 'Условия открытия магазина изменились',
     wrong_phase: 'Действие недоступно в этой фазе', empty_cart: 'Корзина пуста',
   }
   return messages[code] ?? 'Причина · ' + code
@@ -46,6 +49,7 @@ function visible(e: Entry, view: Selection['view']) {
     case 'sales': return e.type === 'sale'
     case 'purchases': return e.type === 'purchase'
     case 'expenses': return e.type === 'maintenance_payment' || e.type === 'maintenance_accrual'
+    case 'development': return e.type === 'development_investment' || e.type === 'store_upgraded'
     case 'withdrawals': return e.type === 'withdrawal'
     case 'warnings': return e.type === 'command_refused' || e.type === 'visit_refused' ||
       (e.type === 'sale' && e.visit.outcome === 'partial_purchase')

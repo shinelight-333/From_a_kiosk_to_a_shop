@@ -68,9 +68,11 @@ export function Price({ game, id, command, disabled, batch = false }: Props & { 
 export function RecoveryPanel({ game, command, disabled }: Props) {
   const [open, show] = useState(false)
   const [busy, lock] = useState(false)
+  const target = game.isStore ? 150000 : 50000
+  const charge = game.isStore ? 70000 : 25000
   const r = game.recovery
   if (!r && !game.bankrupt) return game.regularDays < 3 ?
-    <p>Ларёк восстановлен. Дней по обычному тарифу до новой льготы — {3 - game.regularDays}.</p> : null
+    <p>{game.isStore ? 'Магазин' : 'Ларёк'} восстановлен. Дней по обычному тарифу до новой льготы — {3 - game.regularDays}.</p> : null
   const count = r?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0
   const own = game.stock.reduce((sum, i) => sum + i.quantity, 0)
   const wait = !!r && r.eligibleDay > game.day
@@ -79,17 +81,18 @@ export function RecoveryPanel({ game, command, disabled }: Props) {
   const title = game.bankrupt ? wait ? 'Дождаться следующего утра' : 'Товар под реализацию' : 'Вернуть остаток'
   const allowed = game.bankrupt || (count > 0 && (game.phase === 'evening' || !game.purchasedToday))
   return <section className={s.recovery}>
-    <h2>{game.bankrupt ? 'Ларёк остановлен' : 'Восстановление ларька'}</h2>
+    <h2>{game.bankrupt ? (game.isStore ? 'Магазин остановлен' : 'Ларёк остановлен') :
+      (game.isStore ? 'Восстановление магазина' : 'Восстановление ларька')}</h2>
     {game.bankrupt && <p>Полки пусты, поставок в пути нет. На воду за 20 ₽ не хватает {money(2000 - game.cashBalance)}.</p>}
     <p>Своих товаров · {own} шт. Под реализацию · {count} шт. Долг · {money(game.maintenanceDebt)}.</p>
-    <p>Льготных дней · {grace}. {grace ? 'Содержание 0 ₽ вместо 250 ₽. Старый долг сохраняется.' :
-      'Содержание 250 ₽ в день.'}</p>
+    <p>Льготных дней · {grace}. {grace ? 'Содержание 0 ₽ вместо ' + money(charge) + '. Старый долг сохраняется.' :
+      'Содержание ' + money(charge) + ' в день.'}</p>
     {r && <>
-      <strong>Чистые оборотные средства · {money(game.netAssets)} из 500 ₽</strong>
-      <progress value={Math.max(0, game.netAssets)} max={50000} />
-      <p>До цели · {money(Math.max(0, 50000 - game.netAssets))}. {count ? 'Закройте партию. ' : 'Партия закрыта. '}
+      <strong>Чистые оборотные средства · {money(game.netAssets)} из {money(target)}</strong>
+      <progress value={Math.max(0, game.netAssets)} max={target} />
+      <p>До цели · {money(Math.max(0, target - game.netAssets))}. {count ? 'Закройте партию. ' : 'Партия закрыта. '}
         {game.maintenanceDebt ? 'Погасите долг. ' : 'Долга нет. '}
-        {!own && game.cashBalance < 25000 && 'Нужны свои товары или 250 ₽ на содержание.'}</p>
+        {!own && game.cashBalance < charge && 'Нужны свои товары или ' + money(charge) + ' на содержание.'}</p>
       {count > 0 && r.idleDays >= 2 && <p>Два дня без продаж партии. Можно снизить цены утром или вернуть остаток.</p>}
       {count > 0 && <details><summary>Остатки партии и цены</summary>
         {r.items.filter(item => item.quantity).map(item => <div key={item.productId}>
@@ -102,8 +105,8 @@ export function RecoveryPanel({ game, command, disabled }: Props) {
     {allowed && <button disabled={disabled} onClick={() => show(true)}>{title}</button>}
     {open && <Popup title={title} close={() => show(false)} busy={busy} cancel="Отмена">
       {action === 'accept_consignment' ? <>
-        <p>60 шт. · Предоплата 0 ₽. Платите только за проданное. Льготных дней · {grace}.
-          Долг {money(game.maintenanceDebt)} сохранится. Цель восстановления — 500 ₽.</p>
+        <p>{game.stock.length * 10} шт. · Предоплата 0 ₽. Платите только за проданное. Льготных дней · {grace}.
+          Долг {money(game.maintenanceDebt)} сохранится. Цель восстановления — {money(target)}.</p>
         <p>Товар × 10 · Поставщику / розничная цена</p>
         {game.stock.map(i => <div key={i.id} className={s.line}><b>{i.name}</b>
           {money(i.basePurchasePrice)} / {money(i.initialRetailPrice)}</div>)}
@@ -115,7 +118,7 @@ export function RecoveryPanel({ game, command, disabled }: Props) {
       <button disabled={disabled || busy} onClick={() => {
         lock(true)
         command({ name: action }, () => { lock(false); show(false) })
-      }}>{action === 'accept_consignment' ? 'Принять 60 шт. в ларёк' : wait ? 'Подтвердить ожидание' :
+      }}>{action === 'accept_consignment' ? (game.isStore ? 'Принять 100 шт. в магазин' : 'Принять 60 шт. в ларёк') : wait ? 'Подтвердить ожидание' :
           'Подтвердить возврат'}</button>
     </Popup>}
   </section>

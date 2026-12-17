@@ -61,6 +61,7 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
       <Line label="Закупки" link={{ ...period, view: 'purchases' }}>{money(-r.purchases)}</Line>
       <Line label="Выплаты за партию" link={{ ...period, types: ['supplier_payment'] }}>{money(-r.supplierPayments)}</Line>
       <Line label="Оплата содержания" link={{ ...period, types: ['maintenance_payment'] }}>{money(-r.paid)}</Line>
+      <Line label="Вложения" link={{ ...period, view: 'development' }}>{money(-r.invested)}</Line>
       <Line label="Выводы" link={{ ...period, view: 'withdrawals' }}>{money(-r.withdrawn)}</Line>
       <Line label="Изменение кассы">{money(closing.cash - opening.cash)}</Line>
       <Line label="Касса на конец">{money(closing.cash)}</Line>
@@ -99,9 +100,14 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
       <JournalLink {...period} view="warnings">К причинам отказов →</JournalLink>
     </details>
     <details><summary>Инвестиции</summary>
-      <p>На стадии ларька вложений в развитие пока нет.</p>
-      <Line label="Результат за период">{money(r.operatingProfit)}</Line>
-      <Line label="С начала игры до конца периода">{money(r.cumulative)}</Line>
+      <Line label="Операционная прибыль за период">{money(r.operatingProfit)}</Line>
+      <Line label="Вложения за период" link={{ ...period, view: 'development' }}>{money(r.invested)}</Line>
+      <Line label="После вложений за период">{money(r.operatingProfit - r.invested)}</Line>
+      <Line label="Операционная прибыль с начала игры">{money(r.cumulative)}</Line>
+      <Line label="Вложения с начала игры" link={{ start: 1, end: r.end, view: 'development' }}>
+        {money(r.cumulativeInvested)}
+      </Line>
+      <Line label="После вложений с начала игры">{money(r.cumulative - r.cumulativeInvested)}</Line>
     </details>
     <details><summary>Проверка баланса</summary>
       <Line label="Чистые оборотные средства">{money(closing.cash + inventory - closing.debt)}</Line>
@@ -188,7 +194,7 @@ export function Finance({ game, disabled, report, history, command }: Props) {
     </div>
     {r && r.start === start && r.end === end && <div className={s.end}>
       <h3>На конец периода</h3>
-      <Line label="Касса ларька" link={{ ...bounds, view: 'finance' }}>{money(r.closing.cash)}</Line>
+      <Line label={game.storeOpeningDay && game.storeOpeningDay <= end ? 'Касса магазина' : 'Касса ларька'} link={{ ...bounds, view: 'finance' }}>{money(r.closing.cash)}</Line>
       <Line label="Свой запас" link={{ ...bounds, audit: true }}>{money(r.goods.reduce((sum, i) => sum + i.cost, 0))}</Line>
       <Line label="Долг" link={{ ...bounds, view: 'expenses' }}>{money(r.closing.debt)}</Line>
       <Line label="Личный баланс" link={{ start: 1, end, view: 'withdrawals' }}>{money(r.closing.personal)}</Line>
@@ -197,7 +203,7 @@ export function Finance({ game, disabled, report, history, command }: Props) {
       <button className={s.wide} onClick={() => show('personal')}>Личные деньги
         {game.phase === 'evening' ? ' · доступно сейчас ' + money(game.withdrawalLimit) : ' · просмотр'} →</button>
       {mode === 'more' && <Popup title="Все расчёты" close={() => show(null)}>
-        <div className={s.finance}><p>Ларёк · Дни {r.start}–{r.end}</p><Calculations data={r} history={history} /></div>
+        <div className={s.finance}><p>Точка № 1 · Дни {r.start}–{r.end}</p><Calculations data={r} history={history} /></div>
       </Popup>}
       {mode === 'personal' && <Personal game={game} disabled={disabled || r.verified === false}
         command={command} history={history} withdrawals={r.withdrawals} close={() => show(null)} />}

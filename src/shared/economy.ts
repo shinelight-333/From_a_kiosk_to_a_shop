@@ -24,6 +24,7 @@ export type PlayerAction =
   | { name: 'resume_trading' }
   | { name: 'set_game_speed', speed: Speed }
   | { name: 'finish_trading' }
+  | { name: 'upgrade_to_store', expectedRevision: number }
   | { name: 'withdraw_money', amount: number, confirmRisk?: boolean }
 
 export interface CommandResult {

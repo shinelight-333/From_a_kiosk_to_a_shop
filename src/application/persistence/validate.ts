@@ -14,7 +14,7 @@ function natural(n: number) {
 
 export function balanced(save: SavedGame) {
   const state = snapshot(save.day)
-  return state.netAssets + state.personalBalance === INITIAL_CAPITAL + state.priorProfit + state.operatingProfit
+  return state.netAssets + state.personalBalance + state.invested === INITIAL_CAPITAL + state.priorProfit + state.operatingProfit
 }
 
 export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: SavedGame) {
@@ -25,7 +25,8 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
     day.lastOperationSequence, day.lastEventSequence].every(natural) && day.revision > 0 &&
     day.lastOperationSequence >= 1 && day.lastEventSequence >= day.lastOperationSequence,
   'Нарушены денежные суммы или счётчики операций.')
-  const catalog = CATALOG.filter(row => row.availableFromStage === 'kiosk')
+  const store = snapshot(day).isStore
+  const catalog = store ? CATALOG : CATALOG.filter(row => row.availableFromStage === 'kiosk')
   intact(day.stock.length === catalog.length, 'Не удалось восстановить все полки.')
   for (const product of catalog) {
     const row = day.stock.find(item => item.id === product.id)
@@ -63,7 +64,7 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
     (day.phase === 'trading' ? day.gameTimeMs >= (plan[nextVisit - 1]?.serviceTimeMs ?? 0)
       && day.gameTimeMs < (plan[nextVisit]?.serviceTimeMs ?? 120001)
       : day.gameTimeMs === 0), 'Нарушена позиция в очереди покупателей.')
-  intact(plan.length >= 50 && plan.length <= 70 && new Set(plan.map(row => row.id)).size === plan.length &&
+  intact(plan.length >= (store ? 100 : 50) && plan.length <= (store ? 140 : 70) && new Set(plan.map(row => row.id)).size === plan.length &&
     plan.every((visit, index) => visit.id && natural(visit.serviceTimeMs) &&
       visit.serviceTimeMs > (plan[index - 1]?.serviceTimeMs ?? 0) && visit.serviceTimeMs <= 118000 &&
       visit.requests.length > 0 && visit.requests.length <= 3 &&

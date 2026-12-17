@@ -58,14 +58,14 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
     <div className={s.finance}>
       <div className={s.hero}>Личный баланс<strong>{money(personalBalance)}</strong>
         Сегодня {money(sum(day))} · За 7 дней {money(sum(day - 6))}</div>
-      <div className={s.line}>В кассе ларька <b>{money(cashBalance)}</b></div>
+      <div className={s.line}>В кассе {game.isStore ? 'магазина' : 'ларька'} <b>{money(cashBalance)}</b></div>
       <div className={s.line}>Прибыль за всю игру <b>{money(game.priorProfit + game.operatingProfit)}</b></div>
-      <div className={s.line}>Вложения / прежние выводы <b>0 ₽ / {money(personalBalance)}</b></div>
+      <div className={s.line}>Вложения / прежние выводы <b>{money(game.invested)} / {money(personalBalance)}</b></div>
       <div className={s.line}>Долг за содержание <b>{money(maintenanceDebt)}</b></div>
       {game.phase !== 'evening' ? <p>Вывод доступен вечером после расчётов.</p> : <>
         <div className={s.line}>Доступно сейчас <b>{money(limit)}</b></div>
-        {!limit ? <p>{maintenanceDebt ? 'Сначала погасите долг ларька за содержание.' :
-          !cashBalance ? 'В кассе нет денег.' : 'Нет доступной накопленной прибыли после прошлых выводов.'}</p> : <>
+        {!limit ? <p>{maintenanceDebt ? 'Сначала погасите долг ' + (game.isStore ? 'магазина' : 'ларька') + ' за содержание.' :
+          !cashBalance ? 'В кассе нет денег.' : 'Нет доступной накопленной прибыли после вложений и прошлых выводов.'}</p> : <>
           <label>Сумма вывода, ₽ <input inputMode="decimal" placeholder="0,00" value={value}
             disabled={pending || disabled} onChange={e => change(e.target.value)} /></label>
           <div className={s.flex}>{[1, 2, 3, 4].map(q =>
@@ -81,7 +81,7 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
             <div className={s.line}>Личный баланс <b>{money(personalBalance + amount)}</b></div>
             <div className={s.line}>Остаток лимита <b>{money(limit - amount)}</b></div>
           </section>}
-          {risk && <p role="alert">Риск нехватки денег. В кассе останется {money(after)}. Обычное содержание — 250 ₽,
+          {risk && <p role="alert">Риск нехватки денег. В кассе останется {money(after)}. Обычное содержание — {game.storeOpeningDay ? '700' : '250'} ₽,
             минимальная закупка — {money(minimum)}.
             {after < minimum && empty && ' Полки пусты. Торговля остановится.'}</p>}
           <button className={s.pay} disabled={!valid || disabled || pending} onClick={submit}>
@@ -104,7 +104,7 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
       })}
       <details><summary>История выводов · {withdrawals.length}</summary>
         {[...withdrawals].reverse().map(i => <section key={i.sequence}>
-          <b>День {i.day} · Вечер · Ларёк</b>
+          <b>День {i.day} · Вечер · {game.storeOpeningDay && game.storeOpeningDay <= i.day ? 'Магазин' : 'Ларёк'}</b>
           <p>Выведено {money(i.amount)}. В кассе {money(i.cashAfter)}, на личном балансе {money(i.personalAfter)}.</p>
           <button onClick={() => select(i)}>Операция № {i.sequence} →</button>
         </section>)}

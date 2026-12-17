@@ -3,11 +3,17 @@ import type { GameSnapshot } from '@contracts/economy'
 import { money, type Play } from './play'
 import type { ProductId } from '@shared/product'
 import type { CartItem } from '@shared/economy'
+import { departments } from '@shared/hall'
+import { Welcome } from '../development/Welcome'
 import { Catalog } from './Catalog'
 import { remaining } from './Recovery'
 import styles from './Morning.module.css'
 
 const icons: Partial<Record<ProductId, string>> = {
+  yogurt: 'M4 5h16M6 6l2 15h8l2-15M7 11h10',
+  chocolate: 'M4 3h16v18H4ZM4 9h16M4 15h16M12 3v18',
+  tea: 'M3 6h14v8a7 7 0 0 1-14 0ZM17 7h3a3 3 0 0 1 0 6h-3M2 22h17',
+  cheese: 'M3 11l13-8 5 8v9H3ZM3 11h18M8 16h1M15 15h1',
   water: 'M12 2S5 12 5 15a7 7 0 0 0 14 0C19 12 12 2 12 2Z',
   bread: 'M3 9C-1 4 7 1 11 3l8 3q5 2 2 6v6l-9 4-9-4ZM3 9l9 4 9-3M12 13v9',
   cookies: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 7h1m6 2h1m-6 4h1m4 3h1m-9 0h1',
@@ -38,7 +44,9 @@ interface Props extends Pick<Play, 'Scene' | 'command'> {
 export function Morning({ snapshot, controls, Scene, command, disabled, demo }: Props) {
   const [catalog, show] = useState<{ index: number, pricing: boolean }>()
   const [suppliers, deliver] = useState<CartItem['supplierId'][]>([])
-  const { cashBalance, dailyMaintenance, day, stock } = snapshot
+  const { cashBalance, dailyMaintenance, day, stock, isStore } = snapshot
+  const [welcome, greet] = useState(snapshot.storeOpeningDay === day && !snapshot.purchasedToday && !snapshot.cart.length)
+  const quantity = (item: GameSnapshot['stock'][number]) => item.quantity + remaining(snapshot, item.id)
   const stocked = stock.filter(item => item.quantity + remaining(snapshot, item.id) > 0).length
 
   const [delivery, setDelivery] = useState(0)
@@ -73,25 +81,29 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 7h18v15H3ZM7 7V5a5 5 0 0 1 10 0v2m-2 0v15" />
         </svg>
-        <h1>Ларёк</h1>
+        <h1>{isStore ? 'Магазин' : 'Ларёк'}</h1>
         <span className={styles.section}>Обзор</span>
-        <button className={styles.demo} onClick={demo}>Демо магазина</button>
+        {!isStore && <button className={styles.demo} onClick={demo}>Демо магазина</button>}
         <span className={styles.day}>День {day} · Утро</span>
       </header>
       {controls}
-      <main className={styles.screen}>
-        <section className={styles.scene} aria-label="Ларёк до открытия">
+      {welcome && <Welcome game={snapshot} command={command} disabled={disabled}
+        close={() => greet(false)} catalog={() => { greet(false); open() }} />}
+      <main className={styles.screen} data-store={isStore}>
+        <section className={styles.scene} aria-label={isStore ? 'Магазин до открытия' : 'Ларёк до открытия'}>
           <div className={styles.caption}><span>Моя точка / 01</span>До открытия</div>
           <div className={styles.art}>
-            <Scene time={0} paused speed={1} stock={stock.map(item => item.quantity + remaining(snapshot, item.id))} queue={[]}
-              onVisitor={() => {}} onShelf={i => !disabled && open(i)} delivery={delivery} suppliers={suppliers} />
+            <Scene hall={isStore} time={0} paused speed={1} stock={isStore ?
+              departments.flatMap(d => d.ids.map(id => quantity(stock.find(i => i.id === id)!))) : stock.map(quantity)} queue={[]}
+              onVisitor={() => {}} onShelf={i => !disabled && open(isStore ?
+                stock.findIndex(row => row.id === departments[i]!.ids[0]) : i)} delivery={delivery} suppliers={suppliers} />
           </div>
           <Goal stocked={stocked} />
           {!!delivery && <button className={styles.skip} onClick={() => setDelivery(0)}>Пропустить показ</button>}
         </section>
-        <section className={styles.panel} aria-label="Состояние ларька">
+        <section className={styles.panel} aria-label={isStore ? 'Состояние магазина' : 'Состояние ларька'}>
           <div className={styles.cash}>
-            <div>Касса ларька<strong>{money(cashBalance)}</strong></div>
+            <div>{isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(cashBalance)}</strong></div>
             <div>Содержание<strong>{money(dailyMaintenance)} / день</strong></div>
           </div>
           <div className={styles.heading}>

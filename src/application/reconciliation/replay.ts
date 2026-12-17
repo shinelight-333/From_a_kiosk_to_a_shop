@@ -1,7 +1,8 @@
 import type { ProductId } from '@shared/product'
 import { kopecks } from '@shared/money'
 import { costOfSale } from '@domain/inventory/stock'
-import { INITIAL_CAPITAL, TARIFF } from '@domain/finance/kiosk'
+import { requirements, UPGRADE_COST } from '@domain/development/store-upgrade'
+import { INITIAL_CAPITAL, TARIFF, tariff } from '@domain/finance/kiosk'
 import type { Day, Entry } from '../journal/ledger'
 
 export function replay(entries: readonly Entry[], fromSequence = 1) {
@@ -12,7 +13,9 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   const consigned = new Map<ProductId, { quantity: number, payout: number }>()
   let batchId = ''
   let due: { id: string, amount: number } | null = null
-  let supplierPayments = 0
+  let supplierPayments = 0, invested = 0
+  let storeOpeningDay: number | undefined
+  let opened = false, closedDay = 0, totalReceipts = 0, profit = 0
   let grace = 0, regularDays = 3, recovering = false
   let recoveryDay = 0, waivedDay = 0
   const visits = new Set<string>()
@@ -30,6 +33,12 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
       visits.add(entry.visit.id)
     }
     if (due && entry.type !== 'supplier_payment') issues.add('missing_payment')
+    if (entry.type === 'day_closed') closedDay = entry.day
+    if (entry.type === 'store_upgraded') {
+      if (opened || entry.day !== storeOpeningDay || entry.phase !== 'morning' ||
+        entry.investmentDay !== entry.day - 1) issues.add('activation')
+      opened = true
+    }
     if (entry.type === 'recovery_completed') {
       recovering = false
       regularDays = 0
@@ -133,6 +142,8 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
           if (payment !== entry.revenue || cost !== entry.costOfGoodsSold ||
             payment - cost !== entry.grossProfit) issues.add('receipt')
           if (payout) due = { id: entry.receiptId, amount: payout }
+          totalReceipts++
+          profit += payment - cost
           cash += payment
           if (inPeriod) {
             receipts++
@@ -151,8 +162,10 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
             grace--
           }
         }
-        const waived = waivedDay === entry.day ? TARIFF[entry.article] : 0
-        if (articles.has(key) || entry.amount !== TARIFF[entry.article] - waived ||
+        const rate = tariff({ day: entry.day, ...(storeOpeningDay ? { storeOpeningDay } : {}) })[entry.article]
+        const waived = waivedDay === entry.day ? rate : 0
+        profit -= entry.amount
+        if (articles.has(key) || entry.amount !== rate - waived ||
           (entry.waived ?? 0) !== waived) issues.add('tariff')
         articles.add(key)
         debt += entry.amount
@@ -165,8 +178,19 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         debt -= entry.amount
         if (inPeriod) paid += entry.amount
         break
+      case 'development_investment': {
+        const { eligible } = requirements({ receipts: totalReceipts, profit, cash, debt, recovering,
+          batch: Array.from(consigned.values()).some(i => i.quantity > 0) })
+        if (!eligible || entry.phase !== 'evening' || closedDay !== entry.day || storeOpeningDay ||
+          entry.activationDay !== entry.day + 1 || entry.amount !== UPGRADE_COST) issues.add('investment')
+        storeOpeningDay = entry.activationDay
+        cash -= entry.amount
+        if (inPeriod) invested += entry.amount
+        break
+      }
       case 'withdrawal':
         if (debt || entry.phase !== 'evening' || entry.amount <= 0 || entry.amount > entry.limitBefore ||
+          entry.limitBefore !== Math.min(cash, profit - personal - (storeOpeningDay ? UPGRADE_COST : 0)) ||
           entry.limitBefore - entry.amount !== entry.limitAfter) issues.add('withdrawal')
         if (personal !== entry.personalBefore) issues.add('personal')
         cash -= entry.amount
@@ -182,7 +206,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   if (due) issues.add('missing_payment')
   const grossProfit = revenue - costOfGoodsSold
   return { opening, closing: balances(), revenue, purchases, costOfGoodsSold, grossProfit,
-    accrued, paid, withdrawn, operatingProfit: grossProfit - accrued,
+    accrued, paid, withdrawn, invested, storeOpeningDay, opened, operatingProfit: grossProfit - accrued,
     firstIssue: issues.size ? candidateSequence : null,
     sequence, capital, receipts, supplierPayments, consigned: Array.from(consigned, ([productId, i]) =>
       ({ productId, ...i })), grace, regularDays, issues: [...issues] }
@@ -199,6 +223,8 @@ export function reconcile(day: Day, entries: readonly Entry[]) {
       row.gameId !== day.gameId || row.storeId !== day.storeId || row.eventSequence !== i + 1)) {
     issues.push('journal')
   }
+  if (day.storeOpeningDay !== result.storeOpeningDay ||
+    !!(day.storeOpeningDay && day.day >= day.storeOpeningDay) !== result.opened) issues.push('stage')
   if (day.cashBalance !== closing.cash) issues.push('cash')
   if (day.personalBalance !== closing.personal) issues.push('personal')
   if (day.maintenanceDebt !== closing.debt) issues.push('debt')
@@ -228,7 +254,7 @@ export function reconcile(day: Day, entries: readonly Entry[]) {
     value += item.ownedTotalCost
   }
   if (closing.stock.some(row => !day.stock.some(item => item.id === row.productId))) issues.push('product')
-  if (day.cashBalance + value + day.personalBalance - day.maintenanceDebt !==
+  if (day.cashBalance + value + day.personalBalance + result.invested - day.maintenanceDebt !==
     INITIAL_CAPITAL + result.operatingProfit) issues.push('balance')
   return { ok: !issues.length, issues: [...new Set(issues)], report: result }
 }

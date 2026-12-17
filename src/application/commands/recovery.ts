@@ -1,4 +1,4 @@
-import { MAINTENANCE } from '@domain/finance/kiosk'
+import { maintenance } from '@domain/finance/kiosk'
 import { position, Refusal } from '@domain/inventory/stock'
 import type { ProductId } from '@shared/product'
 import { serial, snapshot, type Transaction } from '../journal/ledger'
@@ -46,7 +46,8 @@ export function changeBatchPrice(tx: Transaction, productId: ProductId, price: n
 export function completeRecovery(tx: Transaction) {
   const day = tx.day
   if (!day.recovery || day.recovery.items.some(i => i.quantity) || day.maintenanceDebt ||
-    snapshot(day).netAssets < 50_000 || (day.cashBalance < MAINTENANCE && !day.stock.some(i => i.quantity))) return
+    snapshot(day).netAssets < (day.storeOpeningDay ? 150_000 : 50_000) ||
+    (day.cashBalance < maintenance(day) && !day.stock.some(i => i.quantity))) return
   // Обычные ценники всё время хранятся на собственных позициях.
   day.recovery = null
   day.regularDays = 0

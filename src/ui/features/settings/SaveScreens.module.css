@@ -74,6 +74,8 @@ button.badge { background: #e0f0e2; min-width: 13em; }
   .bar { min-height: 4rem; }
   .title { padding: 1.1rem 0; border: 0; gap: .45rem; }
   .title h1 { font-size: 1.32em; }
+  .title { flex-wrap:wrap }
+  .title > :is(button:not(.badge), div) { order:1; width:100% }
   .strip { padding: .5rem 1.25rem; gap: .5rem; font-size: .9rem; }
   .badge, button.badge { padding: .9em .7em; min-width: 0; max-width: 46%; }
   .body { display: flex; flex-direction: column; gap: .45rem; padding: 0 0 .65rem; }

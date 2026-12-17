@@ -3,6 +3,7 @@ import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { JournalLink } from '../journal/Journal'
 import { RecoveryPanel } from '../overview/Recovery'
 import { Finance, FinanceButton } from '../overview/Finance'
+import { Development } from '../development/Development'
 import { Morning } from '../overview/Morning'
 import s from './SaveScreens.module.css'
 
@@ -59,12 +60,14 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   function layout(title: string, left: ReactNode, right: ReactNode, primary: ReactNode, secondary?: ReactNode) {
     return <div className={s.wrap}>
       <header className={s.bar}>
-        <strong>{game ? 'Ларёк' : 'От ларька до торговой сети'}</strong>
+        <strong>{game ? (game.isStore ? 'Магазин' : 'Ларёк') : 'От ларька до торговой сети'}</strong>
         {game && <span>День {game.day} · {phases[game.phase]}</span>}
       </header>
       <main className={s.main}>
         <div className={s.title}>
           <h1>{title}</h1>
+          {game?.phase === 'evening' && right === null && !error &&
+            <Development game={game} disabled={busy || readOnly} command={command} Scene={Scene} />}
           {game && !error ? saveButton : <span className={s.badge} role="status">
             {error ? 'Ошибка' : pending || 'Первый запуск'}</span>}
         </div>
@@ -114,7 +117,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
       <div className={s.title}><h1>Проверка сохранения</h1></div>
       <section role="alert">
         <h2>Экономические действия остановлены</h2>
-        <p>Ларёк · День {game.day}. Данные не сходятся с журналом. История доступна для просмотра.</p>
+        <p>{game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}. Данные не сходятся с журналом. История доступна для просмотра.</p>
       </section>
       <div className={s.strip}><JournalLink audit>Проверить баланс</JournalLink>
         <JournalLink>Журнал</JournalLink></div>
@@ -125,7 +128,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     <button className={s.link} onClick={() => showRecords(true)}>Поставки и визиты</button>
     {records && <History history={history} day={game.day} close={() => showRecords(false)} />}
   </>
-  const cash = <Row label="Касса ларька">{money(game.cashBalance)}</Row>
+  const cash = <Row label={game.isStore ? 'Касса магазина' : 'Касса ларька'}>{money(game.cashBalance)}</Row>
   const moment = game.phase === 'evening' ? '02:00' : clock(game.gameTimeMs)
   const visits = <Row label="Обработано визитов">{view.processed} из {view.total}</Row>
   const info = <>
@@ -161,17 +164,18 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   </>, transfer, button('Остаться в режиме просмотра', () => setPage('inspect'), true))
 
   const finance = { game, disabled: busy || readOnly, command, history, report }
+  const development = <Development key={game.day} game={game} disabled={busy || readOnly} command={command} Scene={Scene} />
   const access = <FinanceButton {...finance} />
   const aid = <RecoveryPanel game={game} command={command} disabled={busy || readOnly} />
   const restart = !readOnly && button('Новая игра', () => { setFromStop(true); setPage('reset') }, true)
   if (game.bankrupt && game.phase === 'morning') return layout('Банкротство',
-    <>{cash}{journal}{access}<Row label="Личные деньги">{money(game.personalBalance)}</Row></>,
+    <>{cash}{journal}{access}{development}<Row label="Личные деньги">{money(game.personalBalance)}</Row></>,
     aid, restart)
   if (game.phase === 'morning' && page === 'hall') return <Hall Scene={Scene} back={() => setPage('game')} />
   if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
     disabled={busy || readOnly} demo={() => setPage('hall')} controls={<>
     <div className={s.strip}>
-      {quota}{access}{journal}{saveButton}
+      {quota}{access}{journal}{saveButton}{!game.isStore && development}
     </div>{aid}</>} />
 
   if (game.phase === 'evening') return layout('Итоги дня', <>
@@ -193,7 +197,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     </div>
     {visits}<p>Осталось визитов — {view.total - view.processed}.</p>
     <p>Последняя запись в {time} · Этот браузер</p>
-  </>, <>{cash}<Note title="Ларёк на паузе">
+  </>, <>{cash}<Note title={game.isStore ? 'Магазин на паузе' : 'Ларёк на паузе'}>
     За время отсутствия игра не продвинулась. До продолжения можно посмотреть запасы.</Note></>,
   button('Продолжить торговлю · ×' + game.speed, () => command({ name: 'resume_trading' })),
   button('Посмотреть состояние', () => setPage('inspect'), true))

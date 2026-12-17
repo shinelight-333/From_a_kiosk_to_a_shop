@@ -3,11 +3,13 @@ import { kopecks, type MoneyKopecks } from '@shared/money'
 import type { StockPosition } from '@domain/inventory/stock'
 import type { firstDayOffers, purchase } from '@domain/purchasing/purchase'
 import type { sale } from '@domain/sales/sale'
-import { financials, MAINTENANCE, type Accounts, type withdraw, type TARIFF } from '@domain/finance/kiosk'
+import { isStore, upgradeProgress } from '@domain/development/store-upgrade'
+import { financials, maintenance, type Accounts, type withdraw, type TARIFF } from '@domain/finance/kiosk'
 
 type Supply = Omit<ReturnType<typeof purchase>[number], 'positions'>
 type Sale = ReturnType<typeof sale>
 type Document =
+  | { type: 'development_investment', amount: MoneyKopecks, activationDay: number }
   | { type: 'initial_capital', amount: MoneyKopecks }
   | ({ type: 'purchase', supplyId: string, purchaseGroupId: string } & Supply)
   | ({ type: 'sale', receiptId: string, visit: Sale['visit'] } & Sale['receipt'])
@@ -44,6 +46,7 @@ export type EventData =
   | { type: 'visit_refused', visit: Sale['visit'] }
   | { type: 'command_refused', reason: string, details: Record<string, unknown> }
   | { type: 'price_changed' | 'consignment_price_changed', productId: string, before: number, after: number }
+  | { type: 'store_upgraded', investmentDay: number }
   | { type: 'trading_started' | 'day_closed' | 'morning_opened' | 'waiting_completed' | 'recovery_completed' }
 
 export type Entry = Operation | (Header & EventData)
@@ -77,7 +80,10 @@ export function snapshot(day: Day) {
   const empty = day.stock.every(item => !item.quantity) && !day.recovery?.items.some(i => i.quantity)
   const netAssets = day.cashBalance + day.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0) - day.maintenanceDebt
   const bankrupt = empty && day.cashBalance < minimumPurchase(day)
-  return { ...day, ...financials(day), dailyMaintenance: day.recovery?.grace ? kopecks(0) : MAINTENANCE, bankrupt, netAssets }
+  const totals = financials(day)
+  const upgrade = upgradeProgress(day, day.priorProfit + totals.operatingProfit)
+  return { ...day, ...totals, isStore: isStore(day), upgrade,
+    dailyMaintenance: day.recovery?.grace ? kopecks(0) : maintenance(day), bankrupt, netAssets }
 }
 
 export function serial(prefix: string, number: number) {

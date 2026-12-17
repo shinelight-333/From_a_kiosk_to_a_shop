@@ -1,3 +1,4 @@
+import { UPGRADE_COST } from '@domain/development/store-upgrade'
 import type Dexie from 'dexie'
 import { PRODUCT_IDS } from '@shared/product'
 import { SaveError, type SavedGame } from '@application/ports/save'
@@ -13,9 +14,23 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   if (game.schemaVersion !== 1 || game.rulesVersion !== '1.0.0') {
     throw new SaveError('version', 'Для этого сохранения нужна совместимая версия игры.')
   }
-  check(game.player && game.business?.stage === 'kiosk', 'Нет данных игрока или ларька.')
+  check(game.player && ['kiosk', 'store'].includes(game.business?.stage), 'Нет данных игрока или точки.')
   const storeId = 'store_001'
   const day = game.currentDay
+  const expansion = await db.table('expansions').get([gameId, 'upgrade_to_store'])
+  const storeOpeningDay = expansion?.activationDay
+  const opened = storeOpeningDay !== undefined && day >= storeOpeningDay
+  check(game.business.stage === (opened ? 'store' : 'kiosk'), 'Стадия бизнеса не совпадает с датой открытия.')
+  if (expansion) {
+    const payment = await db.table('operations').where('[gameId+id]').equals([gameId, expansion.investmentOperationId]).first()
+    check(Number.isSafeInteger(storeOpeningDay) && expansion.confirmationDay === storeOpeningDay - 1 &&
+      expansion.sourceStoreId === storeId && expansion.targetStoreId === storeId &&
+      expansion.investmentAmount === UPGRADE_COST && payment?.type === 'development_investment' &&
+      payment.amount === UPGRADE_COST && payment.activationDay === storeOpeningDay && payment.day === expansion.confirmationDay &&
+      (opened ? expansion.status === 'active' && !expansion.pendingGameId :
+        expansion.status === 'pending' && expansion.pendingGameId === gameId && game.phase === 'evening' &&
+        expansion.confirmationDay === day), 'Не удалось подтвердить вложение в магазин.')
+  }
   const stores = await rows(db, 'stores', gameId).toArray()
   const store = stores[0]
   check(stores.length === 1 && store.id === storeId && store.status === 'active', 'Нарушена связь с ларьком.')
@@ -60,6 +75,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   return {
     ...(needsAudit ? { needsAudit } : {}),
     day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
+      ...(expansion ? { storeOpeningDay } : {}),
       recovery, regularDays: game.business.regularDays ?? 3, priorProfit: progress.priorProfit ?? 0,
       purchasedToday: progress.purchasedToday ?? (day === 1 && supplyCount > 0),
       speed: game.speed, isPaused: phase === 'trading',

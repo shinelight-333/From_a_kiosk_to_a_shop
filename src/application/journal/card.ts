@@ -59,6 +59,10 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     case 'maintenance_accrual':
       facts.push(['Тариф', rub(e.amount + (e.waived ?? 0))], ['Льгота', rub(e.waived ?? 0)], ['Начислено', rub(e.amount)])
       break
+    case 'development_investment':
+      facts.push(['Вложено', rub(e.amount)], ['Открытие', 'День ' + e.activationDay + ' · Утро'],
+        ['Операционная прибыль', 'Без изменений'])
+      break
     case 'withdrawal':
       facts.push(['Личный баланс', rub(e.personalBefore) + ' → ' + rub(e.personalAfter)],
         ['Лимит', rub(e.limitBefore) + ' → ' + rub(e.limitAfter)])

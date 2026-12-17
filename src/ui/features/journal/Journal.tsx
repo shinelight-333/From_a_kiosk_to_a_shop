@@ -149,14 +149,14 @@ function Journal({ game, initial, read, close }: {
   return <Sheet title="Журнал" close={close} wide>
     <div className={s.body}>
       <div className={s.line}>
-        <b>Ларёк · {days(filter)}</b>
+        <b>{game.storeOpeningDay && game.storeOpeningDay <= filter.end ? 'Магазин' : 'Ларёк'} · {days(filter)}</b>
         <button className={s.main} onClick={() => verify({ start: filter.start, end: filter.end, through: filter.through })}>
           {filter.start === filter.end ? 'Сверить весь день' : 'Сверить период'}</button>
       </div>
       <form className={s.tools} onSubmit={e => { e.preventDefault(); search() }}>
         <select aria-label="Представление журнала" value={filter.view} onChange={e => {
           const view = e.target.value as Selection['view']
-          const clear = view !== 'all' && view !== 'warnings' && view !== 'recovery' && filter.kind === 'event'
+          const clear = view !== 'all' && view !== 'warnings' && view !== 'recovery' && view !== 'development' && filter.kind === 'event'
           patch({ view, ...(clear ? { kind: 'any' } : {}) })
           if (clear) explain('Снят фильтр «Только события». В этом разделе показаны операции.')
         }}>{Object.entries(views).map(([v, title]) => <option key={v} value={v}>{title}</option>)}</select>
