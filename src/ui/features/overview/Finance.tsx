@@ -1,0 +1,203 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import type { GameSnapshot } from '@contracts/economy'
+import type { PeriodReport } from '@shared/finance'
+import { names } from '@shared/hall'
+import { money, type Play } from './play'
+import { History, Popup } from './Trading'
+import { Personal } from './Personal'
+import s from './Finance.module.css'
+
+interface Props extends Pick<Play, 'report' | 'history' | 'command'> {
+  game: GameSnapshot
+  disabled: boolean
+}
+
+function Line({ label, children }: { label: string, children: ReactNode }) {
+  return <div className={s.line}><span>{label}</span><b>{children}</b></div>
+}
+
+const percent = (n: number, total: number) => total ?
+  (n * 100 / total).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '%' : '—'
+
+function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: PeriodReport }) {
+  const [records, show] = useState(false)
+  const { opening, closing, goods } = r
+  const sold = goods.reduce((n, i) => n + i.sold, 0)
+  const inventory = goods.reduce((n, i) => n + i.cost, 0)
+  const forecast = goods.reduce((n, i) => n + i.retail * i.closing + i.batch * i.batchPrice, 0)
+  const owed = goods.reduce((n, i) => n + i.batch * i.payout, 0)
+  return <>
+    <details><summary>Продажи · {r.receipts} чеков</summary>
+      {goods.filter(i => i.sold).map(i => <section key={i.id}>
+        <strong>{names[i.id]} · {i.sold} шт.</strong>
+        <Line label="Выручка">{money(i.revenue)}</Line>
+        <Line label="Себестоимость">{money(i.costOfGoodsSold)}</Line>
+        <Line label="Валовая прибыль">{money(i.revenue - i.costOfGoodsSold)}</Line>
+      </section>)}
+      {!r.receipts && <p>Покупок за этот период нет. Причины отказов доступны в визитах.</p>}
+      <Line label="Выплачено за товар под реализацию">{money(r.supplierPayments)}</Line>
+      <button onClick={() => show(true)}>К чекам и визитам</button>
+    </details>
+    <details><summary>Расходы</summary>
+      <Line label="Долг на начало">{money(opening.debt)}</Line>
+      <Line label="Аренда">{money(r.expenses.rent)}</Line>
+      <Line label="Коммунальные платежи">{money(r.expenses.utilities)}</Line>
+      <Line label="Обслуживание">{money(r.expenses.service)}</Line>
+      <Line label="Начислено">{money(r.accrued)}</Line>
+      <Line label="Оплачено с учётом долга">{money(r.paid)}</Line>
+      <Line label="Долг на конец">{money(closing.debt)}</Line>
+    </details>
+    <details><summary>Движение денег</summary>
+      <Line label="Касса на начало">{money(opening.cash)}</Line>
+      <Line label="Продажи">{money(r.revenue)}</Line>
+      <Line label="Закупки">{money(-r.purchases)}</Line>
+      <Line label="Выплаты за партию">{money(-r.supplierPayments)}</Line>
+      <Line label="Оплата содержания">{money(-r.paid)}</Line>
+      <Line label="Выводы">{money(-r.withdrawn)}</Line>
+      <Line label="Изменение кассы">{money(closing.cash - opening.cash)}</Line>
+      <Line label="Касса на конец">{money(closing.cash)}</Line>
+    </details>
+    <details><summary>Остатки товаров</summary>
+      <Line label="Стоимость своего запаса на начало">{money(goods.reduce((n, i) => n + i.openingCost, 0))}</Line>
+      <Line label="На конец">{money(inventory)}</Line>
+      {goods.map(i => <section key={i.id}>
+        <b>{names[i.id]} · {i.opening} → {i.closing} шт.</b>
+        <Line label="Стоимость">{money(i.openingCost)} → {money(i.cost)}</Line>
+        <Line label="Куплено / продано всего">{i.purchased} / {i.sold} шт.</Line>
+        <Line label="Розница на конец">{money(i.retail)}</Line>
+        {(i.batchOpening > 0 || i.batch > 0) && <>
+          <Line label="Под реализацию">{i.batchOpening} → {i.batch} шт.</Line>
+          <Line label="Цена / поставщику">{money(i.batchPrice)} / {money(i.payout)}</Line>
+        </>}
+      </section>)}
+      <h3>Прогноз при продаже всего запаса</h3>
+      <Line label="Возможная выручка">{money(forecast)}</Line>
+      <Line label="Возможная валовая прибыль">{money(forecast - inventory - owed)}</Line>
+    </details>
+    <details><summary>Эффективность торговли</summary>
+      <Line label="Визиты">{r.visitors}</Line>
+      <Line label="С покупкой">{r.receipts}</Line>
+      <Line label="Без чека">{r.visitors - r.receipts}</Line>
+      <Line label="Продано">{sold} шт.</Line>
+      <Line label="Конверсия">{percent(r.receipts, r.visitors)}</Line>
+      <Line label="Средний чек">{r.receipts ? money(r.revenue / r.receipts) : '—'}</Line>
+      <Line label="Средний размер корзины">{r.receipts ? (sold / r.receipts).toLocaleString('ru-RU',
+        { maximumFractionDigits: 2 }) + ' шт.' : '—'}</Line>
+      <Line label="Маржа">{percent(r.grossProfit, r.revenue)}</Line>
+      <Line label="Рентабельность продаж">{percent(r.operatingProfit, r.revenue)}</Line>
+      <Line label="Не хватило">{r.shortage} шт.</Line>
+      <Line label="Отказ из-за цены">{r.refused} шт.</Line>
+      {!r.receipts && <p>Прочерк означает, что для расчёта ещё нет данных.</p>}
+      <button onClick={() => show(true)}>К причинам отказов</button>
+    </details>
+    <details><summary>Инвестиции</summary>
+      <p>На стадии ларька вложений в развитие пока нет.</p>
+      <Line label="Результат за период">{money(r.operatingProfit)}</Line>
+      <Line label="С начала игры до конца периода">{money(r.cumulative)}</Line>
+    </details>
+    <details><summary>Проверка баланса</summary>
+      <Line label="Чистые оборотные средства">{money(closing.cash + inventory - closing.debt)}</Line>
+      <Line label="С личным балансом">{money(closing.cash + inventory - closing.debt + closing.personal)}</Line>
+      <p>{r.verified === null ? 'Восстановлено по истории' : r.verified ?
+        'Касса, количества, стоимость запаса, долг и общий баланс сходятся с журналом.' : 'Обнаружено расхождение с журналом.'}</p>
+    </details>
+    <button onClick={() => show(true)}>Операции периода</button>
+    {records && <History day={r.end} first={r.start} history={history} close={() => show(false)} />}
+  </>
+}
+
+export function Finance({ game, disabled, report, history, command }: Props) {
+  const today = game.day
+  const [period, choose] = useState('today')
+  const [from, setFrom] = useState('1')
+  const [to, setTo] = useState(String(today))
+  const [[start, end], range] = useState([today, today] as const)
+  const [error, showError] = useState('')
+  const [data, receive] = useState<PeriodReport>()
+  const [mode, show] = useState<'personal' | 'more' | null>(null)
+  useEffect(() => report(start, end, receive), [report, start, end, game.lastEventSequence])
+  function apply(a: number, b: number) {
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b > today || a > b) {
+      showError('Укажите дни от 1 до ' + today + ' в прямом порядке. Сохранён предыдущий отчёт.')
+      return
+    }
+    showError('')
+    range([a, b])
+  }
+  const r = data
+  const live = r?.end === today && game.phase !== 'evening'
+  return <section className={s.finance} data-evening={game.phase === 'evening'}>
+    <div>
+      <div className={s.line}>
+        <strong>Ларёк · Отчёт</strong>
+        <select aria-label="Период отчёта" value={period} onChange={e => {
+          const p = e.target.value
+          choose(p)
+          showError('')
+          if (p === 'yesterday') apply(today - 1, today - 1)
+          if (p === 'today') apply(today, today)
+          if (p === '7' || p === '30') apply(Math.max(1, today - Number(p) + 1), today)
+          if (p === 'all') apply(1, today)
+        }}>
+          <option value="today">Сегодня</option><option value="yesterday" disabled={today < 2}>Вчера</option>
+          <option value="7">Последние 7 дней</option><option value="30">Последние 30 дней</option>
+          <option value="all">Всё время</option><option value="one">Отдельный день</option>
+          <option value="range">Диапазон</option>
+        </select>
+      </div>
+      {(period === 'range' || period === 'one') && <form className={s.flex} onSubmit={e => {
+        e.preventDefault()
+        const dayNumber = (text: string) => /^\d+$/.test(text.trim()) ? Number(text) : NaN
+        apply(dayNumber(from), dayNumber(period === 'range' ? to : from))
+      }}>
+        <label>{period === 'range' ? 'С ' : 'День '}<input inputMode="numeric" value={from} onChange={e => setFrom(e.target.value)} /></label>
+        {period === 'range' && <label>По <input inputMode="numeric" value={to} onChange={e => setTo(e.target.value)} /></label>}
+        <button>Применить</button>
+      </form>}
+      {error && <p role="alert">{error}</p>}
+      {!r || r.start !== start || r.end !== end ? <p role="status">Расчёт периода…</p> : <>
+        <small>{r.start === r.end ? 'День ' + r.start : 'Дни ' + r.start + '–' + r.end + ' включительно'}
+          {live ? ' · Промежуточный отчёт' : ' · Итог'}</small>
+        <div className={s.hero} data-loss={r.operatingProfit < 0}>
+          {r.operatingProfit < 0 ? 'Операционный убыток' : 'Операционная прибыль'}
+          <strong>{money(r.operatingProfit)}</strong>
+        </div>
+        {live && <p>{game.dailyMaintenance === 0 ? 'Сегодня действует льготное содержание.' :
+          'Вечером будет начислено ' + money(game.dailyMaintenance) + '. Сегодня покрыто ' +
+          percent(game.grossProfit, game.dailyMaintenance) + '. ' + (game.grossProfit < game.dailyMaintenance ?
+            'Не хватает ' + money(game.dailyMaintenance - game.grossProfit) :
+            'После содержания ' + money(game.grossProfit - game.dailyMaintenance))}</p>}
+        <Line label="Выручка">{money(r.revenue)}</Line>
+        <Line label="Себестоимость продаж">{money(r.costOfGoodsSold)}</Line>
+        <Line label="Валовая прибыль">{money(r.grossProfit)}</Line>
+        <Line label="Начислено за содержание">{money(r.accrued)}</Line>
+        <Line label="Выведено за период">{money(r.withdrawn)}</Line>
+        <button className={s.wide} onClick={() => show('more')}>Все расчёты →</button>
+      </>}
+    </div>
+    {r && r.start === start && r.end === end && <div className={s.end}>
+      <h3>На конец периода</h3>
+      <Line label="Касса ларька">{money(r.closing.cash)}</Line>
+      <Line label="Свой запас">{money(r.goods.reduce((sum, i) => sum + i.cost, 0))}</Line>
+      <Line label="Долг">{money(r.closing.debt)}</Line>
+      <Line label="Личный баланс">{money(r.closing.personal)}</Line>
+      <small>{r.verified === null ? 'Восстановлено по истории' :
+        r.verified ? 'Баланс сходится с журналом' : 'Расхождение с журналом'}</small>
+      <button className={s.wide} onClick={() => show('personal')}>Личные деньги
+        {game.phase === 'evening' ? ' · доступно сейчас ' + money(game.withdrawalLimit) : ' · просмотр'} →</button>
+      {mode === 'more' && <Popup title="Все расчёты" close={() => show(null)}>
+        <div className={s.finance}><p>Ларёк · Дни {r.start}–{r.end}</p><Calculations data={r} history={history} /></div>
+      </Popup>}
+      {mode === 'personal' && <Personal game={game} disabled={disabled || r.verified === false}
+        command={command} history={history} withdrawals={r.withdrawals} close={() => show(null)} />}
+    </div>}
+  </section>
+}
+
+export function FinanceButton(props: Props) {
+  const [open, show] = useState(false)
+  return <>
+    <button className={s.access} onClick={() => show(true)}>Финансы</button>
+    {open && <Popup title="Финансы" close={() => show(false)}><Finance {...props} /></Popup>}
+  </>
+}

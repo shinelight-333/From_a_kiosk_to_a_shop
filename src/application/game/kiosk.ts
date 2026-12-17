@@ -8,6 +8,7 @@ import { firstDayOffers } from '@domain/purchasing/purchase'
 import type { MorningPlan } from '../ports/save'
 import { checkout, execute } from '../commands/execute'
 import { snapshot, Transaction, type Entry } from '../journal/ledger'
+import { periodReport } from '../reconciliation/period'
 import { reconcile, replay } from '../reconciliation/replay'
 import type { Archive, CommandRecord, Delta, Progress } from '../ports/save'
 
@@ -172,6 +173,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     }),
     snapshot: () => structuredClone(snapshot(current)),
     result: (id: string) => structuredClone(commands.get(id)?.result ?? null),
+    period: (start: number, end: number) => periodReport(current, history, start, end),
     report: (fromSequence?: number) => replay(history, fromSequence),
     reconciliation: () => reconcile(current, history),
     changes: (after: number) => history.slice(after).map(row => ({

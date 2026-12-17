@@ -127,7 +127,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       break
     case 'withdraw_money': {
       const result = withdraw(day, action.amount, !!action.confirmRisk,
-        minimumPurchase(day), day.stock.every(row => !row.quantity))
+        minimumPurchase(day), day.stock.every(row => !row.quantity) && !day.recovery?.items.some(row => row.quantity))
       const operationId = tx.post({ type: 'withdrawal', ...result }, 'player', -result.amount)
       day.personalBalance = result.personalAfter
       for (const code of result.achievements) {

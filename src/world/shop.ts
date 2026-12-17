@@ -54,13 +54,13 @@ export function shelves(c: Pen, hall: boolean, levels: number[]) {
   })
 }
 
-export function van(c: Pen) {
+export function van(c: Pen, market = false) {
   oval(c,110,113,99,13,'#32473b45')
   box(c,67,13,143,89,9,gradient(c,13,89,cream,'#e5bf91'))
-  poly(c,'#ce4726',6,99,6,70,30,30,71,30,71,99)
+  poly(c,market ? '#177b65' : '#ce4726',6,99,6,70,30,30,71,30,71,99)
   poly(c,'#abd4d6',17,71,36,37,63,37,63,71)
   box(c,3,95,210,10,5,ink)
-  label(c,'Доставка',140,67,23)
+  label(c,market ? '◆ Рынок' : '● Склад',140,67,23)
   for(const x of [44,171]) {
     oval(c,x,103,19,19,ink)
     oval(c,x,103,9,9,cream)

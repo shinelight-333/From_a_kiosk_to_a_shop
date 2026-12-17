@@ -1,3 +1,4 @@
+import type { PeriodReport } from '@shared/finance'
 import type { AccountRow } from '@contracts/world'
 import type { SaveAction } from '@contracts/save'
 import type { PlayerAction, CommandResult } from '@shared/economy'
@@ -21,6 +22,10 @@ export function bootstrap() {
   } catch {
     useGame.setState({ pending: '', error: { code: 'worker', message: 'Не удалось запустить игру.' } })
   }
+}
+
+export function report(start: number, end: number, receive: (report: PeriodReport) => void) {
+  return client?.report(start, end, receive)
 }
 
 export function history(day: number, receive: (rows: AccountRow[]) => void) {

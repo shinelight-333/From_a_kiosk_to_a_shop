@@ -1,0 +1,48 @@
+export const goals = [
+  { code: 'first_withdrawal', threshold: 1, title: 'Первый заработок' },
+  { code: 'first_thousand', threshold: 100_000, title: 'Первая тысяча' },
+  { code: 'capital_returned', threshold: 1_000_000, title: 'Вернул стартовый капитал' },
+  { code: 'entrepreneur', threshold: 5_000_000, title: 'Успешный предприниматель' },
+  { code: 'independent', threshold: 10_000_000, title: 'Финансовая независимость' },
+] as const
+
+export function readAmount(value: string) {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim())
+  if (!match) return null
+  const cents = Number(match[1] + (match[2] ?? '').padEnd(2, '0'))
+  return Number.isSafeInteger(cents) ? cents : null
+}
+
+export function quarterShare(limit: number, quarters: number) {
+  return Math.floor(limit / 4) * quarters + Math.floor((limit % 4) * quarters / 4)
+}
+
+export interface PeriodReport {
+  start: number
+  end: number
+  opening: { cash: number, debt: number, personal: number }
+  closing: { cash: number, debt: number, personal: number }
+  revenue: number
+  purchases: number
+  costOfGoodsSold: number
+  grossProfit: number
+  operatingProfit: number
+  cumulative: number
+  paid: number
+  accrued: number
+  withdrawn: number
+  supplierPayments: number
+  receipts: number
+  visitors: number
+  shortage: number
+  refused: number
+  expenses: { rent: number, service: number, utilities: number }
+  goods: {
+    id: import('./product').ProductId
+    opening: number, openingCost: number, closing: number, cost: number, retail: number
+    sold: number, purchased: number, revenue: number, costOfGoodsSold: number
+    batchOpening: number, batch: number, batchPrice: number, payout: number
+  }[]
+  withdrawals: { day: number, sequence: number, amount: number, cashAfter: number, personalAfter: number }[]
+  verified: boolean | null
+}

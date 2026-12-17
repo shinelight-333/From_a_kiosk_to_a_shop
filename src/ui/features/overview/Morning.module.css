@@ -98,21 +98,10 @@
 .action { margin-top: .65rem; font-size: 1.15em; position: relative; padding: 1.2rem 2.8rem; }
 .action span { position: absolute; right: 1rem; top: 50%; transform: translateY(-53%); font-size: 1.5em; }
 
-.prices {
-  border-radius: 1.25rem;
-  border: none;
-  color: inherit;
-  background: var(--paper);
-  padding: clamp(1rem, 4vw, 2rem);
-  width: min(94vw, 38rem);
-}
-.prices::backdrop { background: #08251ed1; }
-.prices p, .prices small { color: var(--muted); }
-.prices table { width: 100%; border-collapse: collapse; text-align: right; }
-.prices th, .prices td { padding: .6rem 0; border-top: 1px solid var(--line); }
-.prices th:first-child { text-align: left; }
-.prices small { display: block; font-weight: 400; }
-.prices button { width: 100%; margin-top: 1rem; }
+.buttons { display:flex; gap:.65rem }
+.buttons button { flex:auto; margin:0; padding:1rem .5rem }
+.scene { position:relative }
+.skip { position:absolute; top:.8rem; right:1rem; background:var(--ink); padding:.65rem; font-size:.85rem }
 
 @media (max-width: 65rem) {
   .goal span { display: none; }
@@ -143,30 +132,22 @@
 @media (max-width: 22rem) {
   .panel { padding: .85rem; font-size: .85rem; }
   .stock li { padding: .4rem; gap: .28rem; }
-  .prices { font-size: .875rem; }
 }
 .demo, .secondary { background: #e4efdf; color: var(--ink); padding: .8rem 1rem; }
 .demo:hover, .secondary:hover { background: #cee6cf; }
 .demo { font-size: .9rem; }
-.prices input, .prices select { padding: .5rem .3rem; color: inherit; background: white; font: inherit; border: 1px solid #96aa9a; border-radius: .5rem; }
-.prices input { text-align: center; width: 4em; }
-.prices th, .prices td { padding: .35rem 0; }
 .panel small { text-align: center; margin-bottom: .6rem; }
 @media (max-width: 50rem) {
   .top { padding: 0 .85rem; }
   .demo { font-size: .8rem; padding: .65rem; border-radius: .7rem; }
   .day::before { display: none; }
   .stock li { min-height: 2.65rem; }
-  .panel:has(.secondary) .goal { display: none; }
+  .panel:has(.buttons + .action) .goal { display: none; }
   .panel { padding-block: .9rem; }
   .panel .goal { margin: 0 0 .65rem; }
   .stock { margin-bottom: .75rem; }
   .action { padding: .9rem; }
-  .prices { font-size: .86rem; padding: .85rem; }
-  .prices input { width: 3.4em; }
-  .prices button { padding: .7rem; margin-top: .6rem; }
 }
 @media (max-width: 23rem) {
   .top svg { display: none; }
-  .prices { font-size: .75rem; }
 }

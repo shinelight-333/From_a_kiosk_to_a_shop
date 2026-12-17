@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { RecoveryPanel } from '../overview/Recovery'
+import { Finance, FinanceButton } from '../overview/Finance'
 import { Morning } from '../overview/Morning'
 import s from './SaveScreens.module.css'
 
@@ -39,7 +40,7 @@ const failures: Record<string, string> = {
   quota: 'Недостаточно места', stale: 'Управление изменилось', worker: 'Связь прервана',
 }
 
-export function SaveScreens({ view, pending, error, retry, send, Scene, command, history }: Props) {
+export function SaveScreens({ view, pending, error, retry, send, Scene, command, history, report }: Props) {
   const [fromStop, setFromStop] = useState(false)
   const [records, showRecords] = useState(false)
   const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'hall'>('game')
@@ -66,8 +67,8 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
           {game && !error ? saveButton : <span className={s.badge} role="status">
             {error ? 'Ошибка' : pending || 'Первый запуск'}</span>}
         </div>
-        <div className={s.body}><section className={s.card}>{left}</section>
-          <section className={s.info}>{right}</section></div>
+        {right === null ? left : <div className={s.body}><section className={s.card}>{left}</section>
+          <section className={s.info}>{right}</section></div>}
         <footer className={s.actions}>{secondary}{primary}</footer>
       </main>
     </div>
@@ -146,35 +147,30 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     <p>Показаны данные последней успешной записи.</p>
   </>, transfer, button('Остаться в режиме просмотра', () => setPage('inspect'), true))
 
+  const finance = { game, disabled: busy || readOnly, command, history, report }
+  const access = <FinanceButton {...finance} />
   const aid = <RecoveryPanel game={game} command={command} disabled={busy || readOnly} />
   const restart = !readOnly && button('Новая игра', () => { setFromStop(true); setPage('reset') }, true)
   if (game.bankrupt && game.phase === 'morning') return layout('Банкротство',
-    <>{cash}{journal}<Row label="Личные деньги">{money(game.personalBalance)}</Row></>,
+    <>{cash}{journal}{access}<Row label="Личные деньги">{money(game.personalBalance)}</Row></>,
     aid, restart)
   if (game.phase === 'morning' && page === 'hall') return <Hall Scene={Scene} back={() => setPage('game')} />
   if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
     disabled={busy || readOnly} demo={() => setPage('hall')} controls={<>
     <div className={s.strip}>
-      <span>{game.cart.length ? 'Корзина · ' + game.cart.length : ''}</span>
-      {quota}{journal}{saveButton}
+      {quota}{access}{journal}{saveButton}
     </div>{aid}</>} />
 
-  const shelves = <><h2>На полках</h2>
-    {game.stock.map(item => <Row key={item.id} label={game.recovery ? item.name + ' · свои' : item.name}>{item.quantity} шт.</Row>)}</>
   if (game.phase === 'evening') return layout('Итоги дня', <>
-    <div className={s.hero}><span>Касса ларька</span><strong>{money(game.cashBalance)}</strong></div>
-    <Row label="Выручка">{money(game.revenue)}</Row>
-    <Row label="Себестоимость">{money(game.costOfGoodsSold)}</Row>
-    <Row label="Содержание">{money(game.accrued)}</Row>
-    <Row label="Операционная прибыль">{money(game.operatingProfit)}</Row>
-    <Row label="Долг">{money(game.maintenanceDebt)}</Row>
-    <Row label="Личный баланс">{money(game.personalBalance)}</Row>
-  </>, <>{aid}{shelves}{visits}{journal}<p>День закрыт. Последняя запись в {time}.</p></>,
-  game.bankrupt ? restart : <button disabled={busy || readOnly} onClick={() => command({ name: 'next_morning' })}>
-    Следующее утро</button>)
+    {aid}
+    <Finance {...finance} />
+    <div className={s.today}><span>Сегодня · Обработано визитов</span>
+      <b>{view.processed} из {view.total}</b><span>Сохранено в {time}</span></div>
+  </>, null, game.bankrupt ? restart : <button disabled={busy || readOnly}
+    onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>, journal)
 
   if (!view.street.restored || page === 'inspect') return <Trading history={history} Scene={Scene} command={command}
-    game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={saveButton} />
+    game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={<>{access}{saveButton}</>} />
 
   return layout('Продолжение', <>
     <div className={s.clock}>

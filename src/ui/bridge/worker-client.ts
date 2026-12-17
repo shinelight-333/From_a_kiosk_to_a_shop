@@ -1,3 +1,4 @@
+import type { PeriodReport } from '@shared/finance'
 import type { AccountRow } from '@contracts/world'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { PROTOCOL_VERSION } from '@contracts/worker-messages'
@@ -7,7 +8,7 @@ import type { CommandResult, PlayerAction } from '@shared/economy'
 export function connect(worker: Worker, update: (view: SaveView) => void,
   status: (text: string) => void, fail: (error: SaveFailure) => void) {
   let view: SaveView | null = null
-  const queries = new Map<string, (rows: AccountRow[]) => void>()
+  const queries = new Map<string, (payload: unknown) => void>()
   const callbacks = new Map<string, (result: CommandResult) => void>()
   let pending = true
   const unavailable = () => fail({ code: 'worker',
@@ -19,7 +20,7 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
       const receive = queries.get(data.requestId)
       if (receive) {
         queries.delete(data.requestId)
-        if (data.type === 'query_result' && Array.isArray(data.payload) &&
+        if (data.type === 'query_result' &&
           data.gameId === view?.snapshot?.gameId && data.sessionId === view?.sessionId) receive(data.payload)
         else unavailable()
         return
@@ -84,16 +85,27 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
     }
   }
   document.addEventListener('visibilitychange', visibility)
+  function query(payload: { name: 'get_day_history', day: number } |
+    { name: 'get_period_report', start: number, end: number }, receive: (data: unknown) => void) {
+    if (!view?.snapshot) return
+    const requestId = crypto.randomUUID()
+    queries.set(requestId, receive)
+    worker.postMessage({ type: 'query', protocolVersion: PROTOCOL_VERSION, requestId,
+      gameId: view.snapshot.gameId, sessionId: view.sessionId, messageId: crypto.randomUUID(),
+      payload })
+    return () => { queries.delete(requestId) }
+  }
   return {
     command,
     history(day: number, receive: (rows: AccountRow[]) => void) {
-      if (!view?.snapshot) return
-      const requestId = crypto.randomUUID()
-      queries.set(requestId, receive)
-      worker.postMessage({ type: 'query', protocolVersion: PROTOCOL_VERSION, requestId,
-        gameId: view.snapshot.gameId, sessionId: view.sessionId, messageId: crypto.randomUUID(),
-        payload: { name: 'get_day_history', day } })
-      return () => { queries.delete(requestId) }
+      return query({ name: 'get_day_history', day }, rows => Array.isArray(rows) ? receive(rows) : unavailable())
+    },
+    report(start: number, end: number, receive: (report: PeriodReport) => void) {
+      return query({ name: 'get_period_report', start, end }, report => {
+        if (record(report) && report.start === start && report.end === end && Array.isArray(report.goods)) {
+          receive(report as unknown as PeriodReport)
+        } else unavailable()
+      })
     },
     send(name: SaveAction) {
       if (pending) return

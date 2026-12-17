@@ -1,3 +1,4 @@
+import { goals } from '@shared/finance'
 import { kopecks, type MoneyKopecks } from '@shared/money'
 import { Refusal } from '../inventory/stock'
 
@@ -37,13 +38,7 @@ export function withdraw(accounts: Accounts, amount: number, confirmed: boolean,
       minimumPurchase, bankruptcyRisk: emptyShelves && cashAfter < minimumPurchase })
   }
   const personalAfter = kopecks(accounts.personalBalance + amount)
-  const achievements = [
-    { code: 'first_withdrawal', threshold: 1 },
-    { code: 'first_thousand', threshold: 100_000 },
-    { code: 'capital_returned', threshold: 1_000_000 },
-    { code: 'entrepreneur', threshold: 5_000_000 },
-    { code: 'independent', threshold: 10_000_000 },
-  ].filter(goal => accounts.personalBalance < goal.threshold && personalAfter >= goal.threshold)
+  const achievements = goals.filter(goal => accounts.personalBalance < goal.threshold && personalAfter >= goal.threshold)
   return { amount: kopecks(amount), personalBefore: accounts.personalBalance, personalAfter,
     limitBefore: withdrawalLimit, limitAfter: kopecks(withdrawalLimit - amount),
     achievements: achievements.map(goal => goal.code) }

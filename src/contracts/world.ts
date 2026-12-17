@@ -58,6 +58,7 @@ export interface SceneProps {
   secondLane?: Customer[]
   browsing?: Customer[]
   delivery?: number
+  suppliers?: ('city_warehouse' | 'wholesale_market')[]
   onVisitor: (number: number) => void
   onShelf: (index: number) => void
 }

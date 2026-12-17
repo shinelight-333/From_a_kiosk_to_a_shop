@@ -92,3 +92,16 @@ button.badge { background: #e0f0e2; min-width: 13em; }
   .actions button { width: 100%; font-size: 1.05rem; }
   .actions .secondary { background: transparent; padding: .75rem; }
 }
+@media (max-width: 47rem) {
+  .strip { padding:.45rem .7rem; gap:.35rem }
+  .strip .link { padding:.55rem 0; font-size:.9em }
+  .strip .badge { padding:.7rem .55rem; font-size:.85em }
+}
+.today { display:flex; gap:.55rem; margin:.65rem 0 1rem; font-size:.86em; color:var(--muted) }
+.today span:last-child { margin-left:auto }
+@media (max-width:47rem) {
+  .today { margin:.6rem 0; font-size:.88em }
+  .today span:last-child { display:none }
+  .main:has(.today) .actions { position:sticky; bottom:0; background:var(--paper) }
+  .main:has(.today) .actions .link { padding:.45rem; font-size:.94rem }
+}

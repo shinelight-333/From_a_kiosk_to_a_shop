@@ -44,7 +44,7 @@ button.last:enabled:hover { background:#fafff3 }
 .controls button.toggle { min-width:10rem }
 .controls button[aria-pressed=true],.history button[aria-pressed=true] { background:var(--ink); color:white }
 .controls button:last-child { margin-left:auto; padding-inline:2rem }
-.popup { border:none; border-radius:1.5rem; color:inherit; background:var(--paper); width:min(94vw,40rem); padding:1.5rem }
+.popup { border:none; border-radius:1.5rem; color:var(--ink); font-weight:400; background:var(--paper); width:min(94vw,40rem); padding:1.5rem }
 .popup::backdrop { background:#08251ed1 }
 .popup>button { width:100%; margin-top:.8rem }
 .popup h3 { margin:1rem 0 .3rem }
@@ -96,4 +96,9 @@ button.last:enabled:hover { background:#fafff3 }
   .history[data-expanded=true]>div,.history[data-expanded=false]>.record { display:none }
   .history .back { display:block }
   .recovery .line { flex-wrap:wrap }
+}
+@media(max-width:32rem) {
+  .bar { padding:.55rem .65rem; gap:.3rem; font-size:.8rem }
+  .bar h1 { font-size:1rem }
+  .bar button { padding:.65rem .45rem; font-size:.8rem }
 }

@@ -21,6 +21,7 @@ export interface GameSnapshot {
   grossProfit: MoneyKopecks
   operatingProfit: MoneyKopecks
   withdrawalLimit: MoneyKopecks
+  priorProfit: MoneyKopecks
   accrued: MoneyKopecks
   paidReceiptCount: number
   bankrupt: boolean
@@ -31,7 +32,8 @@ export interface GameSnapshot {
   lastEventSequence: number
   lastOperationSequence: number
   supplyCount: number
-  stock: (ShelfItem & { ownedTotalCost: MoneyKopecks, initialRetailPrice: MoneyKopecks })[]
+  stock: (ShelfItem & { ownedTotalCost: MoneyKopecks, initialRetailPrice: MoneyKopecks,
+    confirmedLossBounds: { quantity: number, loss: number } | null })[]
   offers: { productId: ProductId, supplierId: SupplierId, discountBps: number,
     minimumQuantity: number, unitPrice: MoneyKopecks }[]
   cart: CartItem[]
@@ -39,6 +41,7 @@ export interface GameSnapshot {
 }
 
 export type Query =
+  | { name: 'get_period_report', start: number, end: number }
   | { name: 'get_day_history', day: number }
   | { name: 'get_game_snapshot' | 'get_reconciliation' }
   | { name: 'get_financial_report', fromSequence?: number }
@@ -135,6 +138,9 @@ function optionalInteger(value: unknown, min: number, max = Number.MAX_SAFE_INTE
 function query(value: unknown): value is Query {
   if (!record(value)) return false
   switch (value.name) {
+    case 'get_period_report':
+      return fields(value, 'start', 'end') && typeof value.start === 'number' && typeof value.end === 'number' &&
+        optionalInteger(value.start, 1) && optionalInteger(value.end, value.start)
     case 'get_day_history':
       return fields(value, 'day') && value.day !== undefined && optionalInteger(value.day, 1)
     case 'get_game_snapshot':

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { ProductId } from '@shared/product'
+import { readAmount } from '@shared/finance'
 import { money, type Play } from './play'
 import { Popup } from './Trading'
 import s from './Trading.module.css'
@@ -24,14 +25,20 @@ export function Price({ game, id, command, disabled, batch = false }: Props & { 
   const [value, edit] = useState(String(current / 100))
   const [loss, warn] = useState(0)
   const [busy, lock] = useState(false)
-  const valid = /^\d+([.,]\d{1,2})?$/.test(value)
-  const price = Math.round(Number(value.replace(',', '.')) * 100)
+  const parsed = readAmount(value)
+  const valid = parsed !== null
+  const price = parsed ?? 0
+  const quantity = batch ? lot!.quantity : product.quantity
+  const total = batch ? lot!.payout * quantity : product.ownedTotalCost
+  const profit = quantity * price - total
   const bound = price < min ? min : price > max ? max : null
   return <section>
+    {!batch && <strong>{product.name} · {quantity} шт. · {product.unit}</strong>}
     <div className={s.line}>
-      <label>{product.name} · ₽ <input className={s.price} inputMode="decimal" value={value}
+      <label>{batch ? product.name : 'Цена'} · ₽ <input aria-label={'Цена · ' + product.name} className={s.price} inputMode="decimal" value={value}
         disabled={disabled || busy} onChange={e => { edit(e.target.value); warn(0) }} /></label>
-      <button disabled={disabled || busy || !valid || !!bound || price === current}
+      <button aria-label={(loss ? 'Подтвердить убыток · ' : 'Сохранить · ') + product.name}
+        disabled={disabled || busy || !valid || !!bound || price === current}
         onClick={() => {
           lock(true)
           command(batch ? { name: 'set_consignment_price', productId: id, price } :
@@ -42,8 +49,17 @@ export function Price({ game, id, command, disabled, batch = false }: Props & { 
         }}>{loss ? 'Подтвердить убыток' : 'Сохранить'}</button>
     </div>
     <small>Сейчас {money(current)} · от {money(min)} до {money(max)}</small>
+    {!batch && <>
+      <p>Себестоимость единицы · {quantity ? money(total / quantity) : '— (нет запаса)'}</p>
+      {!!quantity && valid && !bound && <p>{profit < 0 ? 'Убыток' : 'Прибыль'} на единицу · {money(Math.abs(profit) / quantity)}
+        {' · Наценка ' + (profit * 100 / total).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '%'}
+        {' · На весь остаток ' + money(profit)}</p>}
+      <button disabled={busy || disabled} onClick={() => { edit(String(base / 100)); warn(0) }}>Вернуть начальную</button>
+    </>}
+    {value !== String(current / 100) &&
+      <button disabled={busy} onClick={() => { edit(String(current / 100)); warn(0) }}>Отмена</button>}
     {!valid ? <p role="alert">Введите цену с точностью до копейки.</p> : bound && <p role="alert">
-      За пределами на {money(Math.abs(price - bound))}. <button onClick={() => edit(String(bound / 100))}>
+      За пределами на {money(Math.abs(price - bound))}. <button onClick={() => { edit(String(bound / 100)); warn(0) }}>
         Подставить {money(bound)}</button></p>}
     {!!loss && <p role="alert">Убыток при продаже остатка составит {money(loss)}.</p>}
   </section>

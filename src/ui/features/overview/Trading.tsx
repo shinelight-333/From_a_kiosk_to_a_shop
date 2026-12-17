@@ -91,14 +91,16 @@ function RecordDetails({ record }: { record: AccountRow }) {
   </section>
 }
 
-function DayRecords({ history, day, number }: Pick<Play, 'history'> & { day: number, number?: number }) {
+function DayRecords({ history, day, number, operation }: Pick<Play, 'history'> &
+  { day: number, number?: number, operation?: number }) {
   const [rows, setRows] = useState<AccountRow[]>()
   const [chosen, select] = useState<string>()
-  const [expanded, expand] = useState(!!number)
+  const [expanded, expand] = useState(!!number || !!operation)
   useEffect(() => history(day, setRows), [history, day])
   if (!rows) return <p role="status">Загрузка записей…</p>
   if (!rows.length) return <p>В этот день ещё нет операций и визитов.</p>
-  const active = rows.find(row => chosen ? row.id === chosen : number && row.visit?.number === number) ?? rows[0]!
+  const active = rows.find(row => chosen ? row.id === chosen : operation ?
+    row.id.startsWith('op_') && documentNumber(row.id) === operation : number && row.visit?.number === number) ?? rows[0]!
   return <div className={s.history} data-expanded={expanded}>
     <div>{rows.map(row => <button key={row.id} aria-pressed={active.id === row.id}
       onClick={() => { select(row.id); expand(true) }}>{row.visit ? result(row.visit) : row.title + ' · ' + money(row.amount)}</button>)}</div>
@@ -109,20 +111,21 @@ function DayRecords({ history, day, number }: Pick<Play, 'history'> & { day: num
   </div>
 }
 
-export function History({ history, day, number, close }: Pick<Play, 'history'> &
-  { day: number, number?: number, close: () => void }) {
+export function History({ history, day, number, operation, close, first = 1 }: Pick<Play, 'history'> &
+  { day: number, first?: number, number?: number, operation?: number, close: () => void }) {
   const [date, choose] = useState(day)
   return <Popup title="Поставки и визиты" close={close}>
     <div className={s.line}>
-      <button disabled={date === 1} onClick={() => choose(date - 1)}>← Раньше</button>
+      <button disabled={date === first} onClick={() => choose(date - 1)}>← Раньше</button>
       <strong>День {date}</strong>
       <button disabled={date === day} onClick={() => choose(date + 1)}>Позже →</button>
     </div>
-    <DayRecords key={date} history={history} day={date} {...(date === day && number ? { number } : {})} />
+    <DayRecords key={date} history={history} day={date} {...(date === day && number ? { number } : {})}
+      {...(date === day && operation ? { operation } : {})} />
   </Popup>
 }
 
-interface Props extends Play {
+interface Props extends Omit<Play, 'report'> {
   game: GameSnapshot
   street: Street
   total: number

@@ -75,7 +75,13 @@ function build(app: Application, latest: () => SceneProps) {
   const goods = stage.addChild(new Sprite())
   let previous = ''
   const people = new Map<string, ReturnType<typeof actor>>()
-  const truck = stage.addChild(new Sprite(picture(220,130,van)))
+  const warehouse = picture(220,130,van)
+  const market = picture(220,130,c => van(c,true))
+  stage.once('destroyed', () => {
+    if (!warehouse.destroyed) warehouse.destroy(true)
+    if (!market.destroyed) market.destroy(true)
+  })
+  const truck = stage.addChild(new Sprite(warehouse))
   truck.visible = false
   for (let i=0;i<(hall?5:6);i++) {
     const zone = stage.addChild(new Container())
@@ -91,8 +97,11 @@ function build(app: Application, latest: () => SceneProps) {
   function frame() {
     const state = latest()
     const now = performance.now()
-    const elapsed = now - (state.delivery ?? 0)
-    const delivery = !!state.delivery && elapsed < 4200 && !reduced.matches
+    const age = now - (state.delivery ?? 0)
+    const elapsed = age % 4200
+    const supplier = state.suppliers?.[Math.floor(age / 4200)]
+    const delivery = !!state.delivery && !!supplier && !reduced.matches
+    if (delivery) truck.texture = supplier === 'wholesale_market' ? market : warehouse
     if (source===state && (state.paused || reduced.matches) && !truck.visible && !delivery) return
     if (source!==state) {
       source=state

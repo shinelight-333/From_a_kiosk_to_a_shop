@@ -1,8 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { money, type Play } from './play'
 import type { ProductId } from '@shared/product'
-import { Price, remaining } from './Recovery'
+import type { CartItem } from '@shared/economy'
+import { Catalog } from './Catalog'
+import { remaining } from './Recovery'
 import styles from './Morning.module.css'
 
 const icons: Partial<Record<ProductId, string>> = {
@@ -34,52 +36,37 @@ interface Props extends Pick<Play, 'Scene' | 'command'> {
 }
 
 export function Morning({ snapshot, controls, Scene, command, disabled, demo }: Props) {
-  const prices = useRef<HTMLDialogElement>(null)
+  const [catalog, show] = useState<{ index: number, pricing: boolean }>()
+  const [suppliers, deliver] = useState<CartItem['supplierId'][]>([])
   const { cashBalance, dailyMaintenance, day, stock } = snapshot
   const stocked = stock.filter(item => item.quantity + remaining(snapshot, item.id) > 0).length
 
   const [delivery, setDelivery] = useState(0)
   const [notice, setNotice] = useState('')
-  const [problem, setProblem] = useState('')
-  const [loss, warn] = useState(0)
-  const [busy, setBusy] = useState(false)
-  const [cart, setCart] = useState(snapshot.cart)
-  const total = cart.reduce((sum, item) => sum + item.expectedUnitPrice * item.quantity, 0)
-  const short = cart.some(row => row.quantity < snapshot.offers.find(offer =>
-    offer.productId === row.productId && offer.supplierId === row.supplierId)!.minimumQuantity)
-  function change(items: typeof cart) {
-    setCart(items)
-    warn(0)
+  useEffect(() => {
+    if (!delivery) return
+    const id = setTimeout(() => setDelivery(0), suppliers.length * 4200)
+    return () => clearTimeout(id)
+  }, [delivery, suppliers])
+  function delivered(items: CartItem[]) {
+    const groups = [...new Set(items.map(i => i.supplierId))]
+    deliver(groups)
+    setDelivery(performance.now())
+    setNotice('Поставка принята · ' + groups.map(key => {
+      const rows = items.filter(i => i.supplierId === key)
+      return (key === 'city_warehouse' ? 'Склад ' : 'Рынок ') +
+        rows.reduce((n, i) => n + i.quantity, 0) + ' шт. за ' +
+        money(rows.reduce((n, i) => n + i.expectedUnitPrice * i.quantity, 0))
+    }).join(' · '))
+    show(undefined)
+  }
+  function open(index = -1, pricing = false) {
     setNotice('')
-    setProblem('')
-    command({ name: 'update_purchase_cart', items })
+    setDelivery(0)
+    show({ index, pricing })
   }
-  function buy() {
-    setBusy(true)
-    command({ name: 'purchase_products', items: cart, confirmLoss: !!loss }, result => {
-      setBusy(false)
-      if (result.status !== 'accepted') {
-        if (result.reason === 'loss_confirmation_required') {
-          warn(Number(result.details?.loss))
-          setProblem('Возможный убыток при продаже остатка · ' + money(Number(result.details?.loss)))
-          return
-        }
-        setProblem('Заказ отклонён. Проверьте стоимость и количество.')
-        return
-      }
-      warn(0)
-      setDelivery(performance.now())
-      setNotice('Поставка принята · ' + cart.reduce((sum, row) => sum + row.quantity, 0) + ' шт. за ' + money(total))
-      setCart([])
-      prices.current?.close()
-    })
-  }
-  function open(index?: number) {
-    setNotice('')
-    setProblem('')
-    prices.current?.showModal()
-    if (index !== undefined) prices.current?.querySelectorAll('input')[index]?.select()
-  }
+  if (catalog) return <Catalog game={snapshot} focus={catalog.index} pricing={catalog.pricing}
+    close={() => show(undefined)} delivered={delivered} command={command} disabled={disabled} />
   return (
     <>
       <header className={styles.top}>
@@ -97,9 +84,10 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
           <div className={styles.caption}><span>Моя точка / 01</span>До открытия</div>
           <div className={styles.art}>
             <Scene time={0} paused speed={1} stock={stock.map(item => item.quantity + remaining(snapshot, item.id))} queue={[]}
-              onVisitor={() => {}} onShelf={i => !disabled && open(i)} delivery={delivery} />
+              onVisitor={() => {}} onShelf={i => !disabled && open(i)} delivery={delivery} suppliers={suppliers} />
           </div>
           <Goal stocked={stocked} />
+          {!!delivery && <button className={styles.skip} onClick={() => setDelivery(0)}>Пропустить показ</button>}
         </section>
         <section className={styles.panel} aria-label="Состояние ларька">
           <div className={styles.cash}>
@@ -123,59 +111,17 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
           </ul>
           {snapshot.recovery && <small>Свой запас + под реализацию</small>}
           <Goal stocked={stocked} />
-          {delivery > 0 && notice && <small role="status">{notice}</small>}
-          <button className={stocked ? styles.secondary : styles.action} disabled={disabled} onClick={() => open()}>
-            Закупить товары
-          </button>
-          {stocked > 0 && <button className={styles.action} disabled={disabled || busy} onClick={() =>
+          {notice && <small role="status">{notice}</small>}
+          <div className={styles.buttons}>
+            <button className={stocked ? styles.secondary : styles.action} disabled={disabled} onClick={() => open()}>
+              Закупить товары
+            </button>
+            <button className={styles.secondary} disabled={disabled} onClick={() => open(-1, true)}>Цены</button>
+          </div>
+          {stocked > 0 && <button className={styles.action} disabled={disabled} onClick={() =>
             command({ name: 'start_trading' })}>Начать торговлю <span aria-hidden="true">→</span></button>}
         </section>
       </main>
-      <dialog ref={prices} className={styles.prices} aria-labelledby="prices-title">
-        <h2 id="prices-title">Закупка товаров</h2>
-        <p>Склад от 1 шт. · Оптовый рынок от 30 шт. каждого вида</p>
-        <table>
-          <thead><tr><th>Товар</th><th>Закупка</th><th>Розница</th><th>Шт.</th></tr></thead>
-          <tbody>{stock.map(item => {
-            const row = cart.find(r => r.productId === item.id)
-            const offers = snapshot.offers.filter(o => o.productId === item.id)
-            const offer = offers.find(o => o.supplierId === row?.supplierId) ?? offers[0]!
-            function edit(quantity: number, selected = offer) {
-              if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 999999) return
-              const others = cart.filter(r => r.productId !== item.id)
-              change(quantity ? [...others, { productId: item.id, quantity, supplierId: selected.supplierId,
-                expectedUnitPrice: selected.unitPrice }] : others)
-            }
-            return <tr key={item.id}>
-              <th scope="row">{item.name}<small>{item.unit}</small></th>
-              <td><select aria-label={'Поставщик · ' + item.name} disabled={busy} value={offer.supplierId}
-                onChange={e => {
-                  const selected = offers[e.target.selectedIndex]!
-                  edit(row?.quantity ?? selected.minimumQuantity, selected)
-                }}>
-                {offers.map(o => <option key={o.supplierId} value={o.supplierId}>
-                  {o.supplierId === 'city_warehouse' ? 'Склад' : 'Рынок'} {money(o.unitPrice)}
-                </option>)}
-              </select></td>
-              <td>{money(item.retailPrice)}</td>
-              <td><input aria-label={item.name} placeholder="0" inputMode="numeric" disabled={busy}
-                value={row?.quantity ?? ''} onChange={e => edit(Number(e.target.value))} /></td>
-            </tr>
-          })}</tbody>
-        </table>
-        <button className={styles.secondary} disabled={busy} onClick={() => change(snapshot.offers
-          .filter(o => o.supplierId === 'city_warehouse').map(o => ({ productId: o.productId,
-            supplierId: o.supplierId, expectedUnitPrice: o.unitPrice, quantity: 20 })))}>По 20 шт. со склада</button>
-        <p>Заказ на <strong>{money(total)}</strong> · {total > cashBalance ? 'Не хватает ' +
-          money(total - cashBalance) : 'Останется ' + money(cashBalance - total)}</p>
-        {(short || problem) && <div role="alert">{problem || 'На рынке минимум 30 шт. каждого вида.'}</div>}
-        <button disabled={busy || disabled || short || !total || total > cashBalance} onClick={buy}>
-          {loss ? 'Подтвердить закупку с риском убытка' : 'Купить'}</button>
-        <details><summary>Розничные цены своих товаров</summary>
-          {stock.map(i => <Price key={i.id} game={snapshot} id={i.id} command={command} disabled={disabled || busy} />)}
-        </details>
-        <button className={styles.secondary} disabled={busy} onClick={() => prices.current?.close()}>К обзору</button>
-      </dialog>
     </>
   )
 }
