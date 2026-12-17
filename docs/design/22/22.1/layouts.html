@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>22.1 · Кнопки игрового дня</title>
+<style>
+* { box-sizing:border-box }
+body { margin:auto; padding:24px; max-width:1460px; background:#f3f5ef; color:#123b32; font:17px/1.45 "Segoe UI",sans-serif }
+h1,h2 { margin:0; line-height:1.2 }
+h1 { font-size:clamp(28px,4vw,48px) }
+h2 { font-size:26px }
+p { max-width:80ch; margin:.6em 0 1.2em }
+a { color:#146247; text-underline-offset:4px }
+nav { display:flex; flex-wrap:wrap; gap:20px; font-weight:650 }
+section { margin-top:32px; border-top:1px solid #becfbe; padding-top:24px }
+.pair { display:grid; grid-template-columns:360fr 1080fr; gap:20px; align-items:start }
+figure { margin:0; min-width:0 }
+figcaption { font-size:14px; margin-bottom:8px; font-weight:650 }
+figure svg { width:100%; display:block; background:#fffdf7; border-radius:12px; box-shadow:0 3px 14px #143b3217 }
+svg text { font-family:"Segoe UI",sans-serif; fill:#123b32; font-weight:700 }
+svg .primary { fill:white; text-anchor:middle }
+@media(max-width:850px) {
+  body { padding:16px }
+  .pair { grid-template-columns:100% }
+  figure:first-child { max-width:360px; margin:auto }
+  figure:last-child { overflow:auto }
+  figure:last-child svg { min-width:820px }
+}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <image id="phone" href="kiosk-compact.png" width="360" height="640"/>
+    <image id="pc" href="kiosk-laptop.png" width="1366" height="768"/>
+    <g id="phone-top">
+      <svg width="360" height="350" viewBox="0 0 360 350"><use href="#phone"/></svg>
+    </g>
+    <g id="phone-money">
+      <svg width="360" height="102" viewBox="0 350 360 102"><use href="#phone"/></svg>
+    </g>
+    <g id="phone-stock">
+      <svg width="360" height="188" viewBox="0 452 360 188"><use href="#phone"/></svg>
+    </g>
+    <g id="phone-actions">
+      <rect x="14" width="216" height="44" rx="13" fill="#e4efdf"/>
+      <rect x="237" width="109" height="44" rx="13" fill="#e4efdf"/>
+      <text x="122" y="27" text-anchor="middle" font-size="15">Закупить товары</text>
+      <text x="291" y="27" text-anchor="middle" font-size="15">Цены</text>
+      <rect x="14" y="50" width="332" height="48" rx="14" fill="#bd3717"/>
+      <text x="180" y="80" font-size="17" class="primary">Начать торговлю</text>
+      <text x="322" y="81" font-size="22" class="primary">→</text>
+    </g>
+    <g id="notice">
+      <text x="180" y="17" text-anchor="middle" font-size="13" style="font-weight:500">Поставка принята · Склад 120 шт. за 6 000 ₽</text>
+    </g>
+    <g id="wide">
+      <use href="#pc"/>
+      <rect x="897" y="157" width="469" height="611" fill="#fffdf7"/>
+      <svg x="897" y="157" width="469" height="144" viewBox="897 157 469 144"><use href="#pc"/></svg>
+    </g>
+    <g id="wide-stock">
+      <svg x="897" width="469" height="385" viewBox="897 301 469 385"><use href="#pc"/></svg>
+    </g>
+    <g id="wide-actions">
+      <rect x="938" width="244" height="49" rx="14" fill="#e4efdf"/>
+      <rect x="1192" width="133" height="49" rx="14" fill="#e4efdf"/>
+      <text x="1060" y="31" text-anchor="middle" font-size="18">Закупить товары</text>
+      <text x="1259" y="31" text-anchor="middle" font-size="18">Цены</text>
+      <rect x="938" y="59" width="387" height="56" rx="16" fill="#bd3717"/>
+      <text x="1131" y="94" class="primary" font-size="21">Начать торговлю</text>
+      <text x="1299" y="95" class="primary" font-size="26">→</text>
+    </g>
+    <g id="wide-notice">
+      <text x="1131" y="22" text-anchor="middle" font-size="16" style="font-weight:500">Поставка принята · Склад 120 шт. за 6 000 ₽</text>
+    </g>
+  </defs>
+</svg>
+<header>
+  <p>ОТ ЛАРЬКА ДО ТОРГОВОЙ СЕТИ　 /　 22.1</p>
+  <h1>Утро после поставки</h1>
+  <p>Три макета на основе снимков игры. В кассе осталось 4 000 ₽, на полках 120 единиц товара. Сравните, где видна кнопка «Начать торговлю» и сколько товаров можно проверить до прокрутки. Кнопки на макетах неактивны.</p>
+  <nav><a href="#cash">1. Под кассой</a><a href="#compact">2. Компактный обзор</a><a href="#bottom">3. Нижняя панель</a><a href="#before">Снимки до исправлений</a></nav>
+</header>
+<section id="cash">
+  <h2>1. Действия под кассой</h2>
+  <p>Сразу после суммы и сообщения о поставке идут кнопки. Длина списка товаров не влияет на их положение. Нижние строки запасов видны после прокрутки. Вечером переход к утру можно поставить под прибылью.</p>
+  <div class="pair">
+    <figure><figcaption>Телефон · 360 × 640</figcaption>
+      <svg viewBox="0 0 360 640"><use href="#phone-top"/><use href="#phone-money" y="350"/>
+        <use href="#notice" y="454"/><use href="#phone-actions" y="486"/><use href="#phone-stock" y="596"/>
+      </svg>
+    </figure>
+    <figure><figcaption>Ноутбук · 1366 × 768</figcaption>
+      <svg viewBox="0 0 1366 768"><use href="#wide"/><use href="#wide-notice" y="306"/>
+        <use href="#wide-actions" y="344"/><use href="#wide-stock" y="472"/>
+      </svg>
+    </figure>
+  </div>
+</section>
+<section id="compact">
+  <h2>2. Компактный обзор</h2>
+  <p>На телефоне часть навигации переходит в меню. На ноутбуке товары занимают две колонки. Видны все шесть остатков, но для десяти товаров магазина и длинных сообщений нужно отдельно подобрать отступы. Вечером уменьшаются интервалы между строками.</p>
+  <div class="pair">
+    <figure><figcaption>Телефон · 360 × 640</figcaption>
+      <svg viewBox="0 0 360 640">
+        <svg width="360" height="64" viewBox="0 0 360 64"><use href="#phone"/></svg>
+        <rect x="13" y="70" width="106" height="44" rx="13" fill="#e4efdf"/>
+        <text x="66" y="97" font-size="15" text-anchor="middle">☰　Меню</text>
+        <text x="345" y="97" text-anchor="end" font-size="14">Сохранено ›</text>
+        <svg y="120" width="360" height="131" viewBox="0 219 360 131"><use href="#phone"/></svg>
+        <text x="20" y="275" font-size="14">Касса ларька</text><text x="20" y="305" font-size="24">4 000 ₽</text>
+        <text x="340" y="275" text-anchor="end" font-size="14">Содержание</text>
+        <text x="340" y="302" text-anchor="end" font-size="17">250 ₽ / день</text>
+        <use href="#phone-stock" y="312"/><use href="#notice" y="501"/><use href="#phone-actions" y="531"/>
+      </svg>
+    </figure>
+    <figure><figcaption>Ноутбук · 1366 × 768</figcaption>
+      <svg viewBox="0 0 1366 768"><use href="#wide"/>
+        <use href="#phone-stock" transform="translate(914 309) scale(1.21)"/>
+        <use href="#wide-notice" y="557"/><use href="#wide-actions" y="611"/>
+      </svg>
+    </figure>
+  </div>
+</section>
+<section id="bottom">
+  <h2>3. Закреплённая нижняя панель</h2>
+  <p>Кнопки остаются на месте во время прокрутки. На телефоне прокручивается содержимое над панелью, на ноутбуке — список справа. Под кнопки нужно выделить постоянное место. Вечером там появится «Следующее утро».</p>
+  <div class="pair">
+    <figure><figcaption>Телефон · 360 × 640</figcaption>
+      <svg viewBox="0 0 360 640"><use href="#phone-top"/><use href="#phone-money" y="350"/>
+        <use href="#notice" y="452"/><use href="#phone-stock" y="476"/>
+        <rect y="522" width="360" height="118" fill="#fffdf7"/><path d="M0 522H360" stroke="#b6cebd"/>
+        <use href="#phone-actions" y="532"/>
+      </svg>
+    </figure>
+    <figure><figcaption>Ноутбук · 1366 × 768</figcaption>
+      <svg viewBox="0 0 1366 768"><use href="#wide"/><use href="#wide-notice" y="302"/>
+        <use href="#wide-stock" y="330"/><rect x="897" y="620" width="469" height="148" fill="#fffdf7"/>
+        <path d="M897 620H1366" stroke="#b6cebd"/><use href="#wide-actions" y="636"/>
+      </svg>
+    </figure>
+  </div>
+</section>
+<section id="before">
+  <h2>Снимки до исправлений</h2>
+  <p>360 × 640　 <a href="kiosk-compact.png">Ларёк</a> · <a href="store-compact.png">Магазин</a></p>
+  <p>1366 × 768　 <a href="kiosk-laptop.png">Ларёк</a> · <a href="store-laptop.png">Магазин</a> · <a href="evening-laptop.png">Итоги дня</a></p>
+</section>
+</html>

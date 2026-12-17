@@ -7,9 +7,8 @@ const cart = { items: [
 ] }
 
 async function reviewCart(page: Page) {
-  if (test.info().project.name === 'mobile') {
-    await page.getByRole('button', { name: /Проверить заказ/ }).click()
-  }
+  const review = page.getByRole('button', { name: /Проверить заказ/ })
+  if (await review.isVisible()) await review.click()
   return page.getByRole('button', { name: /^Купить за/ })
 }
 
@@ -398,7 +397,7 @@ test('П269. Несовместимый формат не заменяется �
   await screen(page, 'version')
 })
 
-test('Мир. Зал, закупка, очередь, продажи, пауза и завершение', async ({ page }) => {
+test('Мир. Зал, закупка, очередь, продажи, пауза и завершение', { tag: '@22.1' }, async ({ page }) => {
   const click = (name: string) => button(page, name).click()
   const canvas = page.locator('canvas')
   const errors: string[] = []
@@ -410,6 +409,8 @@ test('Мир. Зал, закупка, очередь, продажи, пауза
   }
   await click('Начать игру')
   await expect(canvas).toBeVisible({ timeout: 12000 })
+  await screen(page, 'first-morning')
+  await expect.soft(button(page, 'Закупить товары')).toBeInViewport({ ratio: 1 })
   const before = await ask(page, 'get_game_snapshot')
   await click('Демо магазина')
   await expect(canvas).toBeVisible()
@@ -602,7 +603,7 @@ test('Этап 15. Остановка, возврат, ожидание, пов�
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('Этап 16. Каталог, скрытая ошибка, заказ П24 и цена с убытком', async ({ page }) => {
+test('Этап 16. Каталог, скрытая ошибка, заказ П24 и цена с убытком', { tag: '@22.1' }, async ({ page }) => {
   const click = (name: string) => button(page, name).click()
   await click('Начать игру')
   await click('Закупить товары')
@@ -663,7 +664,7 @@ test('Этап 16. Каталог, скрытая ошибка, заказ П24 
     stock: expect.arrayContaining([expect.objectContaining({ id: 'milk', retailPrice: 5000 })]) } })
 })
 
-test('Этап 16. Отчёт, личные деньги, достижение, повторное нажатие и прошлый период', async ({ page }) => {
+test('Этап 16. Отчёт, личные деньги, достижение, повторное нажатие и прошлый период', { tag: '@22.1' }, async ({ page }) => {
   const click = (name: string) => button(page, name).click()
   const personal = page.getByRole('button', { name: /^Личные деньги/ })
   await seed(page)
@@ -1382,7 +1383,7 @@ test('20.5. П13–П14, П133, П257. Отмена и подтверждени�
   expect(await snapshot()).toEqual(cleared)
 })
 
-test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', async ({ page }) => {
+test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и первое утро магазина', { tag: '@22.1' }, async ({ page }) => {
   const { game, snapshot, development } = await reachStore(page)
   await development.click()
   await button(page, 'Открыть магазин →').click()
@@ -1391,7 +1392,7 @@ test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и 
   expect(await snapshot()).toEqual(game)
   await development.click()
   await button(page, 'Открыть магазин →').click()
-  if (test.info().project.name === 'desktop') await expect(page.locator('dialog canvas')).toBeVisible()
+  if (!test.info().project.use.isMobile) await expect(page.locator('dialog canvas')).toBeVisible()
   await screen(page, 'confirm18')
   await page.getByRole('button', { name: /^Вложить/ }).click()
   await expect(page.getByText(/Открытие завтра/)).toBeVisible()
@@ -1437,7 +1438,7 @@ test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и 
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('18.2. П83–П85, П96, П247. Две очереди, отделы, возобновление и общий итог', async ({ page }) => {
+test('18.2. П83–П85, П96, П247. Две очереди, отделы, возобновление и общий итог', { tag: '@22.1' }, async ({ page }) => {
   const { game, snapshot } = await reachStore(page)
   const click = (name: string) => button(page, name).click()
   const floor = () => page.evaluate(() => (window as unknown as {
