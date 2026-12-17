@@ -4,6 +4,7 @@ import { snapshot, Transaction } from '@application/journal/ledger'
 import { allocation, canOpenNetwork, FIRST, SECOND, starterOrder } from '@shared/network'
 import { kopecks } from '@shared/money'
 import { forecast } from '@shared/replenishment'
+import { changePrice } from '@domain/inventory/stock'
 import { financials, withdraw } from '@domain/finance/kiosk'
 import { expect, it } from 'vitest'
 import { TradingClock } from '@application/clock/trading'
@@ -337,6 +338,145 @@ it('19.3. Приёмка вручную и новое утро дают по о�
     day, phase: 'morning', evaluation: { result: 'threshold', currentQuantity: 10 },
   })))
   expect(game.snapshot().supplyCount).toBe(before.supplyCount + 1)
+})
+
+it('19.4. П26, П330. Решение при недоборе минимума сохраняет исходные условия и фактическую поставку', () => {
+  for (const [wholesaleFallback, quantity, cost] of [['skip', 0, 0], ['city', 22, 132000], ['minimum', 30, 162000]] as const) {
+    const game = store([], 1000)
+    game.command('stock', { name: 'purchase_products', items: [
+      { productId: 'milk', quantity: 8, supplierId: 'city_warehouse', expectedUnitPrice: 6000 },
+    ] })
+    const before = game.snapshot()
+    const settings = { ...milkRule.settings, initialTarget: 30, wholesaleFallback }
+    game.command('enable', { name: 'enable_automation_rule', storeId: FIRST, settings, expectedRevision: before.revision })
+    const after = game.snapshot()
+    expect(after.cashBalance).toBe(before.cashBalance - cost)
+    expect(after.stock.find(i => i.id === 'milk')?.quantity).toBe(8 + quantity)
+    expect(after.supplyCount).toBe(before.supplyCount + (quantity ? 1 : 0))
+    game.command('disable', milkRule)
+    game.command('start', { name: 'start_trading' })
+    game.command('finish', { name: 'finish_trading' })
+    game.command('next', { name: 'next_morning' }, { plan: [], offers: firstDayOffers(after.stock, () => 1500), random: [] })
+    const entries = game.delta(before.lastEventSequence).entries
+    const check = entries[0]!
+    expect(check).toMatchObject({ type: 'rule_saved', rule: settings, evaluation: {
+      minimumQuantity: 30, requiredQuantity: 22, orderQuantity: quantity, orderCost: cost,
+      result: quantity ? 'order' : 'minimum',
+    } })
+    if (wholesaleFallback === 'skip') {
+      expect(check).not.toHaveProperty('evaluation.actualSupplierId')
+      expect(check).not.toHaveProperty('evaluation.unitPrice')
+    } else {
+      expect(check).toMatchObject({ evaluation: wholesaleFallback === 'city' ?
+        { actualSupplierId: 'city_warehouse', unitPrice: 6000 } : { actualSupplierId: 'wholesale_market', unitPrice: 5400 } })
+    }
+    expect(journalCard(entries, check.id, after.lastEventSequence)?.facts).toContainEqual(['Итоговый запас', 8 + quantity + ' шт.'])
+  }
+})
+
+it('19.4. П27. Резерв применяется к фактической партии, включая лишние восемь упаковок', () => {
+  const game = store([], 1000).snapshot()
+  const settings = { ...milkRule.settings, initialTarget: 30, wholesaleFallback: 'minimum' as const, cashReserve: 200000 }
+  const stock = { quantity: 8, ownedTotalCost: 48000, retailPrice: 9000, confirmedLossBounds: null }
+  const calculate = (cash: number) => forecast(settings, stock, 0, cash, game.offers)
+  expect(calculate(361900)).toMatchObject({ result: 'cash', requiredCash: 362000, missingCash: 100 })
+  expect(calculate(361999)).toMatchObject({ result: 'cash', missingCash: 1 })
+  expect(calculate(362000)).toMatchObject({ result: 'order', orderCost: 162000, availableCash: 162000 })
+  expect(forecast({ ...settings, wholesaleFallback: 'city' }, stock, 0, 361900, game.offers))
+    .toMatchObject({ result: 'order', orderCost: 132000 })
+  expect(forecast({ ...settings, initialTarget: 38, wholesaleFallback: 'skip' }, stock, 0, 362000, game.offers))
+    .toMatchObject({ result: 'order', orderQuantity: 30, actualSupplierId: 'wholesale_market' })
+  expect(forecast({ ...settings, cashReserve: Number.MAX_SAFE_INTEGER }, stock, 0, 362000, game.offers).result).toBe('range')
+})
+
+it('19.4. П197. После одного чека хлеб оплачен первым при обоих порядках создания правил', () => {
+  for (const reverse of [false, true]) {
+    const game = store(withRoutes([visit('pair', [['milk', 1], ['bread', 1]])]), 1000)
+    game.command('stock', { name: 'purchase_products', items: [
+      { productId: 'milk', quantity: 1, supplierId: 'city_warehouse', expectedUnitPrice: 6000 },
+      { productId: 'bread', quantity: 1, supplierId: 'city_warehouse', expectedUnitPrice: 3000 },
+      { productId: 'water', quantity: 127, supplierId: 'city_warehouse', expectedUnitPrice: 2000 },
+    ] })
+    const milk = { ...milkRule.settings, threshold: 1, initialTarget: 30, cashReserve: 100000 }
+    const bread = { ...milk, productId: 'bread' as const, supplierId: 'city_warehouse' as const, initialTarget: 40 }
+    for (const settings of reverse ? [bread, milk] : [milk, bread]) {
+      game.command('on_' + settings.productId, { name: 'enable_automation_rule', storeId: FIRST, settings,
+        expectedRevision: game.snapshot().revision })
+    }
+    game.command('start', { name: 'start_trading' })
+    const before = game.snapshot()
+    game.serveNext(true)
+    game.checkNextRule()
+    const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+    expect(copy.checkNextRule()).toBe(true)
+    const after = copy.snapshot()
+    expect(after).toMatchObject({ cashBalance: 180000, supplyCount: before.supplyCount + 1 })
+    const entries = copy.delta(before.lastEventSequence).entries
+    expect(entries).toMatchObject([
+      { type: 'sale', cashAfter: 300000 },
+      { type: 'rule_checked', productId: 'bread', evaluation: { result: 'order', orderCost: 120000 } },
+      { type: 'purchase', totalPayment: 120000 },
+      { type: 'rule_checked', productId: 'milk', evaluation: { result: 'cash', availableCash: 80000, missingCash: 82000 } },
+    ])
+    const last = after.automationRules!.find(r => r.productId === 'milk')!.lastEvaluationId!
+    expect(journalCard(entries, entries[0]!.id, after.lastEventSequence)?.checks?.map(c => c.id))
+      .toEqual([entries[1]!.id, last])
+    expect(journalCard(entries, last, after.lastEventSequence)).toMatchObject({
+      trigger: { id: entries[0]!.id, type: 'sale' },
+      checks: [{ product: 'bread', before: 300000, paid: 120000 }, { product: 'milk', before: 180000, paid: 0, missing: 82000 }],
+    })
+    expect(journalCard(entries, entries[1]!.id, entries[1]!.eventSequence)?.checks).toBeUndefined()
+    expect(copy.reconciliation().ok).toBe(true)
+  }
+})
+
+it('19.4. П323–П325. Риск останавливает заказ после чека и сохраняет торговлю на скоростях ×1 и ×5', () => {
+  const plan = Array.from({ length: 26 }, (_, i) => ({
+    ...visit('risk_' + i, [['milk', 1]]), serviceTimeMs: 6000 + i * 2000,
+  }))
+  const game = store(withRoutes(plan))
+  game.command('stock', { name: 'purchase_products', items: [
+    { productId: 'milk', quantity: 30, supplierId: 'wholesale_market', expectedUnitPrice: 5100 },
+  ] })
+  game.command('price', { name: 'set_retail_price', productId: 'milk', price: 5500 })
+  const settings = { ...milkRule.settings, supplierId: 'city_warehouse' as const, threshold: 6, initialTarget: 40, cashReserve: 0 }
+  game.command('on', { name: 'enable_automation_rule', storeId: FIRST, settings, expectedRevision: game.snapshot().revision })
+  game.command('start', { name: 'start_trading' })
+  for (let i = 0; i < 24; i++) game.serveNext()
+  const before = game.snapshot()
+  for (const speed of [1, 5] as const) {
+    const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+    copy.command('speed', { name: 'set_game_speed', speed })
+    const through = copy.snapshot().lastEventSequence
+    copy.serveNext()
+    const after = copy.snapshot()
+    expect(after).toMatchObject({ cashBalance: before.cashBalance + 5500, paidReceiptCount: before.paidReceiptCount + 1,
+      supplyCount: before.supplyCount, phase: 'trading' })
+    expect(after.stock.find(i => i.id === 'milk')).toMatchObject({ quantity: 5, retailPrice: 5500, ownedTotalCost: 25500 })
+    const entries = copy.delta(through).entries
+    expect(entries).toMatchObject([{ type: 'sale' }, { type: 'rule_checked', evaluation: {
+      result: 'loss', orderQuantity: 35, projectedOwnedQuantity: 40, projectedStockCost: 235500, loss: 15500,
+    } }])
+    const card = journalCard(entries, entries[1]!.id, after.lastEventSequence)
+    expect(card?.facts).toContainEqual(['Средняя себестоимость', '58,88 ₽ за шт.'])
+    expect(card?.facts).toContainEqual(['Возможный убыток', '155 ₽'])
+    expect(copy.serveNext()).toBe(true)
+    expect(copy.snapshot().paidReceiptCount).toBe(after.paidReceiptCount + 1)
+  }
+})
+
+it('19.4. П326. Согласие ограничено суммой и убытком на единицу своего товара, смена цены сбрасывает его', () => {
+  const game = store([]).snapshot()
+  const stock = { ...game.stock.find(i => i.id === 'milk')!, quantity: 5, ownedTotalCost: kopecks(25500),
+    retailPrice: kopecks(5500), confirmedLossBounds: { quantity: 40, loss: kopecks(15500) } }
+  const settings = { ...milkRule.settings, supplierId: 'city_warehouse' as const, initialTarget: 42, cashReserve: 0 }
+  const calculate = (item: typeof game.stock[number]) => forecast(settings, item, 2, game.cashBalance, game.offers)
+  expect(calculate(stock)).toMatchObject({ result: 'order', currentQuantity: 7, projectedOwnedQuantity: 40, loss: 15500 })
+  expect(calculate({ ...stock, confirmedLossBounds: { quantity: 39, loss: kopecks(15499) } }).result).toBe('loss')
+  expect(calculate({ ...stock, confirmedLossBounds: { quantity: 41, loss: kopecks(15500) } }).result).toBe('loss')
+  const raised = changePrice(stock, 6000, false)
+  expect(calculate(raised)).toMatchObject({ result: 'order', loss: 0 })
+  expect(calculate(changePrice(raised, 5500, false))).toMatchObject({ result: 'loss', loss: 15500 })
 })
 
 it('П84, П195. При одновременной оплате последний товар получает первый по номеру визита', () => {

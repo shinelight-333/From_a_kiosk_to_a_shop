@@ -51,7 +51,13 @@ export function readBlock(db: Dexie, gameId: string, last: number, period: Perio
 export function readGroup(db: Dexie, gameId: string, id: string): Promise<Entry[]> {
   const ops = db.table('operations')
   const events = db.table('gameEvents')
-  return db.transaction('r', [ops, events, db.table('receipts'), db.table('supplies'), db.table('commands'), db.table('transfers')], async () => {
+  const evaluations = db.table('ruleEvaluations')
+  async function checksFor(cause: string, storeId: string, except?: string): Promise<Entry[]> {
+    const peers = await evaluations.where('[gameId+triggerEventId]').equals([gameId, cause]).toArray()
+    const keys = peers.filter(p => p.storeId === storeId && p.id !== except).map(p => [gameId, p.id])
+    return keys.length ? (await events.bulkGet(keys)).filter(Boolean) : []
+  }
+  return db.transaction('r', [ops, events, evaluations, db.table('receipts'), db.table('supplies'), db.table('commands'), db.table('transfers')], async () => {
     let key = id
     if (key.startsWith('transfer_')) {
       key = (await db.table('transfers').get([gameId, key]))?.outgoingId
@@ -64,15 +70,25 @@ export function readGroup(db: Dexie, gameId: string, id: string): Promise<Entry[
     if (!key) return []
     if (key.startsWith('event_')) {
       const event = await events.get([gameId, key])
-      if (event?.type === 'network_created' ||
-        ((event?.type === 'rule_saved' || event?.type === 'rule_checked') && event.supplyId)) {
-        return [...await ops.where('[gameId+commandId]').equals([gameId, event.commandId]).toArray(), event]
+      if (!event) return []
+      const group: Entry[] = [event]
+      if (event.type === 'network_created' ||
+        ((event.type === 'rule_saved' || event.type === 'rule_checked') && event.supplyId)) {
+        group.unshift(...await ops.where('[gameId+commandId]').equals([gameId, event.commandId]).toArray())
       }
-      return event ? [event] : []
+      if (event.type === 'rule_checked') {
+        const cause = event.parentEventId
+        const trigger = cause.startsWith('event_') ? await events.get([gameId, cause]) :
+          await ops.where('[gameId+id]').equals([gameId, cause]).first()
+        if (trigger) group.push(trigger)
+        group.push(...await checksFor(cause, event.storeId, key))
+      }
+      return group
     }
     const op = await ops.where('[gameId+id]').equals([gameId, key]).first()
     if (!op) return []
     const group = await ops.where('[gameId+commandId]').equals([gameId, op.commandId]).toArray()
+    if (op.type === 'sale') group.push(...await checksFor(op.id, op.storeId))
     if (op.ruleEventId) {
       const event = await events.get([gameId, op.ruleEventId])
       if (event?.supplyId === op.supplyId && event.commandId === op.commandId) group.unshift(event)

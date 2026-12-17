@@ -41,6 +41,8 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
     const key = rule.storeId + '/' + rule.productId
     intact(store && opening !== undefined && validSettings(rule) && typeof rule.enabled === 'boolean' &&
       (rule.retryAvailableCash === undefined || (rule.enabled && natural(rule.retryAvailableCash))) &&
+      (rule.lastEvaluationId === undefined || (typeof rule.lastEvaluationId === 'string' &&
+        /^event_\d+$/.test(rule.lastEvaluationId) && Number(rule.lastEvaluationId.slice(6)) <= day.lastEventSequence)) &&
       rule.mode === 'fixed' && typeof rule.id === 'string' && !!rule.id && !ids.has(rule.id) &&
       !pairs.has(key) && natural(rule.createdDay) && natural(rule.updatedDay) &&
       opening <= rule.createdDay && rule.createdDay <= rule.updatedDay && rule.updatedDay <= day.day,

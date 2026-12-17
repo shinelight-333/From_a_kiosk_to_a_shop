@@ -4,6 +4,7 @@ import type { Outcome } from '@contracts/world'
 import type { ProductId } from '@shared/product'
 import { departments, level, names } from '@shared/hall'
 import { fallbacks } from '@shared/automation'
+import { JournalLink } from '../journal/Journal'
 import { money, type Play } from './play'
 import s from './Trading.module.css'
 
@@ -43,6 +44,7 @@ export function Departments({ game, history, focus, configure, trading }: {
         <small>{rule.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'} · Резерв {money(rule.cashReserve)}</small>
         {rule.supplierId === 'wholesale_market' && <small>При недоборе минимума · {fallbacks[rule.wholesaleFallback]}</small>}
         {rule.enabled && rule.retryAvailableCash !== undefined && <small>Не хватает денег. Повторная проверка при изменении доступной суммы.</small>}
+        {rule.lastEvaluationId && <JournalLink recordId={rule.lastEvaluationId}>Последняя проверка</JournalLink>}
         {rule.enabled && <button disabled={pending || trading.disabled} onClick={() => {
           lock(true)
           fail(false)

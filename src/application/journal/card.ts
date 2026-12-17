@@ -1,10 +1,14 @@
 import type { JournalCard } from '@shared/journal'
 import { fallbacks } from '@shared/automation'
+import { riskFacts } from '@shared/replenishment'
 import type { Entry } from './ledger'
 import { documentMatches, normalize, summary } from './search'
 
 const formatted = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 const rub = (value: number) => formatted.format(value / 100) + ' ₽'
+const decisions = { order: 'Заказ проведён', threshold: 'Условие не выполнено',
+  minimum: 'Меньше оптового минимума', cash: 'Недостаточно денег с учётом резерва',
+  loss: 'Риск убытка', range: 'Слишком большая сумма' }
 const reasons: Record<string, string> = {
   sold: 'Продано', cancelled: 'Без основного товара', partial: 'Не хватило запаса',
   price_refusal: 'Отказ по цене', out_of_stock: 'Нет товара',
@@ -20,6 +24,23 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   const facts: JournalCard['facts'] = []
   const lines: JournalCard['lines'] = []
   const requests: JournalCard['requests'] = []
+  const related: Pick<JournalCard, 'trigger' | 'checks'> = {}
+  if (e.type === 'rule_checked') {
+    const trigger = entries.find(row => row.id === e.parentEventId && row.eventSequence <= through)
+    if (trigger) related.trigger = summary(trigger)
+  }
+  if (e.type === 'rule_checked' || e.type === 'sale') {
+    const cause = e.type === 'sale' ? e.id : e.parentEventId
+    // Учитываем только проведённые проверки одной точки в пределах открытого журнала.
+    const peers = entries.filter((row): row is Extract<Entry, { type: 'rule_checked' }> =>
+      row.type === 'rule_checked' && row.parentEventId === cause &&
+      row.storeId === e.storeId && row.eventSequence <= through).sort((a, b) => a.eventSequence - b.eventSequence)
+    if (peers.length > (e.type === 'sale' ? 0 : 1)) related.checks = peers.map(row => {
+      const f = row.evaluation
+      return { id: row.id, product: row.productId, before: f.cashBefore, paid: row.supplyId ? f.orderCost : 0,
+        reserve: row.rule.cashReserve, missing: f.missingCash, result: decisions[f.result] }
+    })
+  }
   if ('expansionId' in e && e.expansionId) {
     facts.push(['Расширение', e.expansionId], ['Точка', e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1'])
     if ('transferId' in e) facts.push(['Перевод', e.transferId])
@@ -49,7 +70,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   switch (e.type) {
     case 'rule_checked':
     case 'rule_saved': {
-      if (e.type === 'rule_checked') facts.push(['Повод проверки', e.parentEventId])
+      if (e.type === 'rule_checked' && !related.trigger) facts.push(['Повод проверки', e.parentEventId])
       const r = e.rule
       const wholesale = r.supplierId === 'wholesale_market'
       facts.push(['Правило', r.id], ['Состояние', r.enabled ? 'Включено' : 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
@@ -58,14 +79,27 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       if (wholesale) facts.push(['При недоборе минимума', fallbacks[r.wholesaleFallback]])
       const f = e.evaluation
       if (f) {
-        const reasons = { order: 'Заказ проведён', threshold: 'Условие не выполнено',
-          minimum: 'Меньше оптового минимума', cash: 'Недостаточно денег с учётом резерва',
-          loss: 'Риск убытка', range: 'Слишком большая сумма' }
         facts.push(['На полке', f.currentQuantity + ' шт.'], ['Касса до проверки', rub(f.cashBefore)],
-          ['Результат', reasons[f.result]])
-        if (f.orderQuantity) facts.push(['Расчёт', f.orderQuantity + ' × ' + rub(f.unitPrice) + ' = ' + rub(f.orderCost)])
+          ['Доступно сверх резерва', rub(f.availableCash)], ['Результат', decisions[f.result]])
+        if (wholesale) facts.push(['Оптовый минимум', f.minimumQuantity + ' шт.'])
+        if (f.result !== 'threshold') facts.push(['До цели', f.requiredQuantity + ' шт.'])
+        if (f.orderQuantity && f.unitPrice !== undefined) {
+          facts.push(['Поставщик в расчёте', f.actualSupplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'],
+            ['Расчёт', f.orderQuantity + ' × ' + rub(f.unitPrice) + ' = ' + rub(f.orderCost)],
+            ['Заказ с резервом', rub(f.orderCost + r.cashReserve)])
+          if (f.orderQuantity > f.requiredQuantity) facts.push(['Сверх цели при заказе', f.orderQuantity - f.requiredQuantity + ' шт.'])
+        }
         if (f.missingCash) facts.push(['Не хватает', rub(f.missingCash)])
-        if (f.result === 'loss') facts.push(['Возможный убыток', rub(f.loss)])
+        if (f.loss) {
+          const risk = riskFacts(f, rub)
+          if (risk.length) facts.push(...risk)
+          else facts.push(['Возможный убыток', rub(f.loss)])
+          if (f.result === 'loss') facts.push(['Как изменить условия', 'Утром проверьте цену и поставщика. Ценник сохранён.'])
+          if (f.result === 'order') facts.push(['Риск', 'В пределах подтверждённого убытка'])
+        }
+        const paid = e.supplyId ? f.orderCost : 0
+        facts.push(['Списано', rub(paid)], ['Касса после проверки', rub(f.cashBefore - paid)],
+          ['Итоговый запас', (f.currentQuantity + (e.supplyId ? f.orderQuantity : 0)) + ' шт.'])
         if (e.supplyId) facts.push(['Поставка', e.supplyId])
       }
       break
@@ -122,7 +156,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       facts.push(['Результат', 'Деньги и запасы не изменились'])
       break
   }
-  return { row: summary(e), group, facts, lines, requests, ...('sequence' in e ? {
+  return { row: summary(e), group, facts, lines, requests, ...related, ...('sequence' in e ? {
     cash: [e.cashBefore, e.cashAfter] as [number, number], debt: [e.debtBefore, e.debtAfter] as [number, number],
   } : {}) }
 }

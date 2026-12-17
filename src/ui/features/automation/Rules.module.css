@@ -56,9 +56,24 @@
 .actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1.3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
 .secondary { background: #edf3ea; color: var(--ink); margin-right: auto; }
 .secondary:hover { background: #dcebd8; }
+.alternatives { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+.alternatives button {
+  display: grid;
+  align-content: start;
+  gap: .4rem;
+  text-align: left;
+  font-weight: 500;
+  padding: 1rem;
+  border: 2px solid var(--line);
+  color: var(--ink);
+  background: var(--paper);
+}
+.alternatives button:hover { background: #edf3ea; }
+.alternatives button[aria-pressed=true] { border-color: var(--ink); background: #dfeee0; }
+.alternatives button[aria-pressed=true] strong::before { content: '✓ '; }
 @media (max-width: 50rem) {
   .dialog { font-size: .93rem; }
-  .list, .columns { grid-template-columns: minmax(0, 1fr); }
+  .list, .columns, .alternatives { grid-template-columns: minmax(0, 1fr); }
   .columns { gap: 1rem; }
   .dialog input, .dialog select { font-size: 1rem; }
   .summary { padding: 1rem; }

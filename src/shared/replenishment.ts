@@ -21,21 +21,50 @@ export function lossCovered(loss: number, quantity: number, bounds: Stock['confi
     BigInt(loss) * BigInt(bounds.quantity) <= BigInt(bounds.loss) * BigInt(quantity))
 }
 
-export interface Forecast {
-  result: 'order' | 'threshold' | 'minimum' | 'cash' | 'loss' | 'range'
+// Округление только для вывода. Границы согласия сравниваем по полным суммам.
+export function roundedUnitCost(total: number, quantity: number) {
+  const count = BigInt(quantity)
+  return Number((2n * BigInt(total) + count) / (2n * count))
+}
+
+export type Forecast = {
   currentQuantity: number
   requiredQuantity: number
   minimumQuantity: number
   cashBefore: number
   availableCash: number
-  actualSupplierId: SupplierId
-  unitPrice: number
   orderQuantity: number
   orderCost: number
   missingCash: number
   projectedStockCost: number
   retailUnitPrice: number
   loss: number
+} & ({
+  result: 'threshold' | 'minimum' | 'range'
+  actualSupplierId?: never
+  unitPrice?: never
+} | {
+  result: 'order' | 'cash' | 'loss'
+  actualSupplierId: SupplierId
+  unitPrice: number
+  projectedOwnedQuantity: number
+  requiredCash: number
+})
+
+// Старые записи журнала не содержат количества своего товара в прогнозе.
+export function riskFacts(f: Forecast, money: (amount: number) => string): [string, string][] {
+  if (!f.loss || !('projectedOwnedQuantity' in f)) return []
+  const owned = f.projectedOwnedQuantity
+  const previous = owned - f.orderQuantity
+  const consigned = f.currentQuantity - previous
+  return [
+    ['Свой запас до заказа', previous + ' шт. на ' + money(f.projectedStockCost - f.orderCost)],
+    ...(consigned ? [['Под реализацию вне расчёта', consigned + ' шт.'] as [string, string]] : []),
+    ['Свой запас с заказом', owned + ' шт. на ' + money(f.projectedStockCost)],
+    ['Средняя себестоимость', money(roundedUnitCost(f.projectedStockCost, owned)) + ' за шт.'],
+    ['Выручка при цене ' + money(f.retailUnitPrice), money(owned * f.retailUnitPrice)],
+    ['Возможный убыток', money(f.loss)],
+  ]
 }
 
 // Одинаковый расчёт для предварительного просмотра и команды в Worker.
@@ -49,7 +78,7 @@ export function forecast(rule: RuleSettings, stock: Stock, consigned: number,
   const decision: Forecast = {
     result: 'threshold', currentQuantity, requiredQuantity, cashBefore,
     minimumQuantity: offer.minimumQuantity, availableCash: Math.max(0, cashBefore - rule.cashReserve),
-    actualSupplierId: offer.supplierId, unitPrice: offer.unitPrice, orderQuantity: 0,
+    orderQuantity: 0,
     orderCost: 0, missingCash: 0, projectedStockCost: stock.ownedTotalCost, retailUnitPrice: stock.retailPrice, loss: 0,
   }
   if (currentQuantity >= rule.threshold) return decision
@@ -63,12 +92,13 @@ export function forecast(rule: RuleSettings, stock: Stock, consigned: number,
   const projectedStockCost = stock.ownedTotalCost + orderCost
   const owned = stock.quantity + quantity
   const retail = owned * stock.retailPrice
-  const missingCash = Math.max(0, orderCost - cashBefore + rule.cashReserve)
-  if (![orderCost, projectedStockCost, retail, missingCash, currentQuantity + quantity].every(Number.isSafeInteger)) {
+  const requiredCash = orderCost + rule.cashReserve
+  if (![orderCost, projectedStockCost, retail, requiredCash, currentQuantity + quantity].every(Number.isSafeInteger)) {
     return { ...decision, result: 'range' }
   }
   const loss = Math.max(0, projectedStockCost - retail)
-  return { ...decision, orderCost, projectedStockCost, missingCash, loss, orderQuantity: quantity,
+  return { ...decision, orderCost, projectedStockCost, loss, orderQuantity: quantity,
+    projectedOwnedQuantity: owned, requiredCash, missingCash: Math.max(0, requiredCash - cashBefore),
     actualSupplierId: offer.supplierId, unitPrice: offer.unitPrice,
-    result: missingCash ? 'cash' : lossCovered(loss, owned, stock.confirmedLossBounds) ? 'order' : 'loss' }
+    result: cashBefore < requiredCash ? 'cash' : lossCovered(loss, owned, stock.confirmedLossBounds) ? 'order' : 'loss' }
 }

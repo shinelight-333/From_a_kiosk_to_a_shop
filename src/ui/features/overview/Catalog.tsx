@@ -3,6 +3,7 @@ import type { GameSnapshot } from '@contracts/economy'
 import type { CartItem, SupplierId } from '@shared/economy'
 import { departments, names, labels, level } from '@shared/hall'
 import type { ProductId } from '@shared/product'
+import { lossCovered, roundedUnitCost } from '@shared/replenishment'
 import { money, type Play } from './play'
 import { Price, remaining } from './Recovery'
 import s from './Catalog.module.css'
@@ -64,8 +65,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
     const quantity = item.quantity + i.quantity
     const cost = item.ownedTotalCost + amount(i)
     const loss = cost - quantity * item.retailPrice
-    const prior = item.confirmedLossBounds
-    if (loss <= 0 || (prior && loss <= prior.loss && BigInt(loss) * BigInt(prior.quantity) <= BigInt(prior.loss) * BigInt(quantity))) return []
+    if (lossCovered(loss, quantity, item.confirmedLossBounds)) return []
     return [{ name: item.name, old: item.quantity, added: i.quantity, quantity, cost, price: item.retailPrice, loss }]
   })
   const signature = JSON.stringify([game.day, cashBalance, cart, risks])
@@ -210,7 +210,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
         {risks.map(i => <section key={i.name} role="alert">
           <b>{i.name} · риск убытка {money(i.loss)}</b>
           <p>{i.old} + {i.added} = {i.quantity} шт. за {money(i.cost)}</p>
-          <p>Себестоимость {money(i.cost / i.quantity)}, розница {money(i.price)}. Убыток {money(i.loss / i.quantity)} на шт.</p>
+          <p>Себестоимость {money(roundedUnitCost(i.cost, i.quantity))}, розница {money(i.price)}. Убыток {money(roundedUnitCost(i.loss, i.quantity))} на шт.</p>
         </section>)}
         <button className={s.primary} disabled={blocked} onClick={pay}>
           {risk === signature ? 'Подтвердить риск и купить' : 'Купить за ' + money(total)}</button>

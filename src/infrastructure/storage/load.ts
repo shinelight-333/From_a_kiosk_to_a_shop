@@ -111,10 +111,11 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const achievements = await rows(db, 'achievements', gameId).toArray()
   const automationRules = (await rows(db, 'automationRules', gameId).toArray())
     .map(({ id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
-        wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash }) => ({
+        wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash, lastEvaluationId }) => ({
       id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
       wholesaleFallback, mode, enabled, createdDay, updatedDay,
       ...(retryAvailableCash !== undefined ? { retryAvailableCash } : {}),
+      ...(lastEvaluationId ? { lastEvaluationId } : {}),
     }))
   achievements.sort((a, b) => goals.findIndex(g => g.code === a.code) - goals.findIndex(g => g.code === b.code))
   const settlement = await db.table('dailySettlements').get([gameId, storeId, day])

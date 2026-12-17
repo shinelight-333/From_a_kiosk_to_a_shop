@@ -56,6 +56,22 @@ export function Card({ id, through, read, close }: {
           <div className={s.line}>Изменение кассы <strong>{signed(row.delta!)}</strong></div>
           <Facts items={[[ 'Касса', detail.cash.map(money).join(' → ')], ['Долг', detail.debt.map(money).join(' → ')]]} />
         </section>}
+        {detail.trigger && <section>
+          <h3>Повод проверки</h3>
+          <RecordLine row={detail.trigger} open={open} />
+        </section>}
+        {detail.checks && <section>
+          <h3>{detail.checks.length > 1 ? 'Порядок проверок по каталогу' : 'Проверка после продажи'}</h3>
+          {detail.checks.map((check, index) => <div key={check.id} className={check.id === id ? s.highlight : s.block}>
+            <b>{index + 1}. {names[check.product]} · {check.result}</b>
+            <div className={s.line}>Касса <b>{money(check.before)} → {money(check.before - check.paid)}</b></div>
+            <div className={s.line}>Резерв <b>{money(check.reserve)}</b></div>
+            {check.paid > 0 && <div className={s.line}>Списано <b>{money(check.paid)}</b></div>}
+            {check.missing > 0 && <div className={s.line}>Не хватает <b>{money(check.missing)}</b></div>}
+            {check.id !== id && <button onClick={() => open(check.id)}>Проверка · {names[check.product]}</button>}
+          </div>)}
+          <h3>{row.type === 'sale' ? 'Чек' : 'Расчёт · ' + row.label}</h3>
+        </section>}
         <Facts items={detail.facts} />
         {detail.group.length > 1 && <section>
           <h3>Связанные операции · {signed(detail.group.reduce((sum, i) => sum + (i.delta ?? 0), 0))}</h3>

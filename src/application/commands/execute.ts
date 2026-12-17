@@ -147,6 +147,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
         ...settings, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
         storeId: point.storeId, mode: 'fixed', enabled: action.name === 'enable_automation_rule',
         createdDay: previous?.createdDay ?? day.day, updatedDay: day.day,
+        ...(previous?.lastEvaluationId ? { lastEvaluationId: previous.lastEvaluationId } : {}),
       }
       day.automationRules = previous ? rules.map(r => r === previous ? rule : r) : [...rules, rule]
       if (!rule.enabled) {

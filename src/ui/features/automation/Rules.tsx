@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { fallbacks, validSettings, type AutomationRule, type RuleSettings } from '@shared/automation'
-import { forecast, type Forecast } from '@shared/replenishment'
+import { forecast, riskFacts, type Forecast } from '@shared/replenishment'
 import { readAmount } from '@shared/finance'
 import { SECOND } from '@shared/network'
 import type { ProductId } from '@shared/product'
 import { remaining } from '../overview/Recovery'
+import { JournalLink } from '../journal/Journal'
 import { money, type Play } from '../overview/play'
 import s from './Rules.module.css'
 
@@ -46,6 +47,8 @@ export function Rules({ game, disabled, command, initial, close }: Props) {
           {review !== undefined ? 'Назад к настройкам' : product ? 'Отмена' : 'Закрыть'}
         </button>
       </div>
+      {product && previous?.lastEvaluationId && review === undefined &&
+        <JournalLink recordId={previous.lastEvaluationId}>Последняя проверка · {product.name}</JournalLink>}
       {product ? <Editor key={product.id} game={game} product={product} rule={previous}
         disabled={disabled || busy} command={command} lock={lock} revision={review}
         review={() => confirm(game.revision)} done={message => {
@@ -56,6 +59,8 @@ export function Rules({ game, disabled, command, initial, close }: Props) {
         {saved && <p className={s.saved} role="status">{saved}</p>}
         <h3>Выберите товар</h3>
         <p>На каждый товар можно настроить одно правило. При включении заказ может пройти сразу.</p>
+        <p>Если одновременно сработают несколько правил, магазин проверит их по порядку каталога.
+          После каждого заказа для следующего товара останется меньше денег.</p>
         <div className={s.list}>
           {game.stock.map(item => {
             const rule = rules.find(r => r.productId === item.id)
@@ -87,7 +92,7 @@ function reason(f: Forecast) {
     case 'threshold': return 'Остаток не ниже порога. Заказ сейчас не нужен.'
     case 'minimum': return 'Нужно ' + f.requiredQuantity + ' шт. при минимуме ' + f.minimumQuantity + ' шт. Выбран пропуск.'
     case 'cash': return 'Доступно ' + money(f.availableCash) + ' с учётом резерва. Не хватает ' + money(f.missingCash) + '.'
-    case 'loss': return 'Возможный убыток ' + money(f.loss) + '. Проверьте цену и условия закупки.'
+    case 'loss': return 'Без заказа. Нет согласия на убыток ' + money(f.loss) + '. Утром можно изменить цену или условия закупки.'
     case 'range': return 'Слишком большая сумма. Уменьшите цель или резерв.'
   }
 }
@@ -97,21 +102,52 @@ function Preview({ rule, calculation: f, review }: { rule: RuleSettings, calcula
   const supplier = f.actualSupplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'
   return <aside className={s.summary} aria-live="polite">
     <h3>{review ? order ? 'Первый заказ' : 'Сейчас без заказа' : 'Если применить сейчас'}</h3>
-    {f.orderQuantity > 0 && <div className={s.total}>
+    {f.unitPrice !== undefined && <div className={s.total}>
       <span>{supplier} · {f.orderQuantity} × {money(f.unitPrice)}</span>
       <strong>{money(f.orderCost)}</strong>
     </div>}
     {f.orderQuantity > f.requiredQuantity &&
       <p>Оптовый минимум превысит цель на {f.orderQuantity - f.requiredQuantity} шт.</p>}
-    {f.actualSupplierId !== rule.supplierId && <p>До оптового минимума не хватает {f.minimumQuantity - f.requiredQuantity} шт. Выбран городской склад.</p>}
+    {f.actualSupplierId && f.actualSupplierId !== rule.supplierId && <p>До оптового минимума не хватает {f.minimumQuantity - f.requiredQuantity} шт. Выбран городской склад.</p>}
     <div className={s.line}>Запас <b>{f.currentQuantity}{order && ' → ' + (f.currentQuantity + f.orderQuantity)} шт.</b></div>
     <div className={s.line}>Касса <b>{money(f.cashBefore)}{order && ' → ' + money(f.cashBefore - f.orderCost)}</b></div>
     <div className={s.line}>Резерв <b>{money(rule.cashReserve)}</b></div>
+    {'requiredCash' in f && <div className={s.line}>Заказ с резервом <b>{money(f.requiredCash)}</b></div>}
     {order && <div className={s.line}>Сверх резерва <b>{money(f.cashBefore - f.orderCost - rule.cashReserve)}</b></div>}
+    {riskFacts(f, money).map(([label, value]) => <div key={label} className={s.line}>{label} <b>{value}</b></div>)}
+    {order && f.loss > 0 && <p>Риск в пределах ранее подтверждённого убытка.</p>}
     <p>{reason(f)}</p>
-    {f.result === 'loss' && <p>После закупки свой запас стоил бы {money(f.projectedStockCost)} при розничной цене {money(f.retailUnitPrice)} за шт.</p>}
+    {!order && f.orderQuantity > 0 && <strong>Без списания. Запас и цена не изменятся.</strong>}
     {review && <small>Утром и в течение дня магазин проверит запас и сможет повторить заказ без подтверждения. Отключить правило можно в отделе товара.</small>}
   </aside>
+}
+
+function Alternatives({ game, product, rule, calculation, choose, disabled }: Pick<Props, 'game' | 'disabled'> & {
+  calculation: Forecast
+  product: GameSnapshot['stock'][number], rule: RuleSettings, choose: (value: keyof typeof fallbacks) => void
+}) {
+  return <section>
+    <h3>До цели {calculation.requiredQuantity} шт. · Оптовый минимум {calculation.minimumQuantity} шт.</h3>
+    <div className={s.alternatives} role="group" aria-label="Варианты при недоборе минимума">
+      {(['skip', 'city', 'minimum'] as const).map(key => {
+        const selected = key === rule.wholesaleFallback
+        const f = selected ? calculation :
+          forecast({ ...rule, wholesaleFallback: key }, product, remaining(game, product.id), game.cashBalance, game.offers)
+        const extra = f.orderQuantity - f.requiredQuantity
+        return <button key={key} type="button" aria-pressed={selected}
+          disabled={disabled} onClick={() => choose(key)}>
+          <strong>{fallbacks[key]}</strong>
+          {f.result === 'range' ? <span>{reason(f)}</span> : <>
+            <span>{f.unitPrice !== undefined && f.orderQuantity + ' × ' + money(f.unitPrice) + ' = '}{money(f.orderCost)}</span>
+            <span>На полке {f.currentQuantity + (f.result === 'order' ? f.orderQuantity : 0)} шт.</span>
+            {extra > 0 && <small>При закупке сверх цели {extra} шт.</small>}
+            {f.result === 'cash' && <small>Без оплаты. Не хватает {money(f.missingCash)}</small>}
+            {f.result === 'loss' && <small>Без оплаты. Риск убытка {money(f.loss)}</small>}
+          </>}
+        </button>
+      })}
+    </div>
+  </section>
 }
 
 function Editor({ game, product, rule, command, disabled, lock, revision, review, done }: Pick<Props, 'game' | 'command' | 'disabled'> & {
@@ -235,6 +271,9 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
           <small>Сохранение выключенным не меняет деньги и запасы.</small>
         </aside>}
     </div>
+    {supplier === 'wholesale_market' && calculation && calculation.currentQuantity < threshold &&
+      calculation.requiredQuantity < min && validSettings(settings) &&
+      <Alternatives game={game} product={product} rule={settings} calculation={calculation} choose={setFallback} disabled={disabled} />}
     {validLimit && validTarget && <p>При {threshold} шт. заказа нет. При {threshold - 1} шт. включённое правило запросит пополнение до {initialTarget} шт.</p>}
     {error}
     <div className={s.actions}>

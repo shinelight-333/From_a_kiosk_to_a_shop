@@ -62,7 +62,7 @@ export function checkPending(tx: Transaction, task: PendingRuleCheck, alreadyChe
 
 export function evaluateRule(tx: Transaction, current: AutomationRule, parentEventId?: string) {
   const { day, point } = tx
-  const rule = { ...current }
+  const rule = { ...current, lastEvaluationId: serial('event', day.lastEventSequence + 1) }
   const { productId } = rule
   const product = position(point.stock, productId)
   const batch = batchFor(day.recovery, point.storeId)
@@ -77,7 +77,7 @@ export function evaluateRule(tx: Transaction, current: AutomationRule, parentEve
   const ruleEventId = parentEventId
     ? tx.event({ type: 'rule_checked', parentEventId, ...data }, 'automation')
     : tx.event({ type: 'rule_saved', ...data })
-  if (!supplyId) return
+  if (evaluation.result !== 'order' || !supplyId) return
   const [delivery] = purchase(point.stock, point.cashBalance, [{
     productId, supplierId: evaluation.actualSupplierId, quantity: evaluation.orderQuantity,
     expectedUnitPrice: evaluation.unitPrice,

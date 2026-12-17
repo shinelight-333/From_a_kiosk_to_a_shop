@@ -58,6 +58,9 @@ export interface JournalRow {
 export interface JournalCard {
   row: JournalRow
   group: JournalRow[]
+  trigger?: JournalRow
+  checks?: { id: string, product: ProductId, before: number, paid: number, reserve: number,
+    missing: number, result: string }[]
   cash?: [number, number]
   debt?: [number, number]
   facts: [string, string][]
