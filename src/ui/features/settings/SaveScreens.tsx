@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from '../automation/Notices'
@@ -56,6 +56,9 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const [records, showRecords] = useState(false)
   const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'hall'>('game')
   const game = view?.snapshot
+  useLayoutEffect(() => {
+    if (game?.phase === 'trading' || game?.phase === 'evening') window.scrollTo(0, 0)
+  }, [game?.phase])
   const time = view?.savedAt ? new Date(view.savedAt).toLocaleTimeString('ru-RU') : '—'
   const readOnly = !!game && !view?.owner
   const busy = !!pending || !!view?.pending
@@ -84,7 +87,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
         </div>
         {right === null ? left : <div className={s.body}><section className={s.card}>{left}</section>
           <section className={s.info}>{right}</section></div>}
-        <footer className={s.actions}>{secondary}{primary}</footer>
+        <footer className={s.actions} data-primary={!!primary}>{secondary}{primary}</footer>
       </main>
     </div>
   }
@@ -225,15 +228,19 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
       {quota}{access}{journal}{simulation}{saveButton}{!game.isStore && development}
     </div>{aid}</>} />
 
-  if (game.phase === 'evening') return layout('Итоги дня', <>
-    {aid}
-    {game.isStore && <><AdaptationButton game={game} /><Notices /><CheckHistory /></>}
-    {network}{network && <h2>Финансы сети</h2>}
-    <Finance {...finance} />
-    <div className={s.today}><span>Сегодня · Обработано визитов</span>
-      <b>{view.processed} из {view.total}</b><span>Сохранено в {time}</span></div>
-  </>, null, game.bankrupt ? restart : <button disabled={busy || readOnly}
-    onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>, <>{journal}{simulation}</>)
+  if (game.phase === 'evening') {
+    const nextMorning = <button disabled={busy || readOnly}
+      onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>
+    const single = !game.second && !game.bankrupt
+    return layout('Итоги дня', <>
+      {aid}
+      {game.isStore && <><AdaptationButton game={game} /><Notices /><CheckHistory /></>}
+      {network}{network && <h2>Финансы сети</h2>}
+      <Finance {...finance} nextMorning={single && nextMorning} />
+      <div className={s.today}><span>Сегодня · Обработано визитов</span>
+        <b>{view.processed} из {view.total}</b><span>Сохранено в {time}</span></div>
+    </>, null, game.bankrupt ? restart : !single && nextMorning, <>{journal}{simulation}</>)
+  }
 
   if (!view.street.restored || page === 'inspect') return <Trading history={history} Scene={Scene} command={command}
     game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={<>{access}{simulation}{saveButton}</>} />

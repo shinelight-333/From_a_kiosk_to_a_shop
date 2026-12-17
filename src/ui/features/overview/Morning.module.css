@@ -67,6 +67,10 @@
   font-size: 1.125rem;
 }
 .panel .goal { display: none; }
+.screen[data-network=false] .cash { margin-bottom: .85rem; }
+.screen[data-network=false] .stock { margin-bottom: 0; }
+.screen[data-network=false] .stock li { flex-wrap: wrap; }
+.screen[data-network=false] .stock li > span { overflow-wrap: anywhere; }
 .cash {
   color: var(--muted);
   align-items: start;
@@ -125,6 +129,8 @@
 .screen[data-store=true] .buttons .action { width:auto }
 .scene { position:relative }
 .skip { position:absolute; top:.8rem; right:1rem; background:var(--ink); padding:.65rem; font-size:.85rem }
+.screen[data-network=false] .scene:has(> .skip) .caption { padding-right: 10rem; }
+.screen[data-network=false] .skip { top: 1.65rem; min-height: 44px; }
 
 @media (max-width: 65rem) {
   .goal span { display: none; }
@@ -137,6 +143,15 @@
   .section, .caption, .scene .goal, .units { display: none; }
   .screen { display: block; min-height: 0; }
   .scene { padding: 0; }
+  .screen[data-network=false] .scene:has(> .skip) {
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: .5rem;
+    padding-inline: .5rem;
+  }
+  .screen[data-network=false] .skip { position: static; flex: 0 0 6.8rem; }
+  .screen[data-network=false] .art { min-width: 0; }
   .art { max-width: min(29rem, 38svh); }
   .screen[data-store=true] .art { max-width: min(26rem, 29svh); }
   .screen[data-store=true] .stock { row-gap:.42rem; }
@@ -148,7 +163,7 @@
   .cash div:last-child strong { font-size: 1.08rem; margin-top: .92rem; }
   .heading { margin: .75rem 0; }
   .heading h2 { font-size: 1.3rem; }
-  .stock { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; }
+  .stock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
   .stock li { padding: .5rem .65rem; gap: .45rem; border-radius: .85rem; background: #eff3ea; }
   .stock li + li { border: none; }
   .stock li svg[data-product] { width: 1.45rem; padding: 0; background: transparent; }
@@ -177,6 +192,16 @@
   .panel .goal { margin: 0 0 .65rem; }
   .stock { margin-bottom: .75rem; }
   .action { padding: .9rem; }
+  .screen[data-network=false] .cash { margin-bottom: .65rem; }
+  .screen[data-network=false] .buttons button { min-height: 44px; padding-block: .65rem; }
+  .screen[data-network=false] .panel > .action { margin-top: .4rem; padding: .75rem 2.5rem; }
+}
+@media (max-width: 50rem) and (max-height: 44rem) {
+  .screen[data-network=false] .panel { padding: .65rem .85rem; }
+  .screen[data-network=false] .cash { padding-bottom: .6rem; }
+  .screen[data-network=false] .cash strong { margin-top: .3rem; }
+  .screen[data-network=false] .cash div:last-child strong { margin-top: .7rem; }
+  .screen[data-network=false] .buttons { gap: .3rem; }
 }
 @media (max-width: 23rem) {
   .top svg { display: none; }

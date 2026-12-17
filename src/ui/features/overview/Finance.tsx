@@ -130,7 +130,7 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
   </>
 }
 
-export function Finance({ game, disabled, report, history, command }: Props) {
+export function Finance({ game, disabled, report, history, command, nextMorning }: Props & { nextMorning?: ReactNode }) {
   const today = game.day
   const [comparison, compare] = useState(!!game.second && game.day >= game.second.activationDay && game.phase === 'evening')
   const [period, choose] = useState('today')
@@ -205,6 +205,7 @@ export function Finance({ game, disabled, report, history, command }: Props) {
           {r.operatingProfit < 0 ? 'Операционный убыток' : 'Операционная прибыль'}
           <strong>{money(r.operatingProfit)}</strong>
         </div>
+        {nextMorning && <div className={s.nextMorning}>{nextMorning}</div>}
         {live && <p>{charge === 0 ? 'Сегодня действует льготное содержание.' :
           'Вечером будет начислено ' + money(charge) + '. Сегодня покрыто ' +
           percent(game.grossProfit, charge) + '. ' + (game.grossProfit < charge ?

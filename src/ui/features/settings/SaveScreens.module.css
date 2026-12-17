@@ -104,6 +104,6 @@ button.badge { background: #e0f0e2; min-width: 13em; }
 @media (max-width:47rem) {
   .today { margin:.6rem 0; font-size:.88em }
   .today span:last-child { display:none }
-  .main:has(.today) .actions { position:sticky; bottom:0; background:var(--paper) }
+  .main:has(.today) .actions[data-primary=true] { position:sticky; bottom:0; background:var(--paper) }
   .main:has(.today) .actions .link { padding:.45rem; font-size:.94rem }
 }

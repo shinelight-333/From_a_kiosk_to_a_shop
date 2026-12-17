@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { skipDelivery, useGame } from '../../store/morning'
 import { Notices } from '../automation/Notices'
 import type { GameSnapshot } from '@contracts/economy'
@@ -71,6 +71,9 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
   const [department, inspect] = useState<number>()
   const [rules, configure] = useState<ProductId | 'list'>()
   const [notice, setNotice] = useState('')
+  useLayoutEffect(() => {
+    if (!network && !catalog) window.scrollTo(0, 0)
+  }, [catalog, network])
   function delivered(items: CartItem[]) {
     const groups = [...new Set(items.map(i => i.supplierId))]
     setNotice('Поставка принята · ' + groups.map(key => {
@@ -103,6 +106,26 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
     }}
     {...run} />
   const skip = run && <button className={styles.skip} onClick={() => skipDelivery(snapshot.storeId)}>Пропустить показ</button>
+  const shelves = <>
+    <div className={styles.heading}>
+      <h2>На полках</h2>
+      {isStore && <button className={styles.demo} onClick={() => inspect(-1)}>Отделы</button>}
+      <span>{stocked} из {stock.length} видов</span>
+    </div>
+    <ul className={styles.stock}>
+      {stock.map(item => (
+        <li key={item.id}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" data-product={item.id}>
+            <path d={icons[item.id]} />
+          </svg>
+          <strong>{item.name}</strong>
+          <span>{item.quantity}{remaining(snapshot, item.id) > 0 && ' + ' + remaining(snapshot, item.id)}<span className={styles.units}> шт.</span></span>
+        </li>
+      ))}
+    </ul>
+    {network?.neighbor}
+    {snapshot.recovery && <small>Свой запас + под реализацию</small>}
+  </>
   return (
     <>
       {!network && <header className={styles.top}>
@@ -141,27 +164,10 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
             <div>{isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(cashBalance)}</strong></div>
             <div>Содержание<strong>{money(dailyMaintenance)} / день</strong></div>
           </div>
-          <div className={styles.heading}>
-            <h2>На полках</h2>
-            {isStore && <button className={styles.demo} onClick={() => inspect(-1)}>Отделы</button>}
-            <span>{stocked} из {stock.length} видов</span>
-          </div>
-          <ul className={styles.stock}>
-            {stock.map(item => (
-              <li key={item.id}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" data-product={item.id}>
-                  <path d={icons[item.id]} />
-                </svg>
-                <strong>{item.name}</strong>
-                <span>{item.quantity}{remaining(snapshot, item.id) > 0 && ' + ' + remaining(snapshot, item.id)}<span className={styles.units}> шт.</span></span>
-              </li>
-            ))}
-          </ul>
-          {network?.neighbor}
-          {snapshot.recovery && <small>Свой запас + под реализацию</small>}
+          {network && shelves}
           <Goal stocked={stocked} />
           {notice && <small role="status">{notice}</small>}
-          {isStore && !rules && <Notices />}
+          {network && isStore && !rules && <Notices />}
           {!stocked && cashBalance >= 2000 && cashBalance < 3000 && <button className={styles.secondary}
             disabled={disabled} onClick={() => {
               if (snapshot.cart.some(i => i.productId === 'water')) return open()
@@ -179,6 +185,8 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           </div>
           {(stocked > 0 || snapshot.second) && <button className={styles.action} disabled={disabled} onClick={() =>
             command({ name: 'start_trading' })}>{snapshot.second ? 'Начать торговлю в сети' : 'Начать торговлю'} <span aria-hidden="true">→</span></button>}
+          {!network && isStore && !rules && <Notices />}
+          {!network && shelves}
         </section>
       </main>
     </>

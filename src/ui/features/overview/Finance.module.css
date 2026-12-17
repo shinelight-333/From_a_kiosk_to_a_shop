@@ -5,6 +5,7 @@
 .finance h3 { margin:.85rem 0 .45rem }
 .hero,.preview { border-radius:1rem; padding:1rem 1.2rem; background:#deefdf; margin:.6rem 0 }
 .hero strong { display:block; font-size:1.9em; margin-top:.3rem }
+.nextMorning button { width:100%; margin:.25rem 0 .65rem; font-size:1.08em }
 .hero[data-loss=true],.finance [role=alert] { color:#8c2b11; background:#ffeddc }
 .finance [role=alert] { padding:.85rem; border-radius:.8rem }
 .finance>button,.finance button.wide,.finance .flex>button,.finance details button,.finance select,.finance input,.access { background:#e9f1e5; color:var(--ink); border:0; padding:.78rem; font:inherit; font-weight:650; border-radius:.8rem; cursor:pointer }

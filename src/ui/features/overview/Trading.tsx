@@ -194,6 +194,10 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
   const completed = detail && typeof detail === 'object' && history.find(row => row.number === detail.number)
   const processed = network?.processed ?? history.length
   const planned = network?.total ?? total
+  const controls = <SpeedBar paused={isPaused} speed={speed} pause={toggle} disabled={disabled || !!busy}
+    select={speed => command({ name: 'set_game_speed', speed })}>
+    <button disabled={disabled || !!busy} onClick={finish}>Завершить день</button>
+  </SpeedBar>
   return <main className={s.root} data-store={game.isStore} data-network={!!network}>
     <header className={s.bar}><h1>{network?.overview ? 'Сеть' : game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
     {network?.navigation}
@@ -220,6 +224,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
           <div>{game.isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(game.cashBalance)}</strong></div>
           <div>Выручка<strong>{money(game.revenue)}</strong></div>
         </div>
+        {!network && controls}
         <div className={s.time}>
           <strong>{clock(gameTimeMs)} из 02:00</strong><span>Визиты {history.length} из {total}</span>
         </div>
@@ -262,10 +267,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
             'Последний визит'}</span><strong>{last ? result(last) : 'Ждём первого покупателя'}</strong>
       </button>
     </div>}
-    <SpeedBar paused={isPaused} speed={speed} pause={toggle} disabled={disabled || !!busy}
-      select={speed => command({ name: 'set_game_speed', speed })}>
-      <button disabled={disabled || !!busy} onClick={finish}>Завершить день</button>
-    </SpeedBar>
+    {network && controls}
     {detail === 'finish' && <Popup title="Завершить день?" close={close} busy={!!busy}
       cancel={resume ? 'Вернуться к торговле' : 'Остаться на паузе'}>
       <p>На паузе · {processed} из {planned}. Осталось визитов — {planned - processed}.</p>

@@ -146,6 +146,55 @@ button.last:enabled:hover { background:#fafff3 }
   .browsing { display:none }
   .departments button { font-size:.9rem; padding:.65rem .45rem; grid-template-columns:1fr 1.25fr auto }
 }
+.root[data-network=false] .scene {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto 1fr auto;
+  align-items:center;
+  padding:.55rem 0;
+  flex:auto;
+}
+.root[data-network=false] .top, .root[data-network=false] .art { grid-column:1/-1; }
+.root[data-network=false] .top { position:static; margin-inline:.85rem; }
+.root[data-network=false] .goal { position:static; grid-area:3/1; margin-left:.85rem; }
+.root[data-network=false] .skip {
+  position:static;
+  grid-area:3/2;
+  min-height:44px;
+  margin-inline:.5rem;
+  background:var(--ink);
+}
+.panel .controls {
+  display:grid;
+  grid-template-columns:1.9fr repeat(3,1fr) 2fr;
+  gap:.3rem;
+  align-items:stretch;
+  padding:0;
+  border:0;
+  border-radius:.9rem;
+}
+.panel .controls button, .panel .controls button.toggle {
+  grid-column:auto;
+  min-width:0;
+  min-height:44px;
+  width:100%;
+  padding:.45rem .1rem;
+  font-size:.87rem;
+  line-height:1.15;
+  border-radius:.85rem;
+}
+@media (min-width:54.01rem) {
+  .root[data-network=false] .panel { gap:.8rem; padding:1.25rem; }
+}
+@media (max-width:54rem) {
+  .root[data-network=false] .panel .controls { padding:0; }
+}
+@media (max-width:54rem) and (max-height:44rem) {
+  .root[data-network=false] .scene { min-height:35svh; }
+  .root[data-network=false] .art { max-width:44svh; }
+  .root[data-network=false] .grid { padding-block:.45rem; gap:.35rem; }
+  .root[data-network=false] .cash strong { font-size:1.22rem; }
+}
 .root[data-network=true] .grid { padding-block:.65rem; gap:.65rem }
 .root[data-network=true] .panel { gap:.8rem }
 .root[data-network=true] .art { max-width:min(100%,82svh) }

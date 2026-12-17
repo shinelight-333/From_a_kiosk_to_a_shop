@@ -16,6 +16,23 @@ async function morning(page: Page) {
   await expect(page.getByRole('heading', { name: 'На полках' })).toBeVisible()
 }
 
+async function firstScreen(page: Page, name: string, ...actions: string[]) {
+  for (const action of actions) {
+    await expect(button(page, action)).toBeInViewport({ ratio: 1 })
+  }
+  // Playwright сам прокручивает страницу перед нажатием. Проверяем её до клика.
+  expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 0])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const overlapsScene = await button(page, 'Пропустить показ').evaluateAll(([skip]) => {
+    const scene = document.querySelector('canvas')?.getBoundingClientRect()
+    const control = skip?.getBoundingClientRect()
+    return !!scene && !!control && control.left < scene.right && control.right > scene.left &&
+      control.top < scene.bottom && control.bottom > scene.top
+  })
+  expect(overlapsScene).toBe(false)
+  await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
+}
+
 async function screen(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const viewportOnly = name.endsWith('20-7') || name.endsWith('19-7') ||
@@ -409,8 +426,7 @@ test('Мир. Зал, закупка, очередь, продажи, пауза
   }
   await click('Начать игру')
   await expect(canvas).toBeVisible({ timeout: 12000 })
-  await screen(page, 'first-morning')
-  await expect.soft(button(page, 'Закупить товары')).toBeInViewport({ ratio: 1 })
+  await firstScreen(page, 'first-morning', 'Закупить товары', 'Цены')
   const before = await ask(page, 'get_game_snapshot')
   await click('Демо магазина')
   await expect(canvas).toBeVisible()
@@ -439,14 +455,17 @@ test('Мир. Зал, закупка, очередь, продажи, пауза
   await expect(page.getByText(/Поставка принята/)).toBeVisible()
   const bought = await ask(page, 'get_game_snapshot')
   expect(bought.payload).toMatchObject({ cashBalance: 400000, supplyCount: 1 })
-  await expect(button(page,'Начать торговлю')).toBeInViewport({ ratio: 1 })
+  await firstScreen(page, 'kiosk', 'Начать торговлю', 'Закупить товары', 'Цены')
   await page.waitForTimeout(1000) // Снимаем середину показа машины после подтверждения поставки.
   await screen(page, 'kiosk')
   await click('Начать торговлю')
   await expect(canvas).toBeVisible()
-  await expect(page.getByText('00:02 из 02:00')).toBeVisible()
+  await firstScreen(page, 'open', 'Пауза', 'Завершить день')
+  // Первый уже у прилавка, а третий только вошёл и ещё не пересекает его запрос.
+  await expect(page.getByText('В очереди · 2 из 4')).toBeVisible()
   await tap(374,325)
   await expect(page.getByRole('dialog')).toContainText('Визит № 1')
+  await expect(page.getByText('00:02 из 02:00')).toBeVisible()
   await expect(page.getByRole('dialog')).toContainText('Чек на')
   await click('Закрыть')
   await click('×2')
@@ -454,7 +473,7 @@ test('Мир. Зал, закупка, очередь, продажи, пауза
   await expect(page.getByText('Посмотреть первый чек →')).toBeVisible({ timeout: 12000 })
   await click('Пауза')
   await expect(button(page, 'Продолжить')).toBeVisible()
-  await expect(button(page,'Завершить день')).toBeInViewport({ ratio: 1 })
+  await firstScreen(page, 'trading', 'Продолжить', 'Завершить день')
   await screen(page, 'trading')
   const frozen = await ask(page, 'get_game_snapshot')
   const sale = frozen.payload as { revenue: number, cashBalance: number, stock: { quantity: number }[] }
@@ -681,7 +700,7 @@ test('Этап 16. Отчёт, личные деньги, достижение, 
   await click('Начать торговлю')
   await ask(page, 'finish_trading', {}, 'cmd_close')
   await expect(personal).toBeVisible()
-  await expect(button(page, 'Следующее утро')).toBeInViewport({ ratio: 1 })
+  await firstScreen(page, 'evening', 'Следующее утро')
   for (const action of [personal, button(page, 'Все расчёты →')]) {
     const colors = await action.evaluate(element => {
       const style = getComputedStyle(element)
@@ -1425,8 +1444,7 @@ test('18.1. П76–П80, П90–П91. Оплата, перезагрузка и 
   expect(restored.cashBalance).toBe(paid.cashBalance)
   expect(restored.cart.reduce((n, i) => n + i.quantity * i.expectedUnitPrice, 0)).toBe(236000)
   await expect(page.locator('canvas')).toBeVisible()
-  await expect(button(page, 'Начать торговлю')).toBeInViewport({ ratio: 1 })
-  await expect(button(page, 'Автозакупки')).toBeInViewport({ ratio: 1 })
+  await firstScreen(page, 'store', 'Начать торговлю', 'Автозакупки', 'Закупить товары', 'Цены')
   await screen(page, 'morning19-7')
   await screen(page, 'store18')
   await ask(page, 'purchase_products', { items: restored.cart }, 'cmd_store_purchase')
@@ -1460,6 +1478,7 @@ test('18.2. П83–П85, П96, П247. Две очереди, отделы, во�
   const lane1 = page.getByRole('button', { name: /^Касса 1 · Визит/ })
   const lane2 = page.getByRole('button', { name: /^Касса 2 · Визит/ })
   await expect(lane2).toBeVisible({ timeout: 10000 })
+  await firstScreen(page, 'store-open', 'Пауза', 'Завершить день')
   await click('Пауза')
   await expect(button(page, 'Продолжить')).toBeVisible()
   const initial = await floor()
@@ -1473,7 +1492,7 @@ test('18.2. П83–П85, П96, П247. Две очереди, отделы, во�
   await expect(page.getByRole('button', { name: /^Касса 1 · Визит № 3 / })).toBeVisible()
   await click('Пауза')
   await expect(button(page, 'Продолжить')).toBeVisible()
-  await expect(button(page, 'Завершить день')).toBeInViewport({ ratio: 1 })
+  await firstScreen(page, 'store-paused', 'Продолжить', 'Завершить день')
   const atPause = await floor()
   expect(atPause.history[0]?.route?.lane).toBe(0)
   expect(atPause.browsing.length).toBeGreaterThan(0)
