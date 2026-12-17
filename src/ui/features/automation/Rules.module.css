@@ -31,7 +31,13 @@
 .list small { display: block; margin-top: .2rem; font-weight: 500; }
 .columns { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 2rem; }
 .dialog fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.dialog legend { padding: .75rem 1rem; background: var(--ink); color: white; font-weight: 700; border-radius: .9rem; }
+.mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.mode button { padding: .8rem .35rem; background: #edf3ea; color: var(--ink); font-size: .94em; }
+.mode button:hover { background: #dcebd8; }
+.mode button[aria-pressed=true] { background: var(--ink); color: white; }
+.demand { margin-top: .9rem; padding: .5rem 1rem .9rem; background: #edf3ea; border-radius: .9rem; }
+.demand progress { display: block; width: 100%; height: .55rem; accent-color: #166344; }
+.demand small { color: var(--muted); }
 .dialog label { display: grid; align-items: center; grid-template-columns: 1fr 1fr; gap: .45rem; margin-top: .7rem; }
 .dialog input, .dialog select {
   min-width: 0;

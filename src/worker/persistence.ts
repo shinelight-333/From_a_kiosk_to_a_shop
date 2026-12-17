@@ -60,7 +60,7 @@ export function persistentWorker(notify: Notify) {
       secondTotal: save.plan.filter(visit => visit.storeId === SECOND).length,
     }
     return { street, ...(network ? { network } : {}), needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
-      snapshot: save ? snapshot(save.day) : null, savedAt: save?.savedAt ?? '',
+      snapshot: save ? snapshot(save.day, save.adaptationStates) : null, savedAt: save?.savedAt ?? '',
       total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
   }
   // Одноразовые подсказки для интерфейса. Загрузка архива их не создаёт.
@@ -239,13 +239,13 @@ export function persistentWorker(notify: Notify) {
       sessionId, gameId: day.gameId, revision: day.revision }
     const error = (code: string) => ({ ...reply, type: 'error', payload: { code } })
     if (isSnapshotQuery(data) && !('sessionId' in data) && !('gameId' in data)) {
-      return { ...reply, type: 'query_result', payload: snapshot(day) }
+      return { ...reply, type: 'query_result', payload: snapshot(day, active.save.adaptationStates) }
     }
     if (!isEconomyRequest(data)) return error('invalid_request')
     if (data.gameId !== day.gameId || data.sessionId !== sessionId) return error('wrong_session')
     if (data.type === 'command' && !owner()) return error('read_only')
     if (data.type === 'query' && data.payload.name === 'get_game_snapshot') {
-      return { ...reply, type: 'query_result', payload: snapshot(day) }
+      return { ...reply, type: 'query_result', payload: snapshot(day, active.save.adaptationStates) }
     }
     if (data.type === 'query' && (data.payload.name === 'journal_page' ||
       data.payload.name === 'journal_totals' || data.payload.name === 'journal_card')) {

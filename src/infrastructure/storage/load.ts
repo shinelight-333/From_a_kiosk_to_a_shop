@@ -135,11 +135,12 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const achievements = await rows(db, 'achievements', gameId).toArray()
   const adaptationStates = opened ? await loadAdaptation(db, gameId) : []
   const automationRules: AutomationRule[] = (await rows(db, 'automationRules', gameId).toArray())
-    .map(({ id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
+    .map(({ id, storeId, productId, supplierId, threshold, initialTarget, maximumTarget, cashReserve,
         wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash, lastEvaluationId,
         copiedFrom, pausedByRecovery }) => ({
       id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
       wholesaleFallback, mode, enabled, createdDay, updatedDay,
+      ...(maximumTarget !== undefined ? { maximumTarget } : {}),
       ...(retryAvailableCash !== undefined ? { retryAvailableCash } : {}),
       ...(lastEvaluationId ? { lastEvaluationId } : {}),
       ...(copiedFrom !== undefined ? { copiedFrom } : {}),

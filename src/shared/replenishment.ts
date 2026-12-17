@@ -1,6 +1,7 @@
 import type { RuleSettings } from './automation'
 import type { SupplierId } from './economy'
 import type { ProductId } from './product'
+import { ruleTarget, type DemandTarget } from './target'
 
 interface Offer {
   productId: ProductId
@@ -28,6 +29,11 @@ export function roundedUnitCost(total: number, quantity: number) {
 }
 
 export type Forecast = {
+  targetQuantity: number
+  targetReason: ReturnType<typeof ruleTarget>['reason']
+  demandDays?: number
+  calculatedTarget?: number
+  lastCalculatedDay?: number
   currentQuantity: number
   requiredQuantity: number
   minimumQuantity: number
@@ -70,12 +76,17 @@ export function riskFacts(f: Forecast, money: (amount: number) => string): [stri
 // Одинаковый расчёт для предварительного просмотра и команды в Worker.
 // Товар под реализацию учитываем на полке, но не в стоимости своего запаса.
 export function forecast(rule: RuleSettings, stock: Stock, consigned: number,
-  cashBefore: number, offers: readonly Offer[]): Forecast {
+  cashBefore: number, offers: readonly Offer[], demand?: DemandTarget): Forecast {
   const offerFor = (id: SupplierId) => offers.find(o => o.productId === rule.productId && o.supplierId === id)!
   let offer = offerFor(rule.supplierId)
   const currentQuantity = stock.quantity + consigned
-  const requiredQuantity = Math.max(0, rule.initialTarget - currentQuantity)
+  const target = ruleTarget(rule, demand)
+  const requiredQuantity = Math.max(0, target.currentTarget - currentQuantity)
   const decision: Forecast = {
+    targetQuantity: target.currentTarget, targetReason: target.reason,
+    ...(rule.mode === 'adaptive' ? { demandDays: demand?.days ?? 0,
+      ...(demand?.calculatedTarget !== undefined ? { calculatedTarget: demand.calculatedTarget } : {}),
+      ...(demand?.lastCalculatedDay !== undefined ? { lastCalculatedDay: demand.lastCalculatedDay } : {}) } : {}),
     result: 'threshold', currentQuantity, requiredQuantity, cashBefore,
     minimumQuantity: offer.minimumQuantity, availableCash: Math.max(0, cashBefore - rule.cashReserve),
     orderQuantity: 0,

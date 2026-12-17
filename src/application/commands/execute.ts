@@ -1,5 +1,6 @@
 import { batchFor, businessStopped } from '@shared/recovery'
-import { validSettings, type AutomationRule } from '@shared/automation'
+import { validRuleInput, type AutomationRule } from '@shared/automation'
+import { DEFAULT_MAXIMUM } from '@shared/target'
 import { deliver, evaluateRule } from './automation'
 import { openSecond, transferMoney } from './network'
 import type { PlayerAction, Visit } from '@shared/economy'
@@ -144,7 +145,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
         throw new Refusal('rule_unavailable')
       }
       const { settings } = action
-      if (!validSettings(settings)) throw new Refusal('invalid_rule')
+      if (!validRuleInput(settings)) throw new Refusal('invalid_rule')
       if (action.name === 'enable_automation_rule' && action.expectedRevision !== day.revision - 1) {
         throw new Refusal('stale_rule', { productId: settings.productId })
       }
@@ -154,7 +155,8 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       const previous = rules.find(r => r.storeId === point.storeId && r.productId === productId)
       const rule: AutomationRule = {
         ...settings, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
-        storeId: point.storeId, mode: 'fixed', enabled: action.name === 'enable_automation_rule',
+        storeId: point.storeId, mode: settings.mode ?? 'fixed', enabled: action.name === 'enable_automation_rule',
+        ...(settings.mode === 'adaptive' ? { maximumTarget: settings.maximumTarget ?? DEFAULT_MAXIMUM } : {}),
         createdDay: previous?.createdDay ?? day.day, updatedDay: day.day,
         ...(previous?.copiedFrom ? { copiedFrom: previous.copiedFrom } : {}),
         ...(previous?.lastEvaluationId ? { lastEvaluationId: previous.lastEvaluationId } : {}),

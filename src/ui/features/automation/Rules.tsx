@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { fallbacks, validSettings, type AutomationRule, type RuleSettings } from '@shared/automation'
 import { forecast, riskFacts, type Forecast } from '@shared/replenishment'
+import { DEFAULT_MAXIMUM, demandFor, ruleTarget, WINDOW_DAYS } from '@shared/target'
 import { readAmount } from '@shared/finance'
 import { FIRST, SECOND } from '@shared/network'
 import { batchFor } from '@shared/recovery'
@@ -48,8 +49,9 @@ export function PausedRules({ game, command, disabled }: Pick<Props, 'game' | 'c
           <summary>{title}</summary>
           {rules.map(rule => {
             const name = game.stock.find(row => row.id === rule.productId)!.name
+            const target = ruleTarget(rule, demandFor(game.demandTargets, id, rule.productId))
             return <div key={rule.id} className={s.line}>
-              <span>{name} · Порог {rule.threshold} шт. · Цель {rule.initialTarget} шт. · Резерв {money(rule.cashReserve)}</span>
+              <span>{name} · Порог {rule.threshold} шт. · {rule.mode === 'adaptive' ? 'Адаптивная цель' : 'Цель'} {target.currentTarget} шт. · Резерв {money(rule.cashReserve)}</span>
               {morning && <button disabled={disabled} onClick={() => select(rule)}>Проверить · {name} · № {i + 1}</button>}
             </div>
           })}
@@ -150,10 +152,12 @@ export function Rules({ game: business, disabled, command, initial, close, arriv
             <div className={s.list}>
               {point.stock.map(item => {
                 const rule = local.find(r => r.productId === item.id)
+                const demand = demandFor(point.demandTargets, id, item.id)
                 return <button key={item.id} onClick={() => { notify(''); changeScope(id); select(item.id) }}>
                   <span>{item.name} · {item.quantity + remaining(point, item.id)} шт.</span>
-                  <small>{rule ? 'Меньше ' + rule.threshold + ' → до ' + rule.initialTarget + ' шт. · ' +
+                  <small>{rule ? 'Меньше ' + rule.threshold + ' → до ' + ruleTarget(rule, demand).currentTarget + ' шт. · ' +
                     ruleState(rule) : 'Настроить правило'}</small>
+                  {rule?.mode === 'adaptive' && <small>Адаптивная цель · {demand?.days ?? 0} из {WINDOW_DAYS} дней</small>}
                 </button>
               })}
             </div>
@@ -233,7 +237,8 @@ function Alternatives({ game, product, rule, calculation, choose, disabled }: Pi
       {(['skip', 'city', 'minimum'] as const).map(key => {
         const selected = key === rule.wholesaleFallback
         const f = selected ? calculation :
-          forecast({ ...rule, wholesaleFallback: key }, product, remaining(game, product.id), game.cashBalance, game.offers)
+          forecast({ ...rule, wholesaleFallback: key }, product, remaining(game, product.id), game.cashBalance, game.offers,
+            demandFor(game.demandTargets, game.storeId, product.id))
         const extra = f.orderQuantity - f.requiredQuantity
         return <button key={key} type="button" aria-pressed={selected}
           disabled={disabled} onClick={() => choose(key)}>
@@ -257,6 +262,11 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
 }) {
   const [limit, setLimit] = useState(rule ? String(rule.threshold) : '')
   const [target, setTarget] = useState(rule ? String(rule.initialTarget) : '')
+  const [mode, setMode] = useState<AutomationRule['mode']>(rule?.mode ?? 'fixed')
+  const [maximum, setMaximum] = useState(String(rule?.maximumTarget ?? DEFAULT_MAXIMUM))
+  const adaptive = mode === 'adaptive'
+  const demand = demandFor(game.demandTargets, game.storeId, product.id)
+  const days = demand?.days ?? 0
   const [supplier, setSupplier] = useState<RuleSettings['supplierId']>(rule?.supplierId ?? 'city_warehouse')
   const [fallback, setFallback] = useState<keyof typeof fallbacks>(rule?.wholesaleFallback ?? 'skip')
   const [reserve, setReserve] = useState(rule ? reserveText(rule.cashReserve) : '')
@@ -265,14 +275,20 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
   const pending = useRef(false)
   const threshold = quantity(limit)
   const initialTarget = quantity(target)
+  const maximumTarget = quantity(maximum)
   const cashReserve = readAmount(reserve)
   const validLimit = Number.isSafeInteger(threshold) && threshold > 0
   const validTarget = Number.isSafeInteger(initialTarget) && initialTarget > 0 && (!validLimit || initialTarget > threshold)
+  const validMaximum = Number.isSafeInteger(maximumTarget) && maximumTarget > 0 &&
+    (!validTarget || maximumTarget >= initialTarget)
   const settings = { productId: product.id, supplierId: supplier, wholesaleFallback: fallback,
-    threshold, initialTarget, cashReserve }
+    threshold, initialTarget, cashReserve, mode,
+    ...(adaptive ? { maximumTarget } : rule?.maximumTarget !== undefined ? { maximumTarget: rule.maximumTarget } : {}) }
   const min = game.offers.find(o => o.productId === product.id && o.supplierId === 'wholesale_market')!.minimumQuantity
   const calculation = validSettings(settings) ?
-    forecast(settings, product, remaining(game, product.id), game.cashBalance, game.offers) : null
+    forecast(settings, product, remaining(game, product.id), game.cashBalance, game.offers, demand) : null
+  const effective = validLimit && validTarget && (!adaptive || validMaximum)
+    ? ruleTarget({ threshold, initialTarget, maximumTarget, mode }, demand) : null
   const stale = revision !== undefined && revision !== game.revision
   function save(enable: boolean) {
     if (pending.current || disabled) return
@@ -301,12 +317,18 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
   const error = failure && <p role="alert">Не удалось сохранить правило. Проверьте условия и повторите попытку.</p>
   if (revision !== undefined && calculation && validSettings(settings)) {
     return <>
-      <div className={s.product}><h3>{product.name}</h3><strong>Фиксированная цель</strong></div>
+      <div className={s.product}><h3>{product.name}</h3><strong>{adaptive ? 'Адаптивная цель' : 'Фиксированная цель'}</strong></div>
       <div className={s.columns}>
         <section className={s.conditions}>
           <h3>{rule?.enabled ? 'Применить изменения?' : 'Включить автозакупку?'}</h3>
           <div className={s.line}>Если осталось меньше <b>{threshold} шт.</b></div>
-          <div className={s.line}>Пополнить до <b>{initialTarget} шт.</b></div>
+          <div className={s.line}>Пополнить до <b>{calculation.targetQuantity} шт.</b></div>
+          {adaptive && <>
+            <div className={s.line}>Подходящие дни <b>{days} из {WINDOW_DAYS}</b></div>
+            <div className={s.line}>Начальная цель <b>{initialTarget} шт.</b></div>
+            <div className={s.line}>Максимум <b>{maximumTarget} шт.</b></div>
+            <p>После пяти подходящих дней цель меняется по спросу. Следующие заказы могут отличаться по сумме.</p>
+          </>}
           <div className={s.line}>Поставщик <b>{supplier === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'}</b></div>
           {supplier === 'wholesale_market' && <div className={s.line}>Если нужно 1–{min - 1} шт. <b>{fallbacks[fallback]}</b></div>}
         </section>
@@ -326,7 +348,7 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
     event.preventDefault()
     save(true)
     if (!validSettings(settings)) {
-      const field = !validLimit ? 'threshold' : !validTarget ? 'target' : 'reserve'
+      const field = !validLimit ? 'threshold' : !validTarget ? 'target' : adaptive && !validMaximum ? 'maximum' : 'reserve'
       event.currentTarget.querySelector<HTMLInputElement>('input[name="' + field + '"]')?.focus()
     }
   }}>
@@ -335,18 +357,26 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
       <strong>{rule ? ruleState(rule) : 'Выключено'}</strong>
     </div>
     <div className={s.columns}>
-      <fieldset disabled={disabled}>
-        <legend>Фиксированная цель</legend>
+      <fieldset disabled={disabled} aria-label="Условия автозакупки">
+        <div className={s.mode} role="group" aria-label="Режим цели">
+          <button type="button" aria-pressed={!adaptive} onClick={() => setMode('fixed')}>Фиксированная</button>
+          <button type="button" aria-pressed={adaptive} onClick={() => setMode('adaptive')}>Адаптивная</button>
+        </div>
         <label>Если осталось меньше, шт.
           <input name="threshold" inputMode="numeric" placeholder="Например, 10" value={limit}
             aria-invalid={submitted && !validLimit} onChange={e => setLimit(e.target.value)} />
           {submitted && !validLimit && <small role="alert">Укажите целое число от 1.</small>}
         </label>
-        <label>Пополнить до, шт.
+        <label>{adaptive ? 'Начальная цель, шт.' : 'Пополнить до, шт.'}
           <input name="target" inputMode="numeric" placeholder="Например, 50" value={target}
             aria-invalid={submitted && !validTarget} onChange={e => setTarget(e.target.value)} />
           {submitted && !validTarget && <small role="alert">Цель должна быть целым числом выше порога.</small>}
         </label>
+        {adaptive && <label>Максимум, шт.
+          <input name="maximum" inputMode="numeric" value={maximum}
+            aria-invalid={submitted && !validMaximum} onChange={e => setMaximum(e.target.value)} />
+          {submitted && !validMaximum && <small role="alert">Укажите целое число от {validTarget ? initialTarget : 1} шт.</small>}
+        </label>}
         <label>Поставщик
           <select value={supplier} onChange={e => setSupplier(e.target.value as RuleSettings['supplierId'])}>
             <option value="city_warehouse">Городской склад</option>
@@ -363,6 +393,15 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
             aria-invalid={submitted && cashReserve === null} onChange={e => setReserve(e.target.value)} />
           {submitted && cashReserve === null && <small role="alert">Укажите сумму от 0 ₽ с точностью до копейки.</small>}
         </label>
+        {adaptive && <section className={s.demand} aria-live="polite">
+          <div className={s.line}>Подходящие дни <b>{days} из {WINDOW_DAYS}</b></div>
+          <progress aria-label="Подходящие дни" value={days} max={WINDOW_DAYS} />
+          {effective && <div className={s.line}>Действующая цель <b>{effective.currentTarget} шт.</b></div>}
+          <small>{days < WINDOW_DAYS ? 'До пятого подходящего дня действует начальная цель.' :
+            effective?.reason === 'maximum' ? 'Запас по спросу ограничен вашим максимумом.' :
+            effective?.reason === 'minimum' ? 'Минимальная цель на одну единицу выше порога.' :
+              'Запас на два дня по спросу за пять подходящих дней.'}</small>
+        </section>}
       </fieldset>
       {calculation && validSettings(settings) ? <Preview rule={settings} calculation={calculation} review={false} /> :
         <aside className={s.summary}>
@@ -375,7 +414,7 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
     {supplier === 'wholesale_market' && calculation && calculation.currentQuantity < threshold &&
       calculation.requiredQuantity < min && validSettings(settings) &&
       <Alternatives game={game} product={product} rule={settings} calculation={calculation} choose={setFallback} disabled={disabled} />}
-    {validLimit && validTarget && <p>При {threshold} шт. заказа нет. При {threshold - 1} шт. включённое правило запросит пополнение до {initialTarget} шт.</p>}
+    {effective && <p>При {threshold} шт. заказа нет. При {threshold - 1} шт. включённое правило запросит пополнение до {effective.currentTarget} шт.</p>}
     {error}
     <div className={s.actions}>
       <button type="button" className={s.secondary} disabled={disabled} onClick={() => save(false)}>

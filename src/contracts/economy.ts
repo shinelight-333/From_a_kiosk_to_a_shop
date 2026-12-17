@@ -2,10 +2,12 @@ import { decisions, levels, modes, sources, titles, views, type JournalRequest }
 import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
-import { validSettings, type AutomationRule } from '@shared/automation'
+import { validRuleInput, type AutomationRule } from '@shared/automation'
+import type { DemandTarget } from '@shared/target'
 import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
 
 export interface GameSnapshot {
+  demandTargets?: DemandTarget[]
   automationRules?: AutomationRule[]
   gameId: string
   storeId: string
@@ -120,10 +122,10 @@ function action(value: unknown): value is PlayerAction {
       return fields(value, 'storeId', 'ruleId') && id(value.storeId) && id(value.ruleId)
     case 'enable_automation_rule':
       return fields(value, 'storeId', 'settings', 'expectedRevision') && id(value.storeId) &&
-        positive(value.expectedRevision) && validSettings(value.settings) && Object.keys(value.settings).length === 6
+        positive(value.expectedRevision) && validRuleInput(value.settings)
     case 'save_automation_rule':
       return fields(value, 'storeId', 'settings') && id(value.storeId) &&
-        validSettings(value.settings) && Object.keys(value.settings).length === 6
+        validRuleInput(value.settings)
     case 'purchase_products':
     case 'update_purchase_cart':
       return fields(value, 'storeId', 'items', ...(value.name === 'purchase_products' ? ['confirmLoss'] : []))

@@ -1,5 +1,6 @@
 import { decisions, type JournalCard } from '@shared/journal'
 import { fallbacks } from '@shared/automation'
+import { DEFAULT_MAXIMUM, WINDOW_DAYS } from '@shared/target'
 import { names } from '@shared/hall'
 import { riskFacts } from '@shared/replenishment'
 import type { Entry } from './ledger'
@@ -53,7 +54,8 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       facts.push(['Открытие', 'День ' + e.activationDay], ['Цены', e.copyPrices ? 'Скопированы' : 'Начальные'],
         ['Автозакупки', e.copiedRules?.length ? 'Скопировано и выключено · ' + e.copiedRules.length : 'Без правил'])
       for (const rule of e.copiedRules ?? []) facts.push([names[rule.productId],
-        'Порог ' + rule.threshold + ' шт. · Цель ' + rule.initialTarget + ' шт. · Резерв ' + rub(rule.cashReserve)])
+        'Порог ' + rule.threshold + ' шт. · ' + (rule.mode === 'adaptive' ? 'Начальная цель ' : 'Цель ') +
+        rule.initialTarget + ' шт. · Резерв ' + rub(rule.cashReserve)])
     }
   }
   if (e.type === 'transfer_out' || e.type === 'transfer_in') {
@@ -83,11 +85,13 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       if (e.type === 'rule_checked' && !related.trigger) facts.push(['Повод проверки', e.parentEventId])
       const r = e.rule
       const wholesale = r.supplierId === 'wholesale_market'
-      facts.push(['Правило', r.id], ['Режим правила', 'Фиксированная цель'],
+      const adaptive = r.mode === 'adaptive'
+      facts.push(['Правило', r.id], ['Режим правила', adaptive ? 'Адаптивная цель' : 'Фиксированная цель'],
         ['Состояние', e.type === 'rule_deleted' ? 'Удалено' : r.enabled ? 'Включено' :
           r.pausedByRecovery ? 'Приостановлено при получении помощи' : 'Выключено'], ['Если осталось меньше', r.threshold + ' шт.'],
-        ['Пополнить до', r.initialTarget + ' шт.'], ['Оставить в кассе', rub(r.cashReserve)],
+        [adaptive ? 'Начальная цель' : 'Пополнить до', r.initialTarget + ' шт.'], ['Оставить в кассе', rub(r.cashReserve)],
         ['Поставщик', wholesale ? 'Оптовая база' : 'Городской склад'])
+      if (adaptive) facts.push(['Максимум', (r.maximumTarget ?? DEFAULT_MAXIMUM) + ' шт.'])
       if (wholesale) facts.push(['При недоборе минимума', fallbacks[r.wholesaleFallback]])
       if (r.copiedFrom) facts.push(['Исходное правило магазина № 1', r.copiedFrom])
       if (r.pausedByRecovery) facts.push(['Восстановление', r.pausedByRecovery])
@@ -95,6 +99,14 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       const f = e.evaluation
       if (e.type === 'rule_saved' && f) facts.push(['Повод проверки', 'Применение настроек'])
       if (f) {
+        if (adaptive) {
+          facts.push(['Подходящие дни', (f.demandDays ?? 0) + ' из ' + WINDOW_DAYS],
+            ['Цель при проверке', f.targetQuantity + ' шт.'])
+          if (f.lastCalculatedDay !== undefined) facts.push(['День расчёта', String(f.lastCalculatedDay)])
+          if (f.calculatedTarget !== undefined) facts.push(['Запас по спросу до ограничений', f.calculatedTarget + ' шт.'])
+          if (f.targetReason === 'maximum') facts.push(['Ограничение цели', 'Максимум игрока'])
+          if (f.targetReason === 'minimum') facts.push(['Ограничение цели', 'На единицу выше порога'])
+        }
         facts.push(['На полке', f.currentQuantity + ' шт.'], ['Касса до проверки', rub(f.cashBefore)],
           ['Доступно сверх резерва', rub(f.availableCash)], ['Результат', decisions[f.result]])
         if (wholesale) facts.push(['Оптовый минимум', f.minimumQuantity + ' шт.'])

@@ -1,9 +1,9 @@
 import type { ProductId } from '@shared/product'
+import { WEIGHT_SUM, WINDOW_DAYS, type DemandTarget } from '@shared/target'
+
+export { adaptiveTarget, WINDOW_DAYS } from '@shared/target'
 
 export const ALGORITHM_VERSION = '1.0.0'
-export const WINDOW_DAYS = 5
-const WEIGHT_SUM = 15
-const DEFAULT_MAXIMUM = 100
 
 export interface DemandObservation {
   gameId: string
@@ -62,26 +62,10 @@ export function updateAdaptation(previous: readonly AdaptationState[], rows: rea
   return states
 }
 
-interface TargetSettings {
-  threshold: number
-  initialTarget: number
-  maximumTarget?: number
-}
-
-// Границы принадлежат правилу. Их можно изменить без пересчёта истории спроса.
-export function adaptiveTarget(state: AdaptationState | undefined,
-  { threshold, initialTarget, maximumTarget = DEFAULT_MAXIMUM }: TargetSettings) {
-  if (![threshold, initialTarget, maximumTarget].every(Number.isSafeInteger) ||
-    threshold <= 0 || threshold >= initialTarget || initialTarget > maximumTarget) {
-    throw new RangeError('Проверьте порог, начальную цель и максимум')
-  }
-  if (state?.calculatedTarget === undefined) {
-    return { currentTarget: initialTarget, reason: 'initial' as const }
-  }
-  const { calculatedTarget, weightedSum } = state
-  const currentTarget = Math.min(maximumTarget, Math.max(threshold + 1, calculatedTarget))
-  const reason: 'minimum' | 'maximum' | 'demand' = calculatedTarget < threshold + 1 ? 'minimum' :
-    calculatedTarget > maximumTarget ? 'maximum' : 'demand'
-  return { currentTarget, reason, calculatedTarget, averageDemand: weightedSum / WEIGHT_SUM,
-    twoDayDemand: 2 * weightedSum / WEIGHT_SUM }
+// В прогноз передаём только итог, без полной истории запросов.
+export function demandTarget(state: AdaptationState): DemandTarget {
+  const { storeId, productId, observations, weightedSum, calculatedTarget, lastCalculatedDay } = state
+  return { storeId, productId, days: observations.length, weightedSum,
+    ...(calculatedTarget !== undefined ? { calculatedTarget } : {}),
+    ...(lastCalculatedDay !== undefined ? { lastCalculatedDay } : {}) }
 }

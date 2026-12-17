@@ -112,7 +112,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     const task = current.pendingRuleChecks?.[0]
     if (!task) return false
     const key = checkKey(task)
-    const tx = new Transaction(current, key)
+    const tx = new Transaction(current, key, adaptation)
     checkPending(tx, task, checked.has(key))
     commit(tx)
     checked.add(key)
@@ -156,7 +156,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       // Касса обслуживает очередь последовательно. Закрытие дня — отдельное действие.
       while (serveNext()) { /* очередной визит уже проведён */ }
     }
-    let tx = new Transaction(current, commandId)
+    let tx = new Transaction(current, commandId, adaptation)
     let refusal: Refusal | undefined
     try {
       execute(tx, action, morning)
@@ -257,7 +257,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       } : {}),
       command: id ? commands.get(id) ?? null : null,
     }),
-    snapshot: () => structuredClone(snapshot(current)),
+    snapshot: () => structuredClone(snapshot(current, adaptation)),
     result: (id: string) => structuredClone(commands.get(id)?.result ?? null),
     period: (start: number, end: number) => periodReport(current, history, start, end),
     report: (fromSequence?: number) => replay(history, fromSequence),

@@ -28,6 +28,7 @@ export function openSecond(tx: Transaction, action: Extract<PlayerAction, { name
   const copies: AutomationRule[] = action.copyRules ? (day.automationRules ?? []).map(source => ({
     id: source.id + '_copy', copiedFrom: source.id, storeId: SECOND, enabled: false,
     productId: source.productId, supplierId: source.supplierId, mode: source.mode, threshold: source.threshold,
+    ...(source.maximumTarget !== undefined ? { maximumTarget: source.maximumTarget } : {}),
     initialTarget: source.initialTarget, cashReserve: source.cashReserve, wholesaleFallback: source.wholesaleFallback,
     createdDay: day.day, updatedDay: day.day,
   })) : []
