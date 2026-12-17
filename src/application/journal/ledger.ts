@@ -1,4 +1,4 @@
-import type { CartItem, Phase, Speed } from '@shared/economy'
+import type { BatchItem, CartItem, Phase, Recovery, Speed } from '@shared/economy'
 import { kopecks, type MoneyKopecks } from '@shared/money'
 import type { StockPosition } from '@domain/inventory/stock'
 import type { firstDayOffers, purchase } from '@domain/purchasing/purchase'
@@ -11,7 +11,9 @@ type Document =
   | { type: 'initial_capital', amount: MoneyKopecks }
   | ({ type: 'purchase', supplyId: string, purchaseGroupId: string } & Supply)
   | ({ type: 'sale', receiptId: string, visit: Sale['visit'] } & Sale['receipt'])
-  | { type: 'maintenance_accrual', article: keyof typeof TARIFF, amount: MoneyKopecks }
+  | { type: 'consignment_received' | 'consignment_returned', batchId: string, items: BatchItem[] }
+  | { type: 'supplier_payment', batchId: string, receiptId: string, amount: MoneyKopecks }
+  | { type: 'maintenance_accrual', article: keyof typeof TARIFF, amount: MoneyKopecks, waived?: number }
   | { type: 'maintenance_payment', amount: MoneyKopecks }
   | ({ type: 'withdrawal' } & ReturnType<typeof withdraw>)
 
@@ -41,8 +43,8 @@ export type Operation = Header & Document & {
 export type EventData =
   | { type: 'visit_refused', visit: Sale['visit'] }
   | { type: 'command_refused', reason: string, details: Record<string, unknown> }
-  | { type: 'price_changed', productId: string, before: number, after: number }
-  | { type: 'trading_started' | 'day_closed' }
+  | { type: 'price_changed' | 'consignment_price_changed', productId: string, before: number, after: number }
+  | { type: 'trading_started' | 'day_closed' | 'morning_opened' | 'waiting_completed' | 'recovery_completed' }
 
 export type Entry = Operation | (Header & EventData)
 
@@ -62,6 +64,9 @@ export interface Day extends Accounts {
   lastOperationSequence: number
   lastEventSequence: number
   supplyCount: number
+  recovery: Recovery | null
+  regularDays: number
+  purchasedToday: boolean
 }
 
 export function minimumPurchase(day: Day) {
@@ -69,9 +74,10 @@ export function minimumPurchase(day: Day) {
 }
 
 export function snapshot(day: Day) {
-  const empty = day.stock.every(item => !item.quantity)
+  const empty = day.stock.every(item => !item.quantity) && !day.recovery?.items.some(i => i.quantity)
+  const netAssets = day.cashBalance + day.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0) - day.maintenanceDebt
   const bankrupt = empty && day.cashBalance < minimumPurchase(day)
-  return { ...day, ...financials(day), dailyMaintenance: MAINTENANCE, bankrupt }
+  return { ...day, ...financials(day), dailyMaintenance: day.recovery?.grace ? kopecks(0) : MAINTENANCE, bankrupt, netAssets }
 }
 
 export function serial(prefix: string, number: number) {
@@ -87,6 +93,7 @@ export class Transaction {
 
   constructor(current: Day, readonly commandId: string) {
     this.day = { ...current, revision: current.revision + 1, stock: [...current.stock],
+      recovery: structuredClone(current.recovery),
       achievements: [...current.achievements] }
   }
 

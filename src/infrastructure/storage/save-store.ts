@@ -61,9 +61,10 @@ export class SaveStore {
     return db.transaction('rw', db.tables, async () => {
       await this.guard(owner, previous.day.revision)
       await writeDelta(db, delta, savedAt, previous)
-      const results = [...(previous.results ?? [])]
+      const results = delta.morning ? [] : [...(previous.results ?? [])]
       for (const entry of delta.entries) if ('visit' in entry) results.push(entry.visit)
-      return { ...previous, day: delta.day, closed: delta.closed, nextVisit: delta.nextVisit, results, savedAt }
+      return { ...previous, plan: delta.morning?.plan ?? previous.plan, random: delta.morning?.random ?? previous.random,
+        day: delta.day, closed: delta.closed, nextVisit: delta.nextVisit, results, savedAt }
     })
   }
 

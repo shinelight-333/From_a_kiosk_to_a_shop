@@ -1,4 +1,4 @@
-import type { CartItem, CommandResult, PlayerAction, Phase, Speed, SupplierId } from '@shared/economy'
+import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
@@ -24,6 +24,10 @@ export interface GameSnapshot {
   accrued: MoneyKopecks
   paidReceiptCount: number
   bankrupt: boolean
+  recovery: Recovery | null
+  regularDays: number
+  purchasedToday: boolean
+  netAssets: number
   lastEventSequence: number
   lastOperationSequence: number
   supplyCount: number
@@ -35,6 +39,7 @@ export interface GameSnapshot {
 }
 
 export type Query =
+  | { name: 'get_day_history', day: number }
   | { name: 'get_game_snapshot' | 'get_reconciliation' }
   | { name: 'get_financial_report', fromSequence?: number }
   | { name: 'get_journal_page', after?: number, through?: number, limit?: number, productId?: ProductId }
@@ -108,6 +113,12 @@ function action(value: unknown): value is PlayerAction {
         && (!('confirmRisk' in value) || typeof value.confirmRisk === 'boolean')
     case 'set_game_speed':
       return fields(value, 'speed') && (value.speed === 1 || value.speed === 2 || value.speed === 5)
+    case 'set_consignment_price':
+      return fields(value, 'productId', 'price') && product(value.productId) && isMoney(value.price)
+    case 'accept_consignment':
+    case 'return_consignment':
+    case 'wait_for_morning':
+    case 'next_morning':
     case 'pause_trading':
     case 'resume_trading':
     case 'start_trading':
@@ -124,6 +135,8 @@ function optionalInteger(value: unknown, min: number, max = Number.MAX_SAFE_INTE
 function query(value: unknown): value is Query {
   if (!record(value)) return false
   switch (value.name) {
+    case 'get_day_history':
+      return fields(value, 'day') && value.day !== undefined && optionalInteger(value.day, 1)
     case 'get_game_snapshot':
     case 'get_reconciliation': return fields(value)
     case 'get_journal_page':

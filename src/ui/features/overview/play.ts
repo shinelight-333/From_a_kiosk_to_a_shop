@@ -1,8 +1,9 @@
 import type { ComponentType } from 'react'
 import type { CommandResult, PlayerAction } from '@shared/economy'
-import type { SceneProps } from '@contracts/world'
+import type { AccountRow, SceneProps } from '@contracts/world'
 
 export interface Play {
+  history: (day: number, receive: (rows: AccountRow[]) => void) => (() => void) | undefined
   Scene: ComponentType<SceneProps>
   command: (action: PlayerAction, done?: (result: CommandResult) => void) => void
 }

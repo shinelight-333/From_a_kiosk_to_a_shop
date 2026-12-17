@@ -17,7 +17,28 @@ export interface Outcome {
   time: number
   revenue: number
   outcome: string
-  items: (Wish & { purchasedQuantity: number, status: string, price: number })[]
+  items: (Wish & { purchasedQuantity: number, shortageQuantity: number, status: string, price: number })[]
+}
+
+export interface AccountLine {
+  productId: ProductId
+  quantity: number
+  price: number
+  consigned: boolean
+  before: number
+  after: number
+}
+
+export interface AccountRow {
+  id: string
+  title: string
+  amount: number
+  before: number
+  after: number
+  lines: AccountLine[]
+  receiptId?: string
+  visit?: Outcome
+  payout?: { id: string, amount: number, after: number }
 }
 
 export interface Street {

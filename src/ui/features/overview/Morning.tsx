@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { money, type Play } from './play'
 import type { ProductId } from '@shared/product'
+import { Price, remaining } from './Recovery'
 import styles from './Morning.module.css'
 
 const icons: Partial<Record<ProductId, string>> = {
@@ -25,7 +26,7 @@ function Goal({ stocked }: { stocked: number }) {
   )
 }
 
-interface Props extends Play {
+interface Props extends Pick<Play, 'Scene' | 'command'> {
   snapshot: GameSnapshot
   controls: ReactNode
   disabled: boolean
@@ -35,11 +36,12 @@ interface Props extends Play {
 export function Morning({ snapshot, controls, Scene, command, disabled, demo }: Props) {
   const prices = useRef<HTMLDialogElement>(null)
   const { cashBalance, dailyMaintenance, day, stock } = snapshot
-  const stocked = stock.filter(item => item.quantity > 0).length
+  const stocked = stock.filter(item => item.quantity + remaining(snapshot, item.id) > 0).length
 
   const [delivery, setDelivery] = useState(0)
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState('')
+  const [loss, warn] = useState(0)
   const [busy, setBusy] = useState(false)
   const [cart, setCart] = useState(snapshot.cart)
   const total = cart.reduce((sum, item) => sum + item.expectedUnitPrice * item.quantity, 0)
@@ -47,18 +49,25 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
     offer.productId === row.productId && offer.supplierId === row.supplierId)!.minimumQuantity)
   function change(items: typeof cart) {
     setCart(items)
+    warn(0)
     setNotice('')
     setProblem('')
     command({ name: 'update_purchase_cart', items })
   }
   function buy() {
     setBusy(true)
-    command({ name: 'purchase_products', items: cart }, result => {
+    command({ name: 'purchase_products', items: cart, confirmLoss: !!loss }, result => {
       setBusy(false)
       if (result.status !== 'accepted') {
+        if (result.reason === 'loss_confirmation_required') {
+          warn(Number(result.details?.loss))
+          setProblem('Возможный убыток при продаже остатка · ' + money(Number(result.details?.loss)))
+          return
+        }
         setProblem('Заказ отклонён. Проверьте стоимость и количество.')
         return
       }
+      warn(0)
       setDelivery(performance.now())
       setNotice('Поставка принята · ' + cart.reduce((sum, row) => sum + row.quantity, 0) + ' шт. за ' + money(total))
       setCart([])
@@ -87,7 +96,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
         <section className={styles.scene} aria-label="Ларёк до открытия">
           <div className={styles.caption}><span>Моя точка / 01</span>До открытия</div>
           <div className={styles.art}>
-            <Scene time={0} paused speed={1} stock={stock.map(item => item.quantity)} queue={[]}
+            <Scene time={0} paused speed={1} stock={stock.map(item => item.quantity + remaining(snapshot, item.id))} queue={[]}
               onVisitor={() => {}} onShelf={i => !disabled && open(i)} delivery={delivery} />
           </div>
           <Goal stocked={stocked} />
@@ -108,10 +117,11 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
                   <path d={icons[item.id]} />
                 </svg>
                 <strong>{item.name}</strong>
-                <span>{item.quantity}<span className={styles.units}> шт.</span></span>
+                <span>{item.quantity}{remaining(snapshot, item.id) > 0 && ' + ' + remaining(snapshot, item.id)}<span className={styles.units}> шт.</span></span>
               </li>
             ))}
           </ul>
+          {snapshot.recovery && <small>Свой запас + под реализацию</small>}
           <Goal stocked={stocked} />
           {delivery > 0 && notice && <small role="status">{notice}</small>}
           <button className={stocked ? styles.secondary : styles.action} disabled={disabled} onClick={() => open()}>
@@ -159,7 +169,11 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo }: 
         <p>Заказ на <strong>{money(total)}</strong> · {total > cashBalance ? 'Не хватает ' +
           money(total - cashBalance) : 'Останется ' + money(cashBalance - total)}</p>
         {(short || problem) && <div role="alert">{problem || 'На рынке минимум 30 шт. каждого вида.'}</div>}
-        <button disabled={busy || disabled || short || !total || total > cashBalance} onClick={buy}>Купить</button>
+        <button disabled={busy || disabled || short || !total || total > cashBalance} onClick={buy}>
+          {loss ? 'Подтвердить закупку с риском убытка' : 'Купить'}</button>
+        <details><summary>Розничные цены своих товаров</summary>
+          {stock.map(i => <Price key={i.id} game={snapshot} id={i.id} command={command} disabled={disabled || busy} />)}
+        </details>
         <button className={styles.secondary} disabled={busy} onClick={() => prices.current?.close()}>К обзору</button>
       </dialog>
     </>

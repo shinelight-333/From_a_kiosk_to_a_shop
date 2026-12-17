@@ -9,6 +9,7 @@ export interface Accounts {
   cashBalance: MoneyKopecks
   personalBalance: MoneyKopecks
   maintenanceDebt: MoneyKopecks
+  priorProfit: MoneyKopecks
   revenue: MoneyKopecks
   costOfGoodsSold: MoneyKopecks
   accrued: MoneyKopecks
@@ -20,7 +21,7 @@ export function financials(accounts: Accounts) {
   const grossProfit = kopecks(revenue - costOfGoodsSold)
   const operatingProfit = kopecks(grossProfit - accrued)
   const withdrawalLimit = kopecks(maintenanceDebt ? 0 :
-    Math.max(0, Math.min(cashBalance, operatingProfit - personalBalance)))
+    Math.max(0, Math.min(cashBalance, accounts.priorProfit + operatingProfit - personalBalance)))
   return { grossProfit, operatingProfit, withdrawalLimit }
 }
 

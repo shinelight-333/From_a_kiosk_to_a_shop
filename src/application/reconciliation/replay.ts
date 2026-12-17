@@ -9,6 +9,12 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   const issues = new Set<string>()
   let cash = 0, debt = 0, personal = 0, capital = 0, receipts = 0, sequence = 0
   let purchases = 0, revenue = 0, costOfGoodsSold = 0, accrued = 0, paid = 0, withdrawn = 0
+  const consigned = new Map<ProductId, { quantity: number, payout: number }>()
+  let batchId = ''
+  let due: { id: string, amount: number } | null = null
+  let supplierPayments = 0
+  let grace = 0, regularDays = 3, recovering = false
+  let recoveryDay = 0, waivedDay = 0
   const visits = new Set<string>()
   const documents = new Set<string>()
   const articles = new Set<string>()
@@ -20,6 +26,15 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
     if ('visit' in entry) {
       if (visits.has(entry.visit.id)) issues.add('duplicate_visit')
       visits.add(entry.visit.id)
+    }
+    if (due && entry.type !== 'supplier_payment') issues.add('missing_payment')
+    if (entry.type === 'recovery_completed') {
+      recovering = false
+      regularDays = 0
+      grace = 0
+    }
+    if (entry.type === 'day_closed' && !recovering && recoveryDay !== entry.day) {
+      regularDays = Math.min(3, regularDays + 1)
     }
     if (!('sequence' in entry)) continue
     const inPeriod = entry.sequence >= fromSequence
@@ -33,13 +48,56 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         cash += entry.amount
         capital += entry.amount
         break
+      case 'consignment_received':
+        if (Array.from(consigned.values()).some(i => i.quantity) || documents.has(entry.batchId)) issues.add('batch')
+        batchId = entry.batchId
+        documents.add(batchId)
+        if (!recovering) {
+          grace = regularDays >= 3 ? 2 : 0
+          regularDays = 0
+          recovering = true
+        }
+        consigned.clear()
+        for (const i of entry.items) {
+          if (consigned.has(i.productId) || i.quantity !== 10 || i.payout <= 0) issues.add('batch')
+          consigned.set(i.productId, { quantity: i.quantity, payout: i.payout })
+        }
+        break
+      case 'consignment_returned':
+        if (entry.batchId !== batchId) issues.add('batch')
+        for (const i of entry.items) {
+          const item = consigned.get(i.productId)
+          if (!item || item.quantity !== i.quantity || i.quantity <= 0) issues.add('return')
+          else item.quantity = 0
+        }
+        if (Array.from(consigned.values()).some(i => i.quantity)) issues.add('return')
+        break
+      case 'supplier_payment':
+        if (!due || due.id !== entry.receiptId || entry.amount !== due.amount ||
+          entry.batchId !== batchId) issues.add('supplier_payment')
+        cash -= entry.amount
+        if (inPeriod) supplierPayments += entry.amount
+        due = null
+        break
       case 'purchase':
       case 'sale': {
         const documentId = entry.type === 'purchase' ? entry.supplyId : entry.receiptId
         if (documents.has(documentId) || !entry.items.length) issues.add('document')
         documents.add(documentId)
-        let payment = 0, cost = 0
+        let payment = 0, cost = 0, payout = 0
         for (const row of entry.items) {
+          if ('allocations' in row && row.allocations[0]?.source === 'consignment') {
+            const batch = consigned.get(row.productId)
+            if (!batch || row.allocations[0].batchId !== batchId || batch.quantity !== row.quantityBefore ||
+              row.quantity < 1 || row.quantity > batch.quantity || row.costOfGoodsSold !== batch.payout * row.quantity ||
+              row.revenue !== row.retailUnitPrice * row.quantity || row.revenue < row.costOfGoodsSold ||
+              batch.quantity - row.quantity !== row.quantityAfter) issues.add('batch_sale')
+            if (batch) batch.quantity -= row.quantity
+            payment += row.revenue
+            payout += row.costOfGoodsSold
+            cost += row.costOfGoodsSold
+            continue
+          }
           const item = stock.get(row.productId) ?? { quantity: 0, cost: 0 }
           if (item.quantity !== row.quantityBefore || item.cost !== row.costBefore) issues.add('stock_before')
           if ('unitPrice' in row) {
@@ -72,6 +130,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         } else {
           if (payment !== entry.revenue || cost !== entry.costOfGoodsSold ||
             payment - cost !== entry.grossProfit) issues.add('receipt')
+          if (payout) due = { id: entry.receiptId, amount: payout }
           cash += payment
           if (inPeriod) {
             receipts++
@@ -81,12 +140,23 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         }
         break
       }
-      case 'maintenance_accrual':
-        if (articles.has(entry.article) || entry.amount !== TARIFF[entry.article]) issues.add('tariff')
-        articles.add(entry.article)
+      case 'maintenance_accrual': {
+        const key = entry.day + ':' + entry.article
+        if (recovering && recoveryDay !== entry.day) {
+          recoveryDay = entry.day
+          if (grace) {
+            waivedDay = entry.day
+            grace--
+          }
+        }
+        const waived = waivedDay === entry.day ? TARIFF[entry.article] : 0
+        if (articles.has(key) || entry.amount !== TARIFF[entry.article] - waived ||
+          (entry.waived ?? 0) !== waived) issues.add('tariff')
+        articles.add(key)
         debt += entry.amount
         if (inPeriod) accrued += entry.amount
         break
+      }
       case 'maintenance_payment':
         if (entry.amount !== Math.min(cash, debt) || entry.amount <= 0) issues.add('payment')
         cash -= entry.amount
@@ -107,17 +177,19 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
     if (entry.debtAfter !== debt || debt < 0 || entry.debtDelta !== debt - debtBefore) issues.add('debt')
     if (!inPeriod) opening = balances()
   }
+  if (due) issues.add('missing_payment')
   const grossProfit = revenue - costOfGoodsSold
   return { opening, closing: balances(), revenue, purchases, costOfGoodsSold, grossProfit,
     accrued, paid, withdrawn, operatingProfit: grossProfit - accrued,
-    sequence, capital, receipts, issues: [...issues] }
+    sequence, capital, receipts, supplierPayments, consigned: Array.from(consigned, ([productId, i]) =>
+      ({ productId, ...i })), grace, regularDays, issues: [...issues] }
 }
 
 export function reconcile(day: Day, entries: readonly Entry[]) {
   const result = replay(entries)
   const { closing } = result
   const issues = [...result.issues]
-  if (day.phase === 'evening' && entries.filter(row => row.type === 'maintenance_accrual').length !==
+  if (day.phase === 'evening' && entries.filter(row => row.day === day.day && row.type === 'maintenance_accrual').length !==
     Object.keys(TARIFF).length) issues.push('settlement')
   if (result.sequence !== day.lastOperationSequence || result.capital !== INITIAL_CAPITAL ||
     entries.length !== day.lastEventSequence || entries.some((row, i) =>
@@ -127,8 +199,22 @@ export function reconcile(day: Day, entries: readonly Entry[]) {
   if (day.cashBalance !== closing.cash) issues.push('cash')
   if (day.personalBalance !== closing.personal) issues.push('personal')
   if (day.maintenanceDebt !== closing.debt) issues.push('debt')
-  if (day.paidReceiptCount !== result.receipts || day.revenue !== result.revenue ||
-    day.accrued !== result.accrued || day.costOfGoodsSold !== result.costOfGoodsSold) issues.push('profit')
+  let revenue = 0, cost = 0, accrued = 0
+  for (const entry of entries) {
+    if (entry.day !== day.day) continue
+    if (entry.type === 'sale') {
+      revenue += entry.revenue
+      cost += entry.costOfGoodsSold
+    }
+    if (entry.type === 'maintenance_accrual') accrued += entry.amount
+  }
+  if (day.paidReceiptCount !== result.receipts || day.revenue !== revenue || day.accrued !== accrued ||
+    day.costOfGoodsSold !== cost || day.priorProfit + revenue - cost - accrued !== result.operatingProfit) {
+    issues.push('profit')
+  }
+  if (result.grace !== (day.recovery?.grace ?? 0) || result.regularDays !== day.regularDays ||
+    result.consigned.some(i => (day.recovery?.items.find(s => s.productId === i.productId)?.quantity ?? 0)
+      !== i.quantity)) issues.push('recovery')
   let value = 0
   for (const item of day.stock) {
     const recovered = closing.stock.find(row => row.productId === item.id)

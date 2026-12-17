@@ -28,16 +28,29 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
   const scope = { gameId, storeId, day }
   const reason = !previous ? 'game_created' : entries.some(row => row.type === 'day_closed')
     ? 'day_closed' : entries.some(row => 'sequence' in row) ? 'economic_action' : 'command_completed'
+  if (delta.morning) await writePlan(db, { day: state, ...delta.morning })
+  if (state.recovery) {
+    const { id, batchId, items, ...terms } = state.recovery
+    await db.table('recoveries').put({ gameId, id, ...terms, batchId, activeGameId: gameId })
+    await db.table('recoveryBatches').put({ gameId, id: batchId, items, recoveryId: id,
+      ...(items.some(i => i.quantity) ? { activeGameId: gameId } : {}) })
+  } else if (previous?.day.recovery) {
+    const { id, batchId } = previous.day.recovery
+    await db.table('recoveries').update([gameId, id], { activeGameId: undefined, endDay: day })
+    await db.table('recoveryBatches').update([gameId, batchId], { activeGameId: undefined,
+      items: previous.day.recovery.items.map(i => ({ ...i, quantity: 0 })) })
+  }
   await db.table('games').put({
     id: gameId, schemaVersion: 1, rulesVersion: '1.0.0', status: 'active', savedAt,
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
-    player: { personalBalance }, business: { stage: 'kiosk' },
+    player: { personalBalance }, business: { stage: 'kiosk', recoveryId: state.recovery?.id, regularDays: state.regularDays },
   })
   await db.table('stores').put({ gameId, id: storeId, status: 'active', cashBalance,
     maintenanceDebt, paidReceiptCount, supplyCount })
-  await db.table('storeDayStates').put({ ...scope, revenue, accrued, costOfGoodsSold, nextVisit, closed })
-  if (!previous || JSON.stringify(previous.day.cart) !== JSON.stringify(cart)) {
+  await db.table('storeDayStates').put({ ...scope, revenue, accrued, costOfGoodsSold, nextVisit, closed,
+    purchasedToday: state.purchasedToday, priorProfit: state.priorProfit })
+  if (!previous || delta.morning || JSON.stringify(previous.day.cart) !== JSON.stringify(cart)) {
     await db.table('purchaseCarts').put({ ...scope, items: cart })
   }
   for (const item of stock) {
@@ -56,11 +69,14 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     if ('sequence' in entry) {
       await db.table('operations').add(entry)
       if ('items' in entry) {
-        await db.table('operationProducts').bulkAdd(entry.items.map(item => ({
-          ...scope, productId: item.productId, sequence: entry.sequence,
+        await db.table('operationProducts').bulkAdd([...new Set(entry.items.map(item => item.productId))].map(productId => ({
+          ...scope, productId, sequence: entry.sequence,
         })))
       }
     } else await db.table('gameEvents').add(entry)
+    if (entry.type === 'consignment_received') {
+      await db.table('supplies').add({ ...entry, operationId: entry.id, id: entry.batchId })
+    }
     if (entry.type === 'purchase') {
       await db.table('supplies').add({ ...entry, operationId: entry.id, id: entry.supplyId })
     }
@@ -85,15 +101,18 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
 }
 
 export async function createRecords(db: Dexie, save: SavedGame, delta: Delta) {
-  const { day, plan, random, savedAt } = save
+  await db.table('appMeta').put({ key: 'activeGame', gameId: save.day.gameId })
+  await writePlan(db, save)
+  await writeDelta(db, delta, save.savedAt)
+}
+
+async function writePlan(db: Dexie, { day, plan, random }: Pick<SavedGame, 'day' | 'plan' | 'random'>) {
   const { gameId, storeId } = day
-  await db.table('appMeta').put({ key: 'activeGame', gameId })
-  await db.table('randomStates').bulkAdd(random.map(row => ({ gameId, ...row })))
+  await db.table('randomStates').bulkPut(random.map(row => ({ gameId, ...row })))
   await db.table('supplierOffers').bulkAdd(day.offers.map(row => ({ gameId, day: day.day, ...row })))
   await db.table('customerVisits').bulkAdd(plan.map((row,index) => ({
     ...row, gameId, storeId, day: day.day, arrivalTimeMs: arrivalTime(plan,index),
   })))
-  await writeDelta(db, delta, savedAt)
 }
 
 export async function readArchive(db: Dexie, id: string): Promise<Archive> {

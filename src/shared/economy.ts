@@ -17,6 +17,8 @@ export type PlayerAction =
   | { name: 'purchase_products', items: CartItem[], confirmLoss?: boolean }
   | { name: 'set_retail_price', productId: ProductId, price: number, confirmLoss?: boolean }
   | { name: 'reset_retail_price', productId: ProductId, confirmLoss?: boolean }
+  | { name: 'next_morning' | 'wait_for_morning' | 'accept_consignment' | 'return_consignment' }
+  | { name: 'set_consignment_price', productId: ProductId, price: number }
   | { name: 'start_trading' }
   | { name: 'pause_trading' }
   | { name: 'resume_trading' }
@@ -52,12 +54,30 @@ export function arrivalTime(plan: Visit[], index: number) {
   return index < 5 ? index * 700 : plan[index - 5]!.serviceTimeMs
 }
 
+export interface BatchItem {
+  productId: ProductId
+  quantity: number
+  payout: number
+  price: number
+}
+
+export interface Recovery {
+  id: string
+  batchId: string
+  items: BatchItem[]
+  grace: number
+  idleDays: number
+  soldToday: boolean
+  eligibleDay: number
+}
+
 export interface VisitResult {
   serviceTimeMs: number
   outcome: string
   requests: (CustomerRequest & {
+    shortageQuantity: number
     purchasedQuantity: number
     status: string
-    offers: { retailPrice: number }[]
+    offers: { retailPrice: number, purchasedQuantity?: number }[]
   })[]
 }

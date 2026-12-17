@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
+import { RecoveryPanel } from '../overview/Recovery'
 import { Morning } from '../overview/Morning'
 import s from './SaveScreens.module.css'
 
 import type { Play } from '../overview/play'
-import { Trading, Hall } from '../overview/Trading'
+import { Trading, Hall, History } from '../overview/Trading'
 
 interface Props extends Play {
   view: SaveView | null
@@ -38,7 +39,9 @@ const failures: Record<string, string> = {
   quota: 'Недостаточно места', stale: 'Управление изменилось', worker: 'Связь прервана',
 }
 
-export function SaveScreens({ view, pending, error, retry, send, Scene, command }: Props) {
+export function SaveScreens({ view, pending, error, retry, send, Scene, command, history }: Props) {
+  const [fromStop, setFromStop] = useState(false)
+  const [records, showRecords] = useState(false)
   const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'hall'>('game')
   const game = view?.snapshot
   const time = view?.savedAt ? new Date(view.savedAt).toLocaleTimeString('ru-RU') : '—'
@@ -104,6 +107,10 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command 
     </>, button('Начать игру', () => send('create_game')),
     page === 'help' ? back : button('Как хранится прогресс', () => setPage('help'), true))
 
+  const journal = <>
+    <button className={s.link} onClick={() => showRecords(true)}>Поставки и визиты</button>
+    {records && <History history={history} day={game.day} close={() => showRecords(false)} />}
+  </>
   const cash = <Row label="Касса ларька">{money(game.cashBalance)}</Row>
   const moment = game.phase === 'evening' ? '02:00' : clock(game.gameTimeMs)
   const visits = <Row label="Обработано визитов">{view.processed} из {view.total}</Row>
@@ -120,7 +127,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command 
     <div role="alert"><h2>Текущее прохождение будет удалено</h2>
       <p>Вы потеряете кассу, товары, личные деньги, достижения и журнал. Восстановить их будет нельзя.</p>
       <p>Новая игра начнётся с пустого ларька и 10 000 ₽.</p></div>,
-    button('Начать заново', () => send('restart')), button('Отмена', () => setPage('details'), true))
+    button('Начать заново', () => send('restart')), button('Отмена', () => setPage(fromStop ? 'game' : 'details'), true))
 
   if (page === 'details') return layout('Сохранение', info, <>
     <h2>Состояние игры</h2>
@@ -128,7 +135,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command 
       {readOnly ? 'Изменения доступны в управляющей вкладке.' :
         'Ручная запись обновляет это прохождение. Второй копии и отката покупок не будет.'}</Note>
     {storage}{quota}{warning}
-    {!readOnly && <button className={s.link} disabled={busy} onClick={() => setPage('reset')}>Новая игра</button>}
+    {!readOnly && <button className={s.link} disabled={busy} onClick={() => { setFromStop(false); setPage('reset') }}>Новая игра</button>}
   </>, readOnly ? transfer : button('Сохранить', () => send('save')), back)
 
   if (readOnly && page !== 'inspect') return layout('Вторая вкладка', info, <>
@@ -139,16 +146,21 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command 
     <p>Показаны данные последней успешной записи.</p>
   </>, transfer, button('Остаться в режиме просмотра', () => setPage('inspect'), true))
 
+  const aid = <RecoveryPanel game={game} command={command} disabled={busy || readOnly} />
+  const restart = !readOnly && button('Новая игра', () => { setFromStop(true); setPage('reset') }, true)
+  if (game.bankrupt && game.phase === 'morning') return layout('Банкротство',
+    <>{cash}{journal}<Row label="Личные деньги">{money(game.personalBalance)}</Row></>,
+    aid, restart)
   if (game.phase === 'morning' && page === 'hall') return <Hall Scene={Scene} back={() => setPage('game')} />
   if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
-    disabled={busy || readOnly} demo={() => setPage('hall')} controls={
+    disabled={busy || readOnly} demo={() => setPage('hall')} controls={<>
     <div className={s.strip}>
-      <span>{game.cart.length ? 'Корзина сохранена · позиций ' + game.cart.length : 'Этот браузер'}</span>
-      {quota}{saveButton}
-    </div>} />
+      <span>{game.cart.length ? 'Корзина · ' + game.cart.length : ''}</span>
+      {quota}{journal}{saveButton}
+    </div>{aid}</>} />
 
   const shelves = <><h2>На полках</h2>
-    {game.stock.map(item => <Row key={item.id} label={item.name}>{item.quantity} шт.</Row>)}</>
+    {game.stock.map(item => <Row key={item.id} label={game.recovery ? item.name + ' · свои' : item.name}>{item.quantity} шт.</Row>)}</>
   if (game.phase === 'evening') return layout('Итоги дня', <>
     <div className={s.hero}><span>Касса ларька</span><strong>{money(game.cashBalance)}</strong></div>
     <Row label="Выручка">{money(game.revenue)}</Row>
@@ -157,10 +169,11 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command 
     <Row label="Операционная прибыль">{money(game.operatingProfit)}</Row>
     <Row label="Долг">{money(game.maintenanceDebt)}</Row>
     <Row label="Личный баланс">{money(game.personalBalance)}</Row>
-  </>, <>{shelves}{visits}<p>День закрыт. Последняя запись в {time}.</p></>,
-  button('Сведения о сохранении', () => setPage('details')))
+  </>, <>{aid}{shelves}{visits}{journal}<p>День закрыт. Последняя запись в {time}.</p></>,
+  game.bankrupt ? restart : <button disabled={busy || readOnly} onClick={() => command({ name: 'next_morning' })}>
+    Следующее утро</button>)
 
-  if (!view.street.restored || page === 'inspect') return <Trading Scene={Scene} command={command}
+  if (!view.street.restored || page === 'inspect') return <Trading history={history} Scene={Scene} command={command}
     game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={saveButton} />
 
   return layout('Продолжение', <>

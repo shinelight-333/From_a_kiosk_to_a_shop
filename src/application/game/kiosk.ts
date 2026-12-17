@@ -5,6 +5,7 @@ import { CATALOG } from '@domain/catalog'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { Refusal } from '@domain/inventory/stock'
 import { firstDayOffers } from '@domain/purchasing/purchase'
+import type { MorningPlan } from '../ports/save'
 import { checkout, execute } from '../commands/execute'
 import { snapshot, Transaction, type Entry } from '../journal/ledger'
 import { reconcile, replay } from '../reconciliation/replay'
@@ -19,7 +20,7 @@ function start(gameId: string, catalog: Catalog) {
   }))
   const tx = new Transaction({
     gameId, storeId: 'store_001', day: 1, revision: 0, phase: 'morning', gameTimeMs: 0,
-    speed: 1, isPaused: false,
+    speed: 1, isPaused: false, priorProfit: kopecks(0), recovery: null, regularDays: 3, purchasedToday: false,
     cashBalance: kopecks(0), personalBalance: kopecks(0), maintenanceDebt: kopecks(0),
     stock, cart: [], offers: firstDayOffers(stock), achievements: [],
     paidReceiptCount: 0, revenue: kopecks(0), costOfGoodsSold: kopecks(0), accrued: kopecks(0),
@@ -48,7 +49,8 @@ export function createKiosk(gameId: string, plan: Visit[], catalog: Catalog = CA
 }
 
 export function restoreKiosk(progress: Progress, archive: Archive) {
-  const { day, plan: visits, nextVisit: cursor, closed: settlement } = structuredClone(progress)
+  const { day, plan, nextVisit: cursor, closed: settlement } = structuredClone(progress)
+  let visits = plan
   if (new Set(visits.map(visit => visit.id)).size !== visits.length) {
     throw new RangeError('Повтор идентификатора визита')
   }
@@ -79,7 +81,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     return true
   }
 
-  function command(commandId: string, input: PlayerAction): CommandResult {
+  function command(commandId: string, input: PlayerAction, morning?: MorningPlan): CommandResult {
     const key = signature(input)
     const previous = commands.get(commandId)
     if (previous) {
@@ -101,7 +103,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     let tx = new Transaction(current, commandId)
     let refusal: Refusal | undefined
     try {
-      execute(tx, action)
+      execute(tx, action, morning)
     } catch (error) {
       if (!(error instanceof Refusal || error instanceof RangeError)) throw error
       refusal = error instanceof Refusal ? error : new Refusal('number_out_of_range')
@@ -112,7 +114,13 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       }
       tx.event({ type: 'command_refused', reason: refusal.code, details: refusal.details })
     }
+    const changedDay = tx.day.day !== current.day
     commit(tx)
+    if (changedDay && morning) {
+      visits = morning.plan
+      nextVisit = 0
+      closed = null
+    }
     const result: CommandResult = {
       commandId, processedRevision: current.revision, operationIds: tx.operationIds,
       ...(refusal ? { status: 'refused', reason: refusal.code, details: refusal.details }
@@ -139,7 +147,8 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       switch (type) {
         case 'operation': return 'sequence' in entry && entry.id === id
         case 'receipt': return entry.type === 'sale' && entry.receiptId === id
-        case 'supply': return entry.type === 'purchase' && entry.supplyId === id
+        case 'supply': return entry.type === 'purchase' ? entry.supplyId === id :
+          entry.type === 'consignment_received' && entry.batchId === id
         case 'visit': return 'visit' in entry && entry.visit.id === id
       }
     })
@@ -148,6 +157,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
 
   return {
     command, page, details, serveNext,
+    dayEntries: (number: number) => structuredClone(history.filter(row => row.day === number)),
     setTime(ms: number) {
       if (current.phase !== 'trading' || !Number.isSafeInteger(ms) || ms < current.gameTimeMs
         || ms > 120000 || ms >= (visits[nextVisit]?.serviceTimeMs ?? Infinity)) {

@@ -79,3 +79,21 @@ button.last:enabled:hover { background:#fafff3 }
   .history { grid-template-columns:1fr; gap:0 }
   .history>div { max-height:23svh }
 }
+.recovery { padding:1rem; border-radius:1rem; background:#eef4ea; font-size:1rem; margin:.6rem auto; width:min(100%,48rem) }
+.recovery progress { width:100%; accent-color:#16704c }
+.recovery details,.visit details { margin:.6rem 0 }
+.recovery summary,.visit summary { cursor:pointer; font-weight:700; color:#116446; padding:.5rem 0 }
+.recovery details>div { border-top:1px solid #c9dcca; padding-bottom:.5rem }
+.price { width:5.5em; border:1px solid #96aa9a; border-radius:.6rem; padding:.6rem; font:inherit }
+.popup button:disabled { opacity:.55 }
+.popup .line button,.recovery .line button { padding:.75rem; font-size:.94rem }
+.history>.record { max-height:55svh; overflow:auto }
+.history .back { display:none }
+.history .visit .line>div:last-child { text-align:right }
+.history button[aria-pressed=true] { background:var(--ink); color:white }
+@media (max-width:54rem) {
+  .history[data-expanded]>div,.history>.record { max-height:58svh }
+  .history[data-expanded=true]>div,.history[data-expanded=false]>.record { display:none }
+  .history .back { display:block }
+  .recovery .line { flex-wrap:wrap }
+}

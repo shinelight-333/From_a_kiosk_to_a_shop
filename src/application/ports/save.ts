@@ -18,7 +18,14 @@ export interface Archive {
   commands: [string, CommandRecord][]
 }
 
+export interface MorningPlan {
+  plan: Visit[]
+  offers: Day['offers']
+  random: RandomState[]
+}
+
 export interface Delta {
+  morning?: MorningPlan
   day: Day
   nextVisit: number
   closed: CommandResult | null

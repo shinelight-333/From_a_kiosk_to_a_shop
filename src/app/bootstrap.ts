@@ -1,3 +1,4 @@
+import type { AccountRow } from '@contracts/world'
 import type { SaveAction } from '@contracts/save'
 import type { PlayerAction, CommandResult } from '@shared/economy'
 import { connect } from '@ui/bridge/worker-client'
@@ -20,6 +21,10 @@ export function bootstrap() {
   } catch {
     useGame.setState({ pending: '', error: { code: 'worker', message: 'Не удалось запустить игру.' } })
   }
+}
+
+export function history(day: number, receive: (rows: AccountRow[]) => void) {
+  return client?.history(day, receive)
 }
 
 export function send(name: SaveAction) { client?.send(name) }

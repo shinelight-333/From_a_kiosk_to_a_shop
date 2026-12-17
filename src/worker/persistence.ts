@@ -8,6 +8,7 @@ import { SaveError, type SavedGame } from '@application/ports/save'
 import { isEconomyRequest, record } from '@contracts/economy'
 import type { SaveMessage, SaveView } from '@contracts/save'
 import { isSnapshotQuery, PROTOCOL_VERSION } from '@contracts/worker-messages'
+import { prepareMorning } from '@infrastructure/random/morning'
 import { randomStream } from '@infrastructure/random/xoshiro'
 import { database } from '@infrastructure/storage/database'
 import { SaveStore } from '@infrastructure/storage/save-store'
@@ -218,9 +219,11 @@ export function persistentWorker(notify: Notify) {
       clock.running = false
       await serve(active, game, DAY_MS)
     }
-    const response = handle(data, before)
+    const morning = name === 'next_morning' || name === 'wait_for_morning' ? prepareMorning(active.save) : undefined
+    const response = handle(data, before, morning)
     if (response.type === 'error') throw new SaveError('corrupt', 'Не удалось сверить изменения с журналом.')
     const delta = game.delta(active.save.day.lastEventSequence, data.commandId)
+    if (morning && delta.day.day !== active.save.day.day) delta.morning = morning
     active.save = await store.commit(active.save, active.owner, delta)
     lastWrite = performance.now()
     if (response.type === 'commit_batch' && response.payload.commandResult.status === 'accepted') {

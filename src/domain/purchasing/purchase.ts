@@ -2,13 +2,16 @@ import { kopecks, type MoneyKopecks } from '@shared/money'
 import type { CartItem, SupplierId } from '@shared/economy'
 import { checkLoss, movement, position, Refusal, type StockPosition } from '../inventory/stock'
 
-export function firstDayOffers(stock: StockPosition[]) {
-  return stock.flatMap(item => [
-    { productId: item.id, supplierId: 'city_warehouse' as const, discountBps: 0,
-      minimumQuantity: 1, unitPrice: item.basePurchasePrice },
-    { productId: item.id, supplierId: 'wholesale_market' as const, discountBps: 1000,
-      minimumQuantity: 30, unitPrice: kopecks(item.basePurchasePrice * 9 / 10) },
-  ])
+export function firstDayOffers(stock: StockPosition[], discount: (item: StockPosition) => number = () => 1000) {
+  return stock.flatMap(item => {
+    const discountBps = discount(item)
+    return [
+      { productId: item.id, supplierId: 'city_warehouse' as const, discountBps: 0,
+        minimumQuantity: 1, unitPrice: item.basePurchasePrice },
+      { productId: item.id, supplierId: 'wholesale_market' as const, discountBps,
+        minimumQuantity: 30, unitPrice: kopecks(item.basePurchasePrice * (10000 - discountBps) / 10000) },
+    ]
+  })
 }
 
 export function validateCart(stock: StockPosition[], items: CartItem[]) {

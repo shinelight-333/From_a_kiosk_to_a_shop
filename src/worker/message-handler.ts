@@ -1,9 +1,12 @@
+import type { MorningPlan } from '@application/ports/save'
+import { dayHistory } from './street'
 import { JournalError, type Kiosk } from '@application/game/kiosk'
 import { isSnapshotQuery, PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { isEconomyRequest, record, type CommitBatch, type GameSnapshot, type Query } from '@contracts/economy'
 
 function read(game: Kiosk, query: Query) {
   switch (query.name) {
+    case 'get_day_history': return dayHistory(game.dayEntries(query.day))
     case 'get_game_snapshot': return game.snapshot()
     case 'get_command_result': return game.result(query.id)
     case 'get_journal_page': return game.page(query.after, query.limit, query.productId, query.through)
@@ -27,7 +30,7 @@ function changes(before: GameSnapshot, after: GameSnapshot) {
 }
 
 export function createHandler(game: Kiosk, sessionId: string) {
-  return (data: unknown, before = game.snapshot()) => {
+  return (data: unknown, before = game.snapshot(), morning?: MorningPlan) => {
     const { gameId, revision } = before
     const base = { protocolVersion: PROTOCOL_VERSION, messageId: crypto.randomUUID(),
       requestId: record(data) && typeof data.requestId === 'string' ? data.requestId : null }
@@ -46,7 +49,7 @@ export function createHandler(game: Kiosk, sessionId: string) {
       if (data.type === 'query') {
         return { ...response, type: 'query_result' as const, revision, payload: read(game, data.payload) }
       }
-      const result = game.command(data.commandId, data.payload)
+      const result = game.command(data.commandId, data.payload, morning)
       const after = game.snapshot()
       const message = { ...response, commandId: data.commandId, revision: after.revision }
       if (revision === after.revision) {

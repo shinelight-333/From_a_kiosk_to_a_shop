@@ -1,15 +1,58 @@
+import type { Entry } from '@application/journal/ledger'
 import type { SavedGame } from '@application/ports/save'
-import type { Customer, Outcome } from '@contracts/world'
+import type { AccountRow, Customer, Outcome } from '@contracts/world'
 import { arrivalTime, type VisitResult } from '@shared/economy'
 
 export function outcome(row: VisitResult, index: number): Outcome {
   return {
     number: index + 1, time: row.serviceTimeMs, outcome: row.outcome,
     revenue: row.requests.reduce((sum, item) =>
-      sum + (item.offers[0]?.retailPrice ?? 0) * item.purchasedQuantity, 0),
-    items: row.requests.map(({ productId, requestedQuantity, purchasedQuantity, status, offers }) =>
-      ({ productId, requestedQuantity, purchasedQuantity, status, price: offers[0]?.retailPrice ?? 0 })),
+      sum + item.offers.reduce((amount, offer) => amount + offer.retailPrice *
+        (offer.purchasedQuantity ?? item.purchasedQuantity), 0), 0),
+    items: row.requests.map(({ productId, requestedQuantity, purchasedQuantity, status, offers, shortageQuantity }) =>
+      ({ productId, requestedQuantity, purchasedQuantity, status, shortageQuantity, price: offers[0]?.retailPrice ?? 0 })),
   }
+}
+
+export function dayHistory(entries: Entry[]): AccountRow[] {
+  const rows: AccountRow[] = []
+  let index = 0
+  for (const entry of entries) {
+    if (entry.type === 'visit_refused') {
+      rows.push({ id: entry.id, title: 'Без покупки', visit: outcome(entry.visit, index++),
+        amount: 0, before: 0, after: 0, lines: [] })
+      continue
+    }
+    if (!('sequence' in entry)) continue
+    const base = { id: entry.id, amount: entry.cashDelta, before: entry.cashBefore, after: entry.cashAfter }
+    if (entry.type === 'purchase') {
+      const supplier = entry.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовый рынок'
+      rows.push({ ...base, title: supplier + ' · Поставка № ' + Number(entry.supplyId.split('_').at(-1)),
+        lines: entry.items.map(i => ({ productId: i.productId, price: i.unitPrice, quantity: i.quantity,
+          before: i.quantityBefore, after: i.quantityAfter, consigned: false })) })
+    } else if (entry.type === 'sale') {
+      rows.push({ ...base, title: 'Чек № ' + Number(entry.receiptId.split('_').at(-1)),
+        receiptId: entry.receiptId, visit: outcome(entry.visit, index++),
+        lines: entry.items.map(i => ({ productId: i.productId, price: i.retailUnitPrice, quantity: i.quantity,
+          before: i.quantityBefore, after: i.quantityAfter, consigned: i.allocations[0]?.source === 'consignment' })) })
+    } else if (entry.type === 'supplier_payment') {
+      const sale = rows.at(-1)
+      if (sale?.receiptId === entry.receiptId) sale.payout = { id: entry.id, amount: entry.amount, after: entry.cashAfter }
+    } else if (entry.type === 'consignment_received' || entry.type === 'consignment_returned') {
+      const received = entry.type === 'consignment_received'
+      rows.push({ ...base, title: (received ? 'Под реализацию · № ' : 'Возврат · № ') + Number(entry.batchId.split('_').at(-1)),
+        lines: entry.items.map(i => ({ productId: i.productId, price: i.payout, quantity: i.quantity,
+          consigned: true, before: received ? 0 : i.quantity, after: received ? i.quantity : 0 })) })
+    } else {
+      const title = entry.type === 'maintenance_accrual'
+        ? ({ rent: 'Аренда', utilities: 'Коммунальные', service: 'Обслуживание' })[entry.article] +
+          ' · начислено ' + entry.amount / 100 + ' ₽' + (entry.waived ? ' · льгота ' + entry.waived / 100 + ' ₽' : '')
+        : entry.type === 'maintenance_payment' ? 'Оплата содержания'
+        : entry.type === 'withdrawal' ? 'Личные деньги' : 'Стартовый капитал'
+      rows.push({ ...base, title, lines: [] })
+    }
+  }
+  return rows
 }
 
 export function visibleQueue(save: SavedGame, ms: number): Customer[] {

@@ -4,6 +4,8 @@ import { changePrice, position, Refusal } from '@domain/inventory/stock'
 import { purchase, validateCart } from '@domain/purchasing/purchase'
 import { sale } from '@domain/sales/sale'
 import { TARIFF, withdraw } from '@domain/finance/kiosk'
+import type { MorningPlan } from '../ports/save'
+import { changeBatchPrice, completeRecovery, giveBack, receive } from './recovery'
 import { minimumPurchase, serial, snapshot, type Transaction } from '../journal/ledger'
 
 export function checkout(tx: Transaction, visit: Visit) {
@@ -12,7 +14,7 @@ export function checkout(tx: Transaction, visit: Visit) {
     throw new RangeError('Визит вне очереди')
   }
   day.gameTimeMs = visit.serviceTimeMs
-  const result = sale(day.stock, visit)
+  const result = sale(day.stock, visit, day.recovery)
   const { receipt } = result
   if (!receipt.items.length) {
     tx.event({ type: 'visit_refused', visit: result.visit }, 'customer')
@@ -23,14 +25,25 @@ export function checkout(tx: Transaction, visit: Visit) {
   day.revenue = kopecks(day.revenue + receipt.revenue)
   day.costOfGoodsSold = kopecks(day.costOfGoodsSold + receipt.costOfGoodsSold)
   tx.post({ type: 'sale', receiptId, visit: result.visit, ...receipt }, 'customer', receipt.revenue)
+  if (day.recovery && result.payout) {
+    tx.post({ type: 'supplier_payment', batchId: day.recovery.batchId, receiptId,
+      amount: result.payout }, 'system', -result.payout)
+  }
 }
 
 function closeDay(tx: Transaction) {
   const day = tx.day
   day.gameTimeMs = 120_000
+  const recovery = day.recovery
+  const free = !!recovery?.grace
+  if (recovery) {
+    if (free) recovery.grace--
+    recovery.idleDays = recovery.soldToday ? 0 : recovery.idleDays + 1
+    recovery.soldToday = false
+  } else day.regularDays = Math.min(3, day.regularDays + 1)
   for (const article of Object.keys(TARIFF) as (keyof typeof TARIFF)[]) {
-    const amount = TARIFF[article]
-    tx.post({ type: 'maintenance_accrual', article, amount }, 'system', 0, amount)
+    const amount = free ? kopecks(0) : TARIFF[article]
+    tx.post({ type: 'maintenance_accrual', article, amount, waived: TARIFF[article] - amount }, 'system', 0, amount)
     day.accrued = kopecks(day.accrued + amount)
   }
   const amount = kopecks(Math.min(day.cashBalance, day.maintenanceDebt))
@@ -38,17 +51,40 @@ function closeDay(tx: Transaction) {
   day.phase = 'evening'
   day.isPaused = false
   day.gameTimeMs = 0
+  completeRecovery(tx)
   tx.event({ type: 'day_closed' }, 'system')
 }
 
-export function execute(tx: Transaction, action: PlayerAction) {
+export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan) {
   const day = tx.day
+  if (action.name === 'accept_consignment') return receive(tx)
+  if (action.name === 'return_consignment') return giveBack(tx)
+  if (action.name === 'next_morning' || action.name === 'wait_for_morning') {
+    const { bankrupt, operatingProfit } = snapshot(day)
+    const waiting = action.name === 'wait_for_morning'
+    const delayed = day.recovery && day.recovery.eligibleDay > day.day
+    if (!morning || day.phase === 'trading' || (waiting ? !bankrupt || !delayed :
+      bankrupt || day.phase !== 'evening')) throw new Refusal('morning_unavailable')
+    day.priorProfit = kopecks(day.priorProfit + operatingProfit)
+    day.day++
+    day.phase = 'morning'
+    day.revenue = day.costOfGoodsSold = day.accrued = kopecks(0)
+    day.cart = []
+    day.purchasedToday = false
+    day.offers = structuredClone(morning.offers)
+    day.isPaused = false
+    day.gameTimeMs = 0
+    tx.event({ type: waiting ? 'waiting_completed' : 'morning_opened' })
+    return
+  }
   const required = action.name === 'withdraw_money' ? 'evening' :
     ['finish_trading', 'pause_trading', 'resume_trading', 'set_game_speed'].includes(action.name)
       ? 'trading' : 'morning'
   if (day.phase !== required) throw new Refusal('wrong_phase', { required, phase: day.phase })
 
   switch (action.name) {
+    case 'set_consignment_price':
+      return changeBatchPrice(tx, action.productId, action.price)
     case 'update_purchase_cart':
       validateCart(day.stock, action.items)
       day.cart = action.items
@@ -61,6 +97,7 @@ export function execute(tx: Transaction, action: PlayerAction) {
         tx.post({ type: 'purchase', supplyId, purchaseGroupId: tx.commandId, ...delivery },
           'player', -delivery.totalPayment)
       }
+      day.purchasedToday = true
       day.cart = []
       break
     }

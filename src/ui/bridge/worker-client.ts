@@ -1,3 +1,4 @@
+import type { AccountRow } from '@contracts/world'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { record } from '@contracts/economy'
@@ -6,6 +7,7 @@ import type { CommandResult, PlayerAction } from '@shared/economy'
 export function connect(worker: Worker, update: (view: SaveView) => void,
   status: (text: string) => void, fail: (error: SaveFailure) => void) {
   let view: SaveView | null = null
+  const queries = new Map<string, (rows: AccountRow[]) => void>()
   const callbacks = new Map<string, (result: CommandResult) => void>()
   let pending = true
   const unavailable = () => fail({ code: 'worker',
@@ -14,6 +16,14 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
   worker.onerror = worker.onmessageerror = unavailable
   worker.onmessage = ({ data }: MessageEvent<unknown>) => {
     if (record(data) && data.protocolVersion === PROTOCOL_VERSION && typeof data.requestId === 'string') {
+      const receive = queries.get(data.requestId)
+      if (receive) {
+        queries.delete(data.requestId)
+        if (data.type === 'query_result' && Array.isArray(data.payload) &&
+          data.gameId === view?.snapshot?.gameId && data.sessionId === view?.sessionId) receive(data.payload)
+        else unavailable()
+        return
+      }
       const callback = callbacks.get(data.requestId)
       if (callback) {
         callbacks.delete(data.requestId)
@@ -76,6 +86,15 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
   document.addEventListener('visibilitychange', visibility)
   return {
     command,
+    history(day: number, receive: (rows: AccountRow[]) => void) {
+      if (!view?.snapshot) return
+      const requestId = crypto.randomUUID()
+      queries.set(requestId, receive)
+      worker.postMessage({ type: 'query', protocolVersion: PROTOCOL_VERSION, requestId,
+        gameId: view.snapshot.gameId, sessionId: view.sessionId, messageId: crypto.randomUUID(),
+        payload: { name: 'get_day_history', day } })
+      return () => { queries.delete(requestId) }
+    },
     send(name: SaveAction) {
       if (pending) return
       pending = true
@@ -86,6 +105,7 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
     close() {
       document.removeEventListener('visibilitychange', visibility)
       callbacks.clear()
+      queries.clear()
       window.clearTimeout(timer)
       worker.onmessage = worker.onerror = worker.onmessageerror = null
       worker.terminate()

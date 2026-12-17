@@ -11,7 +11,7 @@ function natural(n: number) {
 }
 
 export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: SavedGame) {
-  intact(Number.isFinite(Date.parse(savedAt)) && day.day === 1 && day.storeId === 'store_001'
+  intact(Number.isFinite(Date.parse(savedAt)) && natural(day.day) && day.day > 0 && day.storeId === 'store_001'
     && ['morning', 'trading', 'evening'].includes(day.phase), 'Не удалось определить сохранённую фазу.')
   intact([day.cashBalance, day.personalBalance, day.maintenanceDebt, day.revenue, day.accrued,
     day.costOfGoodsSold, day.paidReceiptCount, day.supplyCount, day.gameTimeMs, day.revision,
@@ -28,13 +28,29 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
       && natural(row.retailPrice) && row.retailPrice >= product.basePurchasePrice * 0.8
       && row.retailPrice <= product.basePurchasePrice * 2, 'Проверьте остаток и цену товара «' + product.name + '».')
   }
-  const offers = firstDayOffers(day.stock)
+  intact(Number.isSafeInteger(day.priorProfit) && natural(day.regularDays) && day.regularDays <= 3,
+    'Ошибка накопленного результата или срока льготы.')
+  const recovery = day.recovery
+  if (recovery) {
+    intact(recovery.id && recovery.batchId && natural(recovery.grace) && recovery.grace <= 2 &&
+      natural(recovery.eligibleDay) && natural(recovery.idleDays) && typeof recovery.soldToday === 'boolean' &&
+      recovery.items.length === catalog.length && catalog.every(product => recovery.items.some(i =>
+        i.productId === product.id && natural(i.quantity) && i.quantity <= 10 &&
+        i.payout === product.basePurchasePrice && natural(i.price) && i.price >= i.payout &&
+        i.price * 10 >= product.initialRetailPrice * 9 && i.price * 10 <= product.initialRetailPrice * 11)),
+    'Нарушена целостность партии под реализацию.')
+  }
+  const offers = firstDayOffers(day.stock, item => {
+    const bps = day.offers.find(row => row.productId === item.id && row.supplierId === 'wholesale_market')?.discountBps
+    intact(bps && (day.day === 1 ? bps === 1000 : [500, 1000, 1500].includes(bps)), 'Неверная скидка дня.')
+    return bps
+  })
   intact(day.offers.length === offers.length && offers.every(item => day.offers.some(row =>
     item.productId === row.productId && item.supplierId === row.supplierId && item.unitPrice === row.unitPrice &&
     item.minimumQuantity === row.minimumQuantity && item.discountBps === row.discountBps)),
   'Предложения поставщиков не совпадают с правилами дня.')
   try { validateCart(day.stock, day.cart) } catch { throw new SaveError('corrupt', 'Повреждена корзина.') }
-  intact(natural(nextVisit) && nextVisit <= plan.length && day.paidReceiptCount <= nextVisit &&
+  intact(natural(nextVisit) && nextVisit <= plan.length && (day.day > 1 || day.paidReceiptCount <= nextVisit) &&
     (day.phase !== 'morning' || !nextVisit) && (day.phase === 'evening') === !!closed &&
     (!closed || nextVisit === plan.length) && [1, 2, 5].includes(day.speed) &&
     (day.phase === 'trading' ? day.gameTimeMs >= (plan[nextVisit - 1]?.serviceTimeMs ?? 0)
