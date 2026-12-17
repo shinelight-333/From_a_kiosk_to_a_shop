@@ -117,7 +117,8 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       tx = new Transaction(current, commandId)
       if (action.name === 'transfer_money' && tx.day.second && tx.day.day >= tx.day.second.activationDay &&
         action.fromStoreId === tx.day.second.storeId) tx.point = tx.day.second
-      if ('storeId' in action && tx.day.second && action.storeId === tx.day.second.storeId) tx.point = tx.day.second
+      if ('storeId' in action && tx.day.second && tx.day.day >= tx.day.second.activationDay &&
+        action.storeId === tx.day.second.storeId) tx.point = tx.day.second
       if (current.phase === 'morning' && action.name === 'purchase_products' &&
         !['unavailable_product', 'duplicate_product', 'invalid_quantity', 'empty_cart'].includes(refusal.code)) {
         if (!['wrong_store', 'wrong_phase'].includes(refusal.code)) tx.point.cart = action.items

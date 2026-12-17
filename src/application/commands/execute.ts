@@ -1,3 +1,4 @@
+import { batchFor, businessStopped } from '@shared/recovery'
 import { openSecond, transferMoney } from './network'
 import type { PlayerAction, Visit } from '@shared/economy'
 import { kopecks } from '@shared/money'
@@ -20,7 +21,7 @@ export function checkout(tx: Transaction, visit: Visit) {
     if (visit.storeId !== day.second?.storeId || day.day < day.second.activationDay) throw new RangeError('Точка закрыта')
     tx.point = day.second
   }
-  const result = sale(tx.point.stock, visit, tx.point === day ? day.recovery : null)
+  const result = sale(tx.point.stock, visit, batchFor(day.recovery, tx.point.storeId))
   const { receipt } = result
   if (!receipt.items.length) {
     tx.event({ type: 'visit_refused', visit: result.visit }, 'customer')
@@ -76,7 +77,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
   const day = tx.day
   if (action.name === 'transfer_money') return transferMoney(tx, action)
   if (action.name === 'open_second_store') return openSecond(tx, action)
-  if (action.name === 'accept_consignment') return receive(tx)
+  if (action.name === 'accept_consignment') return receive(tx, action.storeId)
   if (action.name === 'return_consignment') return giveBack(tx)
   if (action.name === 'next_morning' || action.name === 'wait_for_morning') {
     const { bankrupt, operatingProfit } = snapshot(day)
@@ -169,9 +170,11 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       break
     }
     case 'withdraw_money': {
-      const result = withdraw(day, action.amount, !!action.confirmRisk,
-        minimumPurchase(day), point.stock.every(row => !row.quantity) &&
-          (point !== day || !day.recovery?.items.some(row => row.quantity)), point.cashBalance)
+      const minimum = minimumPurchase(day)
+      const cashBalance = point.cashBalance - action.amount
+      const after = point === day ? { ...day, cashBalance } : { ...day, second: { ...day.second!, cashBalance } }
+      const result = withdraw(day, action.amount, !!action.confirmRisk, minimum,
+        businessStopped(after, minimum), point.cashBalance)
       const operationId = tx.post({ type: 'withdrawal', ...result }, 'player', -result.amount)
       day.personalBalance = result.personalAfter
       for (const code of result.achievements) {

@@ -147,6 +147,10 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
         {!visible.length && <p>Нет подходящих товаров. Измените условия или сбросьте фильтры.</p>}
         {prices ? visible.map(i => <article key={i.id} className={s.editor}>
           <Price game={game} id={i.id} disabled={!writable} command={command} />
+          {remaining(game, i.id) > 0 && <details>
+            <summary>Под реализацию · {remaining(game, i.id)} шт.</summary>
+            <Price game={game} batch id={i.id} disabled={!writable} command={command} />
+          </details>}
         </article>) : <>
           <div className={s.columns}><b>Товар</b><b>Городской склад</b><b>Оптовый рынок</b><b>Количество</b><b>Сумма</b></div>
           {visible.map(item => {

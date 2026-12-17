@@ -1,3 +1,4 @@
+import { businessStopped } from '@shared/recovery'
 import { useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { goals, quarterShare, readAmount, type PeriodReport } from '@shared/finance'
@@ -29,7 +30,8 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
   const valid = amount !== null && amount > 0 && amount <= limit
   const after = cashBalance - (amount ?? 0)
   const minimum = Math.min(...game.offers.map(o => o.unitPrice * o.minimumQuantity))
-  const empty = !point.stock.some(i => i.quantity) && (useSecond || !game.recovery?.items.some(i => i.quantity))
+  const stopped = businessStopped(point === game ? { ...game, cashBalance: after } :
+    { ...game, second: { ...game.second!, cashBalance: after } }, minimum)
   const next = goals.find(goal => !achievements.some(i => i.code === goal.code))
   const sum = (start: number) => withdrawals.reduce((n, i) => n + (i.day >= start ? i.amount : 0), 0)
   function change(text: string) {
@@ -94,7 +96,7 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
           </section>}
           {risk && <p role="alert">Риск нехватки денег. В кассе останется {money(after)}. Обычное содержание — {game.storeOpeningDay ? '700' : '250'} ₽,
             минимальная закупка — {money(minimum)}.
-            {after < minimum && empty && ' Полки пусты. Торговля остановится.'}</p>}
+            {stopped && ' Полки пусты. Торговля остановится.'}</p>}
           <button className={s.pay} disabled={!valid || disabled || pending} onClick={submit}>
             {pending ? 'Проводим вывод…' : risk ? 'Подтвердить риск и вывести' :
               valid ? 'Вывести ' + money(amount) : 'Вывести'}</button>

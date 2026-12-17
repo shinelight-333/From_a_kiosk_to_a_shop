@@ -168,3 +168,11 @@ button.last:enabled:hover { background:#fafff3 }
   .root[data-network=true] .actions button { padding:.55rem .25rem }
   .root[data-network=true] .request,.root[data-network=true] .last { padding:.4rem .7rem }
 }
+.balances { display:grid; gap:.3rem; padding:.7rem 0; border-top:1px solid #c9dcca }
+.recipients { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap:.65rem; margin:.65rem 0 }
+.recipients label { display:grid; gap:.35rem; padding:.8rem; border:2px solid #d5dfd9; border-radius:.9rem; cursor:pointer; font-size:.94rem }
+.recipients [data-selected=true] { border-color:#16704c; background:#eef7ec }
+.recipients input { accent-color:#16704c }
+.offer summary { cursor:pointer; padding:.75rem 0; font-weight:700; color:#116446 }
+.offer .line { display:flex; flex-wrap:wrap; justify-content:space-between; border-top:1px solid #d5dfd9; padding:.5rem 0 }
+.recovery .aid,.popup .aid { width:100%; margin-top:.75rem; background:#116446; padding:.9rem; color:white; border-radius:.85rem; font-weight:700 }

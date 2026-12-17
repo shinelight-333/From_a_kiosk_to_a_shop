@@ -11,9 +11,10 @@ interface Props extends Pick<Play, 'command'> {
   game: GameSnapshot
   disabled: boolean
   reverse?: boolean
+  suggestedAmount?: number
 }
 
-export function Transfer({ game, disabled, command, reverse = false }: Props) {
+export function Transfer({ game, disabled, command, suggestedAmount, reverse = false }: Props) {
   const [opened, open] = useState(false)
   const [backward, change] = useState(reverse)
   const [text, edit] = useState('')
@@ -49,8 +50,8 @@ export function Transfer({ game, disabled, command, reverse = false }: Props) {
   }
   return <>
     <button className={s.launch} onClick={() => {
-      change(reverse); edit(''); fail(''); finish(undefined); open(true)
-    }}>Перевод между магазинами</button>
+      change(reverse); edit(suggestedAmount ? String(suggestedAmount / 100) : ''); fail(''); finish(undefined); open(true)
+    }}>{suggestedAmount ? 'Подготовить перевод на ' + money(suggestedAmount) : 'Перевод между магазинами'}</button>
     {opened && <Popup title="Перевод между магазинами" close={() => open(false)} busy={busy} cancel={done ? 'Готово' : 'Отмена'}>
       <div className={s.transfer}>
         {done ? <section className={s.success}>

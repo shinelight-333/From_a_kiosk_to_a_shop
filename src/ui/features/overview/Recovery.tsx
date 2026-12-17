@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { SECOND, transferWindow } from '@shared/network'
+import { batchFor, batchQuantity, goals, purchaseFunding, recoveryStage } from '@shared/recovery'
+import { Transfer } from './Transfer'
 import type { GameSnapshot } from '@contracts/economy'
 import type { ProductId } from '@shared/product'
-import { readAmount } from '@shared/finance'
+import { readAmount, type PeriodReport } from '@shared/finance'
 import { money, type Play } from './play'
 import { Popup } from './Trading'
 import s from './Trading.module.css'
@@ -41,7 +44,8 @@ export function Price({ game, id, command, disabled, batch = false }: Props & { 
         disabled={disabled || busy || !valid || !!bound || price === current}
         onClick={() => {
           lock(true)
-          command(batch ? { name: 'set_consignment_price', productId: id, price } :
+          command(batch ? { name: 'set_consignment_price', storeId: game.recovery?.storeId ?? game.storeId,
+            productId: id, price } :
             { name: 'set_retail_price', productId: id, price, confirmLoss: !!loss }, result => {
               lock(false)
               warn(Number(result.details?.loss ?? 0))
@@ -65,61 +69,175 @@ export function Price({ game, id, command, disabled, batch = false }: Props & { 
   </section>
 }
 
-export function RecoveryPanel({ game, command, disabled }: Props) {
+type RecoveryProps = Props & Pick<Play, 'report'>
+
+function points(game: GameSnapshot) {
+  return (game.second ? [game, game.second] : [game]).map((point, index) => ({
+    ...point, title: game.second ? 'Магазин № ' + (index + 1) : game.isStore ? 'Магазин' : 'Ларёк',
+    own: point.stock.reduce((sum, i) => sum + i.quantity, 0),
+    cost: point.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0),
+    batch: batchFor(game.recovery, point.storeId)?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0,
+  }))
+}
+
+function Recipients({ game, report, selected, select, disabled }: Pick<RecoveryProps, 'game' | 'report' | 'disabled'> &
+  { selected: string, select: (id: string) => void }) {
+  const [data, receive] = useState<PeriodReport>()
+  useEffect(() => report(game.day, game.day, receive), [game.day, report])
+  const debt = game.maintenanceDebt - game.second!.maintenanceDebt
+  return <>
+    <h3>Куда доставить всю партию?</h3>
+    <div className={s.recipients}>
+      {points(game).map((p, index) => {
+        const average = data?.stores?.[index]?.recentVisitors
+        return <label key={p.storeId} data-selected={selected === p.storeId}>
+          <b><input type="radio" name="recipient" checked={selected === p.storeId}
+            onChange={() => select(p.storeId)} disabled={disabled} /> {p.title}</b>
+          <span>Касса · {money(p.cashBalance)}</span>
+          <span>Долг · {money(p.maintenanceDebt)}</span>
+          <span>Свои запасы · {money(p.cost)}</span>
+          <span>Тариф · 700 ₽ в день</span>
+          <span>Визитов в день · {average === undefined ? 'Пока нет данных' :
+            average.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}</span>
+        </label>
+      })}
+    </div>
+    {!!debt && <p>Рекомендуем магазин № {debt > 0 ? 2 : 1}. У него меньше долг за содержание.</p>}
+    <small>Среднее за последние три торговых дня или доступные дни работы магазина.
+      Прошлый поток не гарантирует будущих визитов.</small>
+    <p>Второй магазин остаётся открыт. Его можно пополнить переводом и закупкой.</p>
+  </>
+}
+
+function FundingNotice({ game, command, disabled }: Props) {
+  if (!game.second || transferWindow(game)) return null
+  const stores = points(game)
+  const { transfer } = purchaseFunding(game, 2000)
+  const empty = stores.find(p => !p.batch && !p.own && p.cashBalance < 2000)
+  if (!empty) return null
+  const sender = stores.find(p => p.storeId !== empty.storeId)!
+  const split = transfer && stores.every(p => !p.batch && !p.own)
+  const reverse = split ? transfer.reverse : sender.storeId === SECOND
+  const amount = split ? transfer.amount : 2000 - empty.cashBalance
+  if (!split && (sender.maintenanceDebt || sender.cashBalance < amount)) return null
+  return <section className={s.recovery}>
+    <strong>{split ? 'Можно собрать 20 ₽ на воду' : empty.title + ' · полки пусты'}</strong>
+    <p>Переведите {money(amount)} из № {reverse ? 2 : 1} в № {reverse ? 1 : 2},
+      чтобы купить воду на городском складе. Деньги переместятся после подтверждения.</p>
+    <Transfer game={game} disabled={disabled} command={command} reverse={reverse} suggestedAmount={amount} />
+  </section>
+}
+
+export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps) {
   const [open, show] = useState(false)
   const [busy, lock] = useState(false)
-  const target = game.isStore ? 150000 : 50000
-  const charge = game.isStore ? 70000 : 25000
+  const sending = useRef(false)
+  const [selected, select] = useState<string>(game.storeId)
+  const stage = recoveryStage(game.isStore, !!game.second)
+  const { target, charge } = goals[stage]
   const r = game.recovery
-  if (!r && !game.bankrupt) return game.regularDays < 3 ?
-    <p>{game.isStore ? 'Магазин' : 'Ларёк'} восстановлен. Дней по обычному тарифу до новой льготы — {3 - game.regularDays}.</p> : null
-  const count = r?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0
-  const own = game.stock.reduce((sum, i) => sum + i.quantity, 0)
+  const notice = <FundingNotice game={game} command={command} disabled={disabled} />
+  if (!r && !game.bankrupt) return <>
+    {game.regularDays < 3 && <section className={s.recovery}>
+      <strong>{game.second ? 'Сеть восстановлена' : game.isStore ? 'Магазин восстановлен' : 'Ларёк восстановлен'}</strong>
+      <p>Действуют обычные цены. Содержание · {money(charge)} в день.
+        Самостоятельных дней · {game.regularDays} из 3. До этого новая помощь доступна без льготы.</p>
+    </section>}
+    {notice}
+  </>
+  const stores = points(game)
+  const count = stores.reduce((sum, p) => sum + p.batch, 0)
+  const own = stores.reduce((sum, p) => sum + p.own, 0)
+  const cash = stores.reduce((sum, p) => sum + p.cashBalance, 0)
+  const debt = stores.reduce((sum, p) => sum + p.maintenanceDebt, 0)
+  const available = purchaseFunding(game, 2000).available
   const wait = !!r && r.eligibleDay > game.day
   const grace = r?.grace ?? (game.regularDays === 3 ? 2 : 0)
-  const action = !game.bankrupt ? 'return_consignment' : wait ? 'wait_for_morning' : 'accept_consignment'
   const title = game.bankrupt ? wait ? 'Дождаться следующего утра' : 'Товар под реализацию' : 'Вернуть остаток'
-  const allowed = game.bankrupt || (count > 0 && (game.phase === 'evening' || !game.purchasedToday))
-  return <section className={s.recovery}>
-    <h2>{game.bankrupt ? (game.isStore ? 'Магазин остановлен' : 'Ларёк остановлен') :
-      (game.isStore ? 'Восстановление магазина' : 'Восстановление ларька')}</h2>
-    {game.bankrupt && <p>Полки пусты, поставок в пути нет. На воду за 20 ₽ не хватает {money(2000 - game.cashBalance)}.</p>}
-    <p>Своих товаров · {own} шт. Под реализацию · {count} шт. Долг · {money(game.maintenanceDebt)}.</p>
-    <p>Льготных дней · {grace}. {grace ? 'Содержание 0 ₽ вместо ' + money(charge) + '. Старый долг сохраняется.' :
-      'Содержание ' + money(charge) + ' в день.'}</p>
-    {r && <>
-      <strong>Чистые оборотные средства · {money(game.netAssets)} из {money(target)}</strong>
-      <progress value={Math.max(0, game.netAssets)} max={target} />
-      <p>До цели · {money(Math.max(0, target - game.netAssets))}. {count ? 'Закройте партию. ' : 'Партия закрыта. '}
-        {game.maintenanceDebt ? 'Погасите долг. ' : 'Долга нет. '}
-        {!own && game.cashBalance < charge && 'Нужны свои товары или ' + money(charge) + ' на содержание.'}</p>
-      {count > 0 && r.idleDays >= 2 && <p>Два дня без продаж партии. Можно снизить цены утром или вернуть остаток.</p>}
-      {count > 0 && <details><summary>Остатки партии и цены</summary>
-        {r.items.filter(item => item.quantity).map(item => <div key={item.productId}>
-          <p>{game.stock.find(i => i.id === item.productId)?.name} · {item.quantity} шт. по {money(item.price)} ·
-            поставщику {money(item.payout)} за шт.</p>
-          {game.phase === 'morning' && <Price game={game} id={item.productId} batch command={command} disabled={disabled} />}
-        </div>)}
-      </details>}
-    </>}
-    {allowed && <button disabled={disabled} onClick={() => show(true)}>{title}</button>}
-    {open && <Popup title={title} close={() => show(false)} busy={busy} cancel="Отмена">
-      {action === 'accept_consignment' ? <>
-        <p>{game.stock.length * 10} шт. · Предоплата 0 ₽. Платите только за проданное. Льготных дней · {grace}.
-          Долг {money(game.maintenanceDebt)} сохранится. Цель восстановления — {money(target)}.</p>
-        <p>Товар × 10 · Поставщику / розничная цена</p>
-        {game.stock.map(i => <div key={i.id} className={s.line}><b>{i.name}</b>
-          {money(i.basePurchasePrice)} / {money(i.initialRetailPrice)}</div>)}
-      </> : wait ? <p>Наступит утро дня {game.day + 1}. Можно снова запросить помощь.
-        Дополнительных продаж и расходов не будет. Льгота не изменится.</p> :
-        <p>Вернуть {count} шт. без оплаты? Касса {money(game.cashBalance)}, долг {money(game.maintenanceDebt)},
-          свои товары ({own} шт.) и прибыль сохранятся. Новая помощь возможна с утра дня {game.day + 1}.
-          {!own && game.cashBalance < 2000 && ' До этого торговля остановится.'}</p>}
-      <button disabled={disabled || busy} onClick={() => {
-        lock(true)
-        command({ name: action }, () => { lock(false); show(false) })
-      }}>{action === 'accept_consignment' ? (game.isStore ? 'Принять 100 шт. в магазин' : 'Принять 60 шт. в ларёк') : wait ? 'Подтвердить ожидание' :
-          'Подтвердить возврат'}</button>
-    </Popup>}
-  </section>
+  const allowed = game.bankrupt || (count > 0 && (game.phase === 'evening' || stores.every(p => !p.purchasedToday)))
+  const offer = game.stock.map(i => ({ ...i, amount: batchQuantity(i.id, stage) }))
+  const units = offer.reduce((n, i) => n + i.amount, 0)
+  const gross = offer.reduce((n, i) => n + i.amount * i.initialRetailPrice, 0)
+  const payout = offer.reduce((n, i) => n + i.amount * i.basePurchasePrice, 0)
+  const destination = game.second ? 'магазин № ' + (selected === SECOND ? 2 : 1) : game.isStore ? 'магазин' : 'ларёк'
+  function confirm() {
+    if (sending.current || disabled || !allowed) return
+    sending.current = true
+    lock(true)
+    command(!game.bankrupt ? { name: 'return_consignment' } : wait ? { name: 'wait_for_morning' } :
+      { name: 'accept_consignment', storeId: selected }, () => {
+      sending.current = false
+      lock(false)
+      show(false)
+    })
+  }
+  return <>
+    <section className={s.recovery}>
+      <h2>{game.bankrupt ? (game.second ? 'Сеть остановлена' : game.isStore ? 'Магазин остановлен' : 'Ларёк остановлен') :
+        (game.second ? 'Восстановление сети' : game.isStore ? 'Восстановление магазина' : 'Восстановление ларька')}</h2>
+      {game.bankrupt && <>
+        <strong>На воду за 20 ₽ не хватает {money(2000 - available)}.</strong>
+        <p>Полки пусты, поставок в пути нет. Время остановлено, новых расходов нет.</p>
+        {game.second && <p>В одной кассе можно собрать {money(available)}.
+          Магазин с долгом не может отправлять переводы.</p>}
+      </>}
+      {stores.map(p => <div key={p.storeId} className={s.balances}>
+        <b>{p.title} · касса {money(p.cashBalance)}</b>
+        <span>Долг · {money(p.maintenanceDebt)}</span>
+        <span>Своих товаров · {p.own} шт. на {money(p.cost)}</span>
+        <span>Под реализацию · {p.batch} шт.</span>
+      </div>)}
+      <p>Льготных дней · {grace}. {grace ? 'Содержание 0 ₽ вместо ' + money(charge) + '. Старый долг сохраняется.' :
+        'Содержание ' + money(charge) + ' в день.'}</p>
+      {game.bankrupt && !wait && <p>Можно принять {units} шт. без предоплаты. За проданные товары вы рассчитаетесь с поставщиком из выручки.</p>}
+      {wait && <p>Повторная помощь доступна с утра дня {r.eligibleDay} при банкротстве. Срок льготы не продлевается.</p>}
+      {r && <>
+        <strong>Чистые оборотные средства · {money(game.netAssets)} из {money(target)}</strong>
+        <progress value={Math.max(0, game.netAssets)} max={target} aria-label="Цель восстановления" />
+        <small>Кассы + стоимость своего товара − долг. Личные деньги и партия в расчёт не входят.</small>
+        <p>До цели · {money(Math.max(0, target - game.netAssets))}. {count ? 'Закройте партию. ' : 'Партия закрыта. '}
+          Выплаты за проданное проведены. {debt ? 'Остался долг ' + money(debt) + '. ' : 'Долга нет. '}
+          {!own && cash < charge ? 'Нужны свои товары или ' + money(charge) + ' на содержание.' :
+            'Есть свои товары или деньги на содержание.'}</p>
+        {count > 0 && r.idleDays >= 2 && <p>Два дня без продаж партии. Можно снизить цены утром, вернуть остаток или оставить всё как есть.</p>}
+        {count > 0 && <details><summary>Остатки партии и цены{game.second && ' · магазин № ' + (r.storeId === SECOND ? 2 : 1)}</summary>
+          {r.items.filter(item => item.quantity).map(item => <div key={item.productId}>
+            <p>{game.stock.find(i => i.id === item.productId)?.name} · {item.quantity} шт. по {money(item.price)} ·
+              поставщику {money(item.payout)} за шт.</p>
+            {game.phase === 'morning' && <Price game={game} id={item.productId} batch command={command} disabled={disabled} />}
+          </div>)}
+        </details>}
+        {count > 0 && !allowed && <small>После закупки вернуть остаток можно вечером.</small>}
+      </>}
+      {allowed && <button className={s.aid} disabled={disabled || busy} onClick={() => {
+        select(game.second && game.second.maintenanceDebt < game.maintenanceDebt ? SECOND : game.storeId)
+        show(true)
+      }}>{title}</button>}
+      {open && <Popup title={title} close={() => show(false)} busy={busy} cancel="Отмена">
+        {game.bankrupt && !wait ? <>
+          <strong>{units} шт. · Предоплата 0 ₽</strong>
+          <p>Платите только за проданное. Льготных дней · {grace}. Долг {money(debt)} сохранится.
+            Цель восстановления — {money(target)}.</p>
+          {game.second && <Recipients game={game} report={report} selected={selected} select={select} disabled={busy} />}
+          <details className={s.offer}><summary>Состав партии · {units} шт.</summary>
+            <p>Товар × количество · Поставщику / розничная цена за единицу</p>
+            {offer.map(i => <div key={i.id} className={s.line}><b>{i.name} × {i.amount}</b>
+              <span>{money(i.basePurchasePrice)} / {money(i.initialRetailPrice)}</span></div>)}
+          </details>
+          <p>При полной продаже по начальным ценам выручка составит {money(gross)}, поставщику уйдёт {money(payout)}.
+            Валовая прибыль до расходов · {money(gross - payout)}.</p>
+          <small>Прогресс, история операций, личные деньги и достижения сохранятся.</small>
+        </> : wait ? <p>Наступит утро дня {game.day + 1}. Можно снова запросить помощь.
+          Дополнительных продаж и расходов не будет. Льгота не изменится.</p> :
+          <p>Вернуть {count} шт. без оплаты{game.second && ' из магазина № ' + (r?.storeId === SECOND ? 2 : 1)}?
+            Деньги в кассах {money(cash)}, долг {money(debt)}, свои товары ({own} шт.) и прибыль сохранятся.
+            Новая помощь возможна с утра дня {game.day + 1}.
+            {!own && available < 2000 ? ' До этого торговля остановится.' : ' Можно продолжить обычную торговлю.'}</p>}
+        <button className={s.aid} disabled={disabled || busy} onClick={confirm}>
+          {game.bankrupt ? wait ? 'Подтвердить ожидание' : 'Принять ' + units + ' шт. в ' + destination : 'Подтвердить возврат'}
+        </button>
+      </Popup>}
+    </section>
+    {!game.bankrupt && notice}
+  </>
 }

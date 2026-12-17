@@ -1,28 +1,36 @@
-import { maintenance } from '@domain/finance/kiosk'
+import { batchFor, batchQuantity, recoveryReady, recoveryStage } from '@shared/recovery'
+import { isStore } from '@domain/development/store-upgrade'
 import { position, Refusal } from '@domain/inventory/stock'
 import type { ProductId } from '@shared/product'
 import { serial, snapshot, type Transaction } from '../journal/ledger'
 
-export function receive(tx: Transaction) {
+export function receive(tx: Transaction, storeId?: string) {
   const day = tx.day
   const old = day.recovery
   if (day.phase === 'trading' || !snapshot(day).bankrupt || (old && old.eligibleDay > day.day)) {
     throw new Refusal('aid_unavailable')
   }
-  const items = day.stock.map(i => ({ productId: i.id, quantity: 10,
+  if (day.second && (!storeId || day.day < day.second.activationDay)) throw new Refusal('wrong_store')
+  if (storeId && storeId !== day.storeId) {
+    if (storeId !== day.second?.storeId) throw new Refusal('wrong_store')
+    tx.point = day.second
+  }
+  const stage = recoveryStage(isStore(day), !!day.second)
+  const items = tx.point.stock.map(i => ({ productId: i.id, quantity: batchQuantity(i.id, stage),
     payout: i.basePurchasePrice, price: i.initialRetailPrice }))
   const batchId = serial('batch', ++day.supplyCount)
-  day.recovery = { batchId, items, id: old?.id ?? serial('recovery', day.supplyCount),
+  day.recovery = { storeId: tx.point.storeId, batchId, items, id: old?.id ?? serial('recovery', day.supplyCount),
     grace: old?.grace ?? (day.regularDays >= 3 ? 2 : 0), soldToday: false, idleDays: 0, eligibleDay: day.day }
   day.regularDays = 0
-  tx.post({ type: 'consignment_received', batchId, items: structuredClone(items) }, 'player', 0)
+  tx.post({ type: 'consignment_received', stage, batchId, items: structuredClone(items) }, 'player', 0)
 }
 
 export function giveBack(tx: Transaction) {
   const day = tx.day
   const recovery = day.recovery
   if (!recovery || !recovery.items.some(i => i.quantity) || day.phase === 'trading' ||
-    (day.phase === 'morning' && day.purchasedToday)) throw new Refusal('return_unavailable')
+    (day.phase === 'morning' && (day.purchasedToday || day.second?.purchasedToday))) throw new Refusal('return_unavailable')
+  if (day.second && recovery.storeId === day.second.storeId) tx.point = day.second
   tx.post({ type: 'consignment_returned', batchId: recovery.batchId,
     items: recovery.items.filter(i => i.quantity) }, 'player', 0)
   recovery.items = recovery.items.map(i => ({ ...i, quantity: 0 }))
@@ -31,9 +39,9 @@ export function giveBack(tx: Transaction) {
 }
 
 export function changeBatchPrice(tx: Transaction, productId: ProductId, price: number) {
-  const item = tx.day.recovery?.items.find(i => i.productId === productId && i.quantity)
+  const item = batchFor(tx.day.recovery, tx.point.storeId)?.items.find(i => i.productId === productId && i.quantity)
   if (!item) throw new Refusal('unavailable_product')
-  const original = position(tx.day.stock, productId).initialRetailPrice
+  const original = position(tx.point.stock, productId).initialRetailPrice
   const minimum = Math.max(item.payout, original * 9 / 10)
   const maximum = original * 11 / 10
   if (!Number.isSafeInteger(price) || price < minimum || price > maximum) {
@@ -45,9 +53,12 @@ export function changeBatchPrice(tx: Transaction, productId: ProductId, price: n
 
 export function completeRecovery(tx: Transaction) {
   const day = tx.day
-  if (!day.recovery || day.recovery.items.some(i => i.quantity) || day.maintenanceDebt ||
-    snapshot(day).netAssets < (day.storeOpeningDay ? 150_000 : 50_000) ||
-    (day.cashBalance < maintenance(day) && !day.stock.some(i => i.quantity))) return
+  if (!day.recovery || day.recovery.items.some(i => i.quantity)) return
+  const { netAssets, isStore: store } = snapshot(day)
+  const cash = day.cashBalance + (day.second?.cashBalance ?? 0)
+  const debt = day.maintenanceDebt + (day.second?.maintenanceDebt ?? 0)
+  const own = day.stock.some(i => i.quantity) || !!day.second?.stock.some(i => i.quantity)
+  if (!recoveryReady(recoveryStage(store, !!day.second), netAssets, cash, debt, own)) return
   // Обычные ценники всё время хранятся на собственных позициях.
   day.recovery = null
   day.regularDays = 0

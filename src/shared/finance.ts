@@ -18,6 +18,7 @@ export function quarterShare(limit: number, quarters: number) {
 }
 
 export interface StoreReport {
+  recentVisitors?: number
   opened: number
   days: number
   visitors: number
@@ -42,6 +43,7 @@ export interface StoreReport {
 }
 
 export interface PeriodReport {
+  batchStore?: string
   stores?: [StoreReport, StoreReport]
   start: number
   end: number

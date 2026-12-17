@@ -143,7 +143,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const transfer = button('Перенести управление', () => send('transfer'))
   if (page === 'reset' && !readOnly) return layout('Начать заново?', info,
     <div role="alert"><h2>Текущее прохождение будет удалено</h2>
-      <p>Вы потеряете кассу, товары, личные деньги, достижения и журнал. Восстановить их будет нельзя.</p>
+      <p>Вы потеряете открытые точки, деньги в кассах, товары, личные деньги, достижения и журнал. Восстановить их будет нельзя.</p>
       <p>Новая игра начнётся с пустого ларька и 10 000 ₽.</p></div>,
     button('Начать заново', () => send('restart')), button('Отмена', () => setPage(fromStop ? 'game' : 'details'), true))
 
@@ -167,11 +167,15 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const finance = { game, disabled: busy || readOnly, command, history, report }
   const development = <Development key={game.day} game={game} disabled={busy || readOnly} command={command} Scene={Scene} />
   const access = <FinanceButton {...finance} />
-  const aid = <RecoveryPanel game={game} command={command} disabled={busy || readOnly} />
+  const aid = <RecoveryPanel game={game} report={report} command={command} disabled={busy || readOnly} />
   const restart = !readOnly && button('Новая игра', () => { setFromStop(true); setPage('reset') }, true)
-  if (game.bankrupt && game.phase === 'morning') return layout('Банкротство',
-    <>{cash}{journal}{access}{development}<Row label="Личные деньги">{money(game.personalBalance)}</Row></>,
-    aid, restart)
+  if (game.bankrupt && (game.phase === 'morning' || game.isStore)) return layout('Банкротство', aid, <>
+    <Note title="Как сохранить бизнес">Помощь сохраняет точки, долги, историю операций и достижения.
+      Новая игра удалит текущее прохождение после подтверждения.</Note>
+    {cash}<Row label="Личные деньги">{money(game.personalBalance)}</Row>
+    <p>Личные деньги нельзя вернуть в кассу.</p>
+    {access}<JournalLink start={game.day}>Журнал →</JournalLink>{journal}
+  </>, restart)
   const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
     Scene={Scene} disabled={busy || readOnly} remember={send} tools={<>{access}{saveButton}</>}
     controls={<>{quota}{aid}</>} />

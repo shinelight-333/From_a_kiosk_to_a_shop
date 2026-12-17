@@ -1,3 +1,4 @@
+import { batchFor } from '@shared/recovery'
 import { names } from '@shared/hall'
 import type { Audit, Check, Period } from '@shared/journal'
 import type { Day, Entry } from '../journal/ledger'
@@ -49,6 +50,9 @@ export function audit(day: Day, history: Entry[], period: Period): Audit {
       const title = 'Магазин ' + (index + 1)
       return [compare(title + ' · касса', expected.cash, point.cashBalance),
         compare(title + ' · долг', expected.debt, point.maintenanceDebt),
+        compare(title + ' · под реализацию',
+          result.batchStore === point.storeId ? result.consigned.reduce((n, i) => n + i.quantity, 0) : 0,
+          batchFor(day.recovery, point.storeId)?.items.reduce((n, i) => n + i.quantity, 0) ?? 0, true),
         compare(title + ' · запасы', expected.stock.reduce((sum, i) => sum + i.cost, 0),
           point.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0))]
     }) : []),

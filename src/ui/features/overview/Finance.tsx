@@ -1,3 +1,4 @@
+import { SECOND } from '@shared/network'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { Selection } from '@shared/journal'
@@ -82,6 +83,7 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
         </>}
         {(i.batchOpening > 0 || i.batch > 0) && <>
           <Line label="Под реализацию">{i.batchOpening} → {i.batch} шт.</Line>
+          {i.batch > 0 && r.batchStore && <Line label="Остаток партии">Магазин № {r.batchStore === SECOND ? 2 : 1}</Line>}
           <Line label="Цена / поставщику">{money(i.batchPrice)} / {money(i.payout)}</Line>
         </>}
       </section>)}
@@ -190,6 +192,14 @@ export function Finance({ game, disabled, report, history, command }: Props) {
       {!r || r.start !== start || r.end !== end ? <p role="status">Расчёт периода…</p> : <>
         <small>{r.start === r.end ? 'День ' + r.start : 'Дни ' + r.start + '–' + r.end + ' включительно'}
           {live ? ' · Промежуточный отчёт' : ' · Итог'}</small>
+        {game.phase === 'evening' && start === today && end === today && game.accrued === 0 &&
+          <section className={s.preview}>
+            <strong>Льготный день · начислено 0 ₽</strong>
+            {r.stores ? r.stores.map((p, index) => <p key={index}>Магазин № {index + 1} · тариф 700 ₽ ·
+              погашено прежнего долга {money(p.paid)} · осталось {money(p.debt)}</p>) :
+              <p>Тариф {game.isStore ? '700' : '250'} ₽ · погашено прежнего долга {money(r.paid)} · осталось {money(r.closing.debt)}</p>}
+            Льготных дней осталось · {game.recovery?.grace ?? 0}
+          </section>}
         {comparison && r.stores ? <Comparison data={r} /> : <>
         <div className={s.hero} data-loss={r.operatingProfit < 0}>
           {r.operatingProfit < 0 ? 'Операционный убыток' : 'Операционная прибыль'}

@@ -8,6 +8,10 @@ type Point = ReturnType<typeof replay>['points'][number]
 export function compareStores(history: Entry[], start: number, end: number, activationDay: number,
   before: Point[], after: Point[]): [StoreReport, StoreReport] {
   const opening = [1, activationDay]
+  const firstShopDay = history.find(e => e.type === 'store_upgraded')?.day ?? activationDay
+  const recent = history.filter(e => e.type === 'day_closed' && e.day <= end).slice(-3)
+  const since = [firstShopDay, activationDay]
+  const visits = [0, 0]
   function point(index: number): StoreReport {
     const prior = before[index]!
     const now = after[index]!
@@ -19,8 +23,12 @@ export function compareStores(history: Entry[], start: number, end: number, acti
   }
   const stores: [StoreReport, StoreReport] = [point(0), point(1)]
   for (const e of history) {
+    const index = e.storeId === SECOND ? 1 : 0
+    if ('visit' in e && e.day >= since[index]! && recent.some(d => d.day === e.day)) {
+      visits[index] = visits[index]! + 1
+    }
     if (e.day < start || e.day > end) continue
-    const row = stores[e.storeId === SECOND ? 1 : 0]
+    const row = stores[index]
     if ('visit' in e) row.visitors++
     switch (e.type) {
       // Одно общее начало торговли, включая дни без чеков. Вечер открытия не считается.
@@ -44,7 +52,9 @@ export function compareStores(history: Entry[], start: number, end: number, acti
       case 'transfer_out': row.outgoing += e.amount; break
     }
   }
-  for (const row of stores) {
+  for (const [index, row] of stores.entries()) {
+    const days = recent.filter(d => d.day >= since[index]!).length
+    if (days) row.recentVisitors = visits[index]! / days
     row.grossProfit = row.revenue - row.costOfGoodsSold
     row.operatingProfit = row.grossProfit - row.accrued
   }

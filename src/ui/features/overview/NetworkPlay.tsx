@@ -1,3 +1,4 @@
+import { batchFor } from '@shared/recovery'
 import { useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { SaveView } from '@contracts/save'
@@ -52,7 +53,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
     const activity = net.activity[i]!
     const visits = view.street.history.filter(v => (v.storeId ?? FIRST) === id)
     const total = i ? net.secondTotal : view.total - net.secondTotal
-    const snapshot: GameSnapshot = { ...game, ...point, recovery: i ? null : game.recovery,
+    const snapshot: GameSnapshot = { ...game, ...point, recovery: batchFor(game.recovery, id),
       revenue: kopecks(activity.revenue), grossProfit: kopecks(activity.gross) }
     const empty = point.stock.filter(item => !item.quantity &&
       !snapshot.recovery?.items.some(row => row.productId === item.id && row.quantity))
@@ -86,7 +87,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
   }
   const send: Play['command'] = (action, done) => {
     if (action.name === 'update_purchase_cart' || action.name === 'purchase_products' ||
-      action.name === 'set_retail_price' || action.name === 'reset_retail_price') {
+      action.name === 'set_consignment_price' || action.name === 'set_retail_price' || action.name === 'reset_retail_price') {
       command({ ...action, storeId: current.id }, done)
     } else command(action, done)
   }

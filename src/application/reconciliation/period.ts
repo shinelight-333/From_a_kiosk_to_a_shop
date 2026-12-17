@@ -69,6 +69,7 @@ export function periodReport(day: Day, history: Entry[], start: number, end: num
   }
   const balances = ({ cash, debt, personal }: typeof prior.closing) => ({ cash, debt, personal })
   return { start, end,
+    ...(through.networkDay && through.consigned.some(i => i.quantity) ? { batchStore: through.batchStore } : {}),
     ...(day.second ? { stores: compareStores(history, start, end, day.second.activationDay, prior.points, through.points) } : {}),
     opening: balances(prior.closing), closing: balances(through.closing),
     revenue: through.revenue - prior.revenue, purchases: through.purchases - prior.purchases,

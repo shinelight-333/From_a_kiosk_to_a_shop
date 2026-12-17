@@ -1,3 +1,6 @@
+import { businessStopped, purchaseFunding, recoveryReady } from '@shared/recovery'
+import { checkout, execute } from '@application/commands/execute'
+import { snapshot, Transaction } from '@application/journal/ledger'
 import { allocation, canOpenNetwork, FIRST, SECOND, starterOrder } from '@shared/network'
 import { kopecks } from '@shared/money'
 import { financials, withdraw } from '@domain/finance/kiosk'
@@ -455,6 +458,150 @@ function transfer(game: ReturnType<typeof evening>, amount: number, reverse = fa
   return { name: 'transfer_money', expectedRevision: game.snapshot().revision, amount,
     fromStoreId: reverse ? SECOND : FIRST, toStoreId: reverse ? FIRST : SECOND } as const
 }
+
+function tradeDay(game: ReturnType<typeof evening>) {
+  const d = game.snapshot().day
+  expect(game.command('open_recovery_' + d, { name: 'start_trading' }).status).toBe('accepted')
+  expect(game.command('close_recovery_' + d, { name: 'finish_trading' }).status).toBe('accepted')
+}
+
+function depletedNetwork() {
+  const game = openNetwork(networkEvening())
+  game.command('personal', { name: 'withdraw_money', amount: 100000 })
+  for (let d = 11; d <= 20; d++) {
+    nextNetwork(game)
+    if (d === 11) expect(game.command('even', transfer(game, 200000)).status).toBe('accepted')
+    tradeDay(game)
+  }
+  expect(game.snapshot()).toMatchObject({ bankrupt: true, personalBalance: 100000,
+    cashBalance: 0, second: { cashBalance: 0 } })
+  return game
+}
+
+it('П68. На воду нужны доступные в одной кассе 20 ₽ с учётом долгов и поставок', () => {
+  const point = { cashBalance: 1000, maintenanceDebt: 0, purchasedToday: false, stock: [] }
+  const both = { ...point, second: { ...point, activationDay: 2 }, day: 2, phase: 'morning', recovery: null }
+  expect(purchaseFunding(both, 2000).transfer).toEqual({ reverse: false, amount: 1000 })
+  expect(businessStopped(both, 2000)).toBe(false)
+  both.maintenanceDebt = 1
+  expect(purchaseFunding(both, 2000).transfer).toEqual({ reverse: true, amount: 1000 })
+  both.second.maintenanceDebt = 1
+  expect(purchaseFunding(both, 2000)).toEqual({ transfer: null, available: 1000 })
+  expect(businessStopped(both, 2000)).toBe(true)
+  expect(businessStopped(both, 2000, true)).toBe(false)
+  expect(businessStopped({ ...both, cashBalance: 2000 }, 2000)).toBe(false)
+})
+
+it('П119. Восстановление магазина с долгом и продажей 100 единиц', () => {
+  const game = store([])
+  // После перехода 5 500 ₽. На восьмой вечер останется долг 100 ₽.
+  for (let d = 3; d <= 10; d++) {
+    if (d !== 3) nextNetwork(game)
+    tradeDay(game)
+  }
+  expect(game.snapshot()).toMatchObject({ bankrupt: true, maintenanceDebt: 10000 })
+  game.command('aid', { name: 'accept_consignment' })
+  const items = game.snapshot().recovery!.items
+  expect(items.map(i => i.quantity)).toEqual([11, 16, 12, 9, 15, 9, 8, 8, 6, 6])
+  nextNetwork(game, items.map(i => visit('aid_' + i.productId, [[i.productId, i.quantity]])))
+  tradeDay(game)
+  expect(game.period(11, 11)).toMatchObject({ revenue: 808500, supplierPayments: 544500,
+    costOfGoodsSold: 544500, grossProfit: 264000, paid: 10000, accrued: 0, verified: true })
+  expect(game.snapshot()).toMatchObject({ cashBalance: 254000, recovery: null, dailyMaintenance: 70000 })
+  expect(game.snapshot().stock.find(i => i.id === 'water')?.retailPrice).toBe(3400)
+  for (let days = 1; days <= 3; days++) {
+    nextNetwork(game)
+    tradeDay(game)
+    expect(game.snapshot().regularDays).toBe(days)
+  }
+})
+
+it('П69, П71–П73. Получатель второй, цена и выплата только в его кассе, возврат после перезапуска', () => {
+  const game = depletedNetwork()
+  expect(game.command('missing', { name: 'accept_consignment' }).status).toBe('refused')
+  const take = { name: 'accept_consignment', storeId: SECOND } as const
+  const received = game.command('help', take)
+  expect(received.status).toBe('accepted')
+  expect(game.command('help', take)).toEqual(received)
+  expect(game.command('repeat', { ...take, storeId: FIRST }).status).toBe('refused')
+  expect(game.snapshot().recovery!.items.map(i => i.quantity)).toEqual([19, 29, 21, 15, 27, 16, 15, 15, 11, 12])
+  nextNetwork(game)
+  function price(storeId: string, price: number) {
+    return game.command('milk_' + storeId + price, { name: 'set_consignment_price', storeId, productId: 'milk', price })
+  }
+  expect(price(FIRST, 8100).status).toBe('refused')
+  expect(price(SECOND, 8099).status).toBe('refused')
+  expect(price(SECOND, 8100).status).toBe('accepted')
+  expect(price(SECOND, 9900).status).toBe('accepted')
+  expect(price(SECOND, 9901).status).toBe('refused')
+  tradeDay(game)
+  const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  expect(copy.snapshot()).toMatchObject({ accrued: 0, recovery: { grace: 1, storeId: SECOND } })
+  nextNetwork(copy)
+  tradeDay(copy)
+  expect(copy.snapshot()).toMatchObject({ accrued: 0, recovery: { grace: 0, idleDays: 2 } })
+  nextNetwork(copy, [visit('none', [['milk', 1]]), { ...visit('sold', [['milk', 1]]), storeId: SECOND }])
+  tradeDay(copy)
+  expect(copy.period(23, 23)).toMatchObject({ verified: true, accrued: 140000, stores: [
+    { revenue: 0, supplierPayments: 0, debt: 70000 }, { revenue: 9900, supplierPayments: 6000, debt: 66100 },
+  ] })
+  expect(copy.command('back', { name: 'return_consignment' }).status).toBe('accepted')
+  const returned = copy.dayEntries(23).find(e => e.type === 'consignment_returned')
+  if (returned?.type !== 'consignment_returned') throw new Error('Нет документа возврата')
+  expect(returned.storeId).toBe(SECOND)
+  expect(returned.items.reduce((sum, i) => sum + i.quantity, 0)).toBe(179)
+  expect(copy.command('too_soon', take).status).toBe('refused')
+  expect(copy.command('wait', { name: 'wait_for_morning' }, {
+    plan: [], random: [], offers: firstDayOffers(copy.snapshot().stock),
+  }).status).toBe('accepted')
+  expect(copy.command('help_again', { ...take, storeId: FIRST }).status).toBe('accepted')
+  expect(copy.snapshot()).toMatchObject({ day: 24, recovery: { storeId: FIRST, grace: 0 }, personalBalance: 100000 })
+  expect(copy.reconciliation().ok).toBe(true)
+})
+
+it('П123. Граница до копейки, общий капитал без требования равных касс и отдельное условие долга', () => {
+  for (const [stage, target] of [['store', 150000], ['network', 300000]] as const) {
+    expect(recoveryReady(stage, target - 1, target - 1, 0, false)).toBe(false)
+    expect(recoveryReady(stage, target, target, 0, false)).toBe(true)
+    expect(recoveryReady(stage, target, target + 1, 1, false)).toBe(false)
+  }
+})
+
+it('П121–П122. При одинаковых продажах третий день меняет долг и результат восстановления', () => {
+  const initial = depletedNetwork().progress().day
+  // Контрольное начальное состояние для сравнения двух сроков погашения долга.
+  initial.maintenanceDebt = kopecks(70000)
+  initial.second!.maintenanceDebt = kopecks(70000)
+  function scenario(days: number) {
+    let tx = new Transaction(initial, 'help')
+    execute(tx, { name: 'accept_consignment', storeId: FIRST })
+    const reserve: Partial<Record<ProductId, number>> = { water: 19, yogurt: 15, cheese: 12, tea: 1, milk: 2 }
+    for (let d = 1; d <= days; d++) {
+      tx = new Transaction(tx.day, 'morning_' + d)
+      execute(tx, { name: 'next_morning' }, { plan: [], random: [], offers: firstDayOffers(tx.day.stock) })
+      execute(tx, { name: 'start_trading' })
+      if (d === 1 || d === days) {
+        for (const i of tx.day.recovery!.items) {
+          const n = i.quantity - (d === 1 ? reserve[i.productId] ?? 0 : 0)
+          if (n) checkout(tx, visit('sale_' + d + i.productId, [[i.productId, n]]))
+        }
+      }
+      execute(tx, { name: 'finish_trading' })
+      if (d === 1) {
+        tx = new Transaction(tx.day, 'share')
+        execute(tx, { name: 'transfer_money', fromStoreId: FIRST, toStoreId: SECOND,
+          amount: 100000, expectedRevision: tx.day.revision - 1 })
+        expect(snapshot(tx.day)).toMatchObject({ cashBalance: 180000, netAssets: 210000,
+          second: { cashBalance: 100000, maintenanceDebt: 70000 } })
+      }
+    }
+    return snapshot(tx.day)
+  }
+  expect(scenario(2)).toMatchObject({ recovery: null, cashBalance: 308500, netAssets: 338500,
+    second: { cashBalance: 30000, maintenanceDebt: 0 } })
+  expect(scenario(3)).toMatchObject({ recovery: { grace: 0 }, accrued: 140000, cashBalance: 238500,
+    netAssets: 198500, second: { cashBalance: 0, maintenanceDebt: 40000 } })
+})
 
 it('П65–П66, П117–П118. Границы, долг, повторное подтверждение и вечер без продаж', () => {
   const game = openNetwork(networkEvening())

@@ -34,7 +34,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
   if (state.recovery) {
     const { id, batchId, items, ...terms } = state.recovery
     await db.table('recoveries').put({ gameId, id, ...terms, batchId, activeGameId: gameId })
-    await db.table('recoveryBatches').put({ gameId, id: batchId, items, recoveryId: id,
+    await db.table('recoveryBatches').put({ gameId, id: batchId, items, recoveryId: id, storeId: terms.storeId,
       ...(items.some(i => i.quantity) ? { activeGameId: gameId } : {}) })
   } else if (previous?.day.recovery) {
     const { id, batchId } = previous.day.recovery

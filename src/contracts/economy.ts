@@ -139,8 +139,8 @@ function action(value: unknown): value is PlayerAction {
     case 'set_game_speed':
       return fields(value, 'speed') && (value.speed === 1 || value.speed === 2 || value.speed === 5)
     case 'set_consignment_price':
-      return fields(value, 'productId', 'price') && product(value.productId) && isMoney(value.price)
-    case 'accept_consignment':
+      return fields(value, 'storeId', 'productId', 'price') && product(value.productId) && isMoney(value.price)
+    case 'accept_consignment': return fields(value, 'storeId')
     case 'return_consignment':
     case 'wait_for_morning':
     case 'next_morning':

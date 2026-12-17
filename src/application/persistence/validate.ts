@@ -1,3 +1,4 @@
+import { batchQuantity, recoveryStage } from '@shared/recovery'
 import { MINIMUM, SECOND } from '@shared/network'
 import { storeRoutes } from '@domain/customers/store-routes'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
@@ -56,10 +57,12 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
     'Ошибка накопленного результата или срока льготы.')
   const recovery = day.recovery
   if (recovery) {
-    intact(recovery.id && recovery.batchId && natural(recovery.grace) && recovery.grace <= 2 &&
+    const stage = recoveryStage(store, !!network)
+    intact((recovery.storeId === undefined || recovery.storeId === day.storeId ||
+      (network && recovery.storeId === SECOND)) && recovery.id && recovery.batchId && natural(recovery.grace) && recovery.grace <= 2 &&
       natural(recovery.eligibleDay) && natural(recovery.idleDays) && typeof recovery.soldToday === 'boolean' &&
       recovery.items.length === catalog.length && catalog.every(product => recovery.items.some(i =>
-        i.productId === product.id && natural(i.quantity) && i.quantity <= 10 &&
+        i.productId === product.id && natural(i.quantity) && i.quantity <= (recovery.storeId ? batchQuantity(product.id, stage) : 10) &&
         i.payout === product.basePurchasePrice && natural(i.price) && i.price >= i.payout &&
         i.price * 10 >= product.initialRetailPrice * 9 && i.price * 10 <= product.initialRetailPrice * 11)),
     'Нарушена целостность партии под реализацию.')

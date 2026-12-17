@@ -1,3 +1,4 @@
+import { businessStopped, type RecoveryStage } from '@shared/recovery'
 import type { BatchItem, CartItem, Phase, Recovery, Speed } from '@shared/economy'
 import { kopecks, type MoneyKopecks } from '@shared/money'
 import type { StockPosition } from '@domain/inventory/stock'
@@ -15,7 +16,7 @@ type Document =
   | { type: 'initial_capital', amount: MoneyKopecks }
   | ({ type: 'purchase', supplyId: string, purchaseGroupId: string } & Supply)
   | ({ type: 'sale', receiptId: string, visit: Sale['visit'] } & Sale['receipt'])
-  | { type: 'consignment_received' | 'consignment_returned', batchId: string, items: BatchItem[] }
+  | { type: 'consignment_received' | 'consignment_returned', batchId: string, items: BatchItem[], stage?: RecoveryStage }
   | { type: 'supplier_payment', batchId: string, receiptId: string, amount: MoneyKopecks }
   | { type: 'maintenance_accrual', article: keyof typeof TARIFF, amount: MoneyKopecks, waived?: number }
   | { type: 'maintenance_payment', amount: MoneyKopecks }
@@ -94,10 +95,10 @@ export function minimumPurchase(day: Day) {
 
 export function snapshot(day: Day) {
   const all = day.second ? [day, day.second] : [day]
-  const empty = all.every(point => point.stock.every(item => !item.quantity)) && !day.recovery?.items.some(i => i.quantity)
   const netAssets = all.reduce((n, point) => n + point.cashBalance - point.maintenanceDebt +
     point.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0), 0)
-  const bankrupt = empty && all.every(point => point.cashBalance < minimumPurchase(day))
+  // Подтверждённая закупка попадает в запас в той же транзакции. Корзины поставками не считаются.
+  const bankrupt = businessStopped(day, minimumPurchase(day))
   const totals = financials(day)
   const upgrade = upgradeProgress(day, day.priorProfit + totals.operatingProfit)
   return { ...day, ...totals, isStore: isStore(day), upgrade,

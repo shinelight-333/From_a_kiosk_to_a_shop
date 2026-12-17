@@ -17,8 +17,9 @@ export type PlayerAction =
   | { name: 'purchase_products', storeId?: string, items: CartItem[], confirmLoss?: boolean }
   | { name: 'set_retail_price', storeId?: string, productId: ProductId, price: number, confirmLoss?: boolean }
   | { name: 'reset_retail_price', storeId?: string, productId: ProductId, confirmLoss?: boolean }
-  | { name: 'next_morning' | 'wait_for_morning' | 'accept_consignment' | 'return_consignment' }
-  | { name: 'set_consignment_price', productId: ProductId, price: number }
+  | { name: 'next_morning' | 'wait_for_morning' | 'return_consignment' }
+  | { name: 'accept_consignment', storeId?: string }
+  | { name: 'set_consignment_price', storeId?: string, productId: ProductId, price: number }
   | { name: 'start_trading' }
   | { name: 'pause_trading' }
   | { name: 'resume_trading' }
@@ -75,6 +76,7 @@ export interface BatchItem {
 }
 
 export interface Recovery {
+  storeId?: string
   id: string
   batchId: string
   items: BatchItem[]

@@ -154,6 +154,13 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           {snapshot.recovery && <small>Свой запас + под реализацию</small>}
           <Goal stocked={stocked} />
           {notice && <small role="status">{notice}</small>}
+          {!stocked && cashBalance >= 2000 && cashBalance < 3000 && <button className={styles.secondary}
+            disabled={disabled} onClick={() => {
+              if (snapshot.cart.some(i => i.productId === 'water')) return open()
+              command({ name: 'update_purchase_cart', items: [...snapshot.cart,
+                { productId: 'water', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 2000 }] },
+              result => { if (result.status === 'accepted') open() })
+            }}>{snapshot.cart.some(i => i.productId === 'water') ? 'Вода в корзине · открыть' : 'В корзину · вода за 20 ₽'}</button>}
           <div className={styles.buttons}>
             <button className={stocked ? styles.secondary : styles.action} disabled={disabled} onClick={() => open()}>
               Закупить товары

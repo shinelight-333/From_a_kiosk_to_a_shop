@@ -1,3 +1,5 @@
+import { batchQuantity, recoveryReady, recoveryStage, type RecoveryStage } from '@shared/recovery'
+import { CATALOG } from '@domain/catalog'
 import { FIRST, INVESTMENT, MINIMUM, OPENING, PROFIT_TARGET, SECOND, START_TRANSFER } from '@shared/network'
 import type { ProductId } from '@shared/product'
 import { kopecks } from '@shared/money'
@@ -17,8 +19,10 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   const issues = new Set<string>()
   let personal = 0, capital = 0, receipts = 0, sequence = 0
   let purchases = 0, revenue = 0, costOfGoodsSold = 0, accrued = 0, paid = 0, withdrawn = 0
-  const consigned = new Map<ProductId, { quantity: number, payout: number }>()
-  let batchId = ''
+  const consigned = new Map<ProductId, { quantity: number, payout: number, price: number }>()
+  let batchId = '', batchStore = ''
+  let batchStage: RecoveryStage | undefined
+  let eligibleDay = 0, idleDays = 0, soldToday = false
   let due: { id: string, amount: number } | null = null
   let supplierPayments = 0, invested = 0
   let storeOpeningDay: number | undefined
@@ -68,13 +72,34 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
       visits.add(entry.visit.id)
     }
     if (due && entry.type !== 'supplier_payment') issues.add('missing_payment')
-    if (entry.type === 'day_closed') closedDay = entry.day
+    if (entry.type === 'day_closed') {
+      closedDay = entry.day
+      if (recovering) {
+        idleDays = soldToday ? 0 : idleDays + 1
+        soldToday = false
+      }
+    }
     if (entry.type === 'store_upgraded') {
       if (opened || entry.day !== storeOpeningDay || entry.phase !== 'morning' ||
         entry.investmentDay !== entry.day - 1) issues.add('activation')
       opened = true
     }
+    if (entry.type === 'consignment_price_changed') {
+      const product = CATALOG.find(i => i.id === entry.productId)
+      const item = product && consigned.get(product.id)
+      if (!product || !item?.quantity || entry.storeId !== batchStore || entry.phase !== 'morning' ||
+        item.price !== entry.before || !Number.isSafeInteger(entry.after) || entry.after < item.payout ||
+        entry.after * 10 < product.initialRetailPrice * 9 || entry.after * 10 > product.initialRetailPrice * 11) {
+        issues.add('batch_price')
+      } else item.price = entry.after
+    }
     if (entry.type === 'recovery_completed') {
+      const total = balances()
+      const net = total.cash - total.debt + total.stock.reduce((sum, i) => sum + i.cost, 0)
+      if (!recovering || Array.from(consigned.values()).some(i => i.quantity) ||
+        (batchStage && !recoveryReady(batchStage, net, total.cash, total.debt, total.stock.some(i => i.quantity)))) {
+        issues.add('recovery')
+      }
       recovering = false
       regularDays = 0
       grace = 0
@@ -94,7 +119,17 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         cash += entry.amount
         capital += entry.amount
         break
-      case 'consignment_received':
+      case 'consignment_received': {
+        const stage = recoveryStage(opened, !!networkDay && entry.day >= networkDay)
+        const catalog = CATALOG.filter(p => opened || p.availableFromStage === 'kiosk')
+        if ((entry.stage !== undefined && entry.stage !== stage) || catalog.length !== entry.items.length ||
+          (entry.stage === undefined && branch)) issues.add('batch')
+        if (entry.phase === 'trading' || entry.day < eligibleDay) issues.add('batch')
+        batchStage = entry.stage
+        batchStore = entry.storeId
+        eligibleDay = entry.day
+        idleDays = 0
+        soldToday = false
         if (Array.from(consigned.values()).some(i => i.quantity) || documents.has(entry.batchId)) issues.add('batch')
         batchId = entry.batchId
         documents.add(batchId)
@@ -105,21 +140,27 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         }
         consigned.clear()
         for (const i of entry.items) {
-          if (consigned.has(i.productId) || i.quantity !== 10 || i.payout <= 0) issues.add('batch')
-          consigned.set(i.productId, { quantity: i.quantity, payout: i.payout })
+          const product = catalog.find(p => p.id === i.productId)
+          // У старых поставок без отметки стадии было по десять единиц каждого товара.
+          if (!product || consigned.has(i.productId) || i.quantity !== (entry.stage ? batchQuantity(i.productId, stage) : 10) ||
+            i.payout !== product.basePurchasePrice || i.price !== product.initialRetailPrice) issues.add('batch')
+          consigned.set(i.productId, { quantity: i.quantity, payout: i.payout, price: i.price })
         }
         break
+      }
       case 'consignment_returned':
-        if (entry.batchId !== batchId) issues.add('batch')
+        if (entry.batchId !== batchId || entry.storeId !== batchStore || !entry.items.length ||
+          entry.phase === 'trading' || (batchStage && entry.phase === 'morning' && purchasedDay === entry.day)) issues.add('batch')
+        eligibleDay = entry.day + 1
         for (const i of entry.items) {
           const item = consigned.get(i.productId)
-          if (!item || item.quantity !== i.quantity || i.quantity <= 0) issues.add('return')
+          if (!item || item.quantity !== i.quantity || item.payout !== i.payout || item.price !== i.price || i.quantity <= 0) issues.add('return')
           else item.quantity = 0
         }
         if (Array.from(consigned.values()).some(i => i.quantity)) issues.add('return')
         break
       case 'supplier_payment':
-        if (!due || due.id !== entry.receiptId || entry.amount !== due.amount ||
+        if (entry.storeId !== batchStore || !due || due.id !== entry.receiptId || entry.amount !== due.amount ||
           entry.batchId !== batchId) issues.add('supplier_payment')
         cash -= entry.amount
         if (inPeriod) supplierPayments += entry.amount
@@ -134,10 +175,12 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         for (const row of entry.items) {
           if ('allocations' in row && row.allocations[0]?.source === 'consignment') {
             const batch = consigned.get(row.productId)
-            if (!batch || row.allocations[0].batchId !== batchId || batch.quantity !== row.quantityBefore ||
+            if (!batch || entry.storeId !== batchStore || row.retailUnitPrice !== batch.price ||
+              row.allocations[0].batchId !== batchId || batch.quantity !== row.quantityBefore ||
               row.quantity < 1 || row.quantity > batch.quantity || row.costOfGoodsSold !== batch.payout * row.quantity ||
               row.revenue !== row.retailUnitPrice * row.quantity || row.revenue < row.costOfGoodsSold ||
               batch.quantity - row.quantity !== row.quantityAfter) issues.add('batch_sale')
+            soldToday = true
             if (batch) batch.quantity -= row.quantity
             payment += row.revenue
             payout += row.costOfGoodsSold
@@ -288,7 +331,8 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
       stock: Array.from(point.stock, ([productId, item]) => ({ productId, ...item })) })), revenue, purchases, costOfGoodsSold, grossProfit,
     accrued, paid, withdrawn, invested, storeOpeningDay, opened, operatingProfit: grossProfit - accrued,
     firstIssue: issues.size ? candidateSequence : null,
-    sequence, capital, receipts, supplierPayments, consigned: Array.from(consigned, ([productId, i]) =>
+    sequence, capital, receipts, supplierPayments, batchStore, batchId, recovering, eligibleDay, idleDays, soldToday,
+    consigned: Array.from(consigned, ([productId, i]) =>
       ({ productId, ...i })), grace, regularDays, issues: [...issues] }
 }
 
@@ -322,8 +366,13 @@ export function reconcile(day: Day, entries: readonly Entry[]) {
     day.costOfGoodsSold !== cost || day.priorProfit + revenue - cost - accrued !== result.operatingProfit) {
     issues.push('profit')
   }
-  if (day.recovery?.items.some(i => i.quantity !==
-    (result.consigned.find(row => row.productId === i.productId)?.quantity ?? 0))) issues.push('recovery')
+  const batch = day.recovery
+  if (result.recovering !== !!batch || (batch && (batch.batchId !== result.batchId ||
+    batch.eligibleDay !== result.eligibleDay || batch.idleDays !== result.idleDays ||
+    batch.soldToday !== result.soldToday || (batch.storeId ?? FIRST) !== result.batchStore || batch.items.some(i => {
+      const row = result.consigned.find(item => item.productId === i.productId)
+      return !row || i.quantity !== row.quantity || i.payout !== row.payout || i.price !== row.price
+    })))) issues.push('recovery')
   if (result.grace !== (day.recovery?.grace ?? 0) || result.regularDays !== day.regularDays ||
     result.consigned.some(i => (day.recovery?.items.find(s => s.productId === i.productId)?.quantity ?? 0)
       !== i.quantity)) issues.push('recovery')

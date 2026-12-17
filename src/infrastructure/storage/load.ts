@@ -113,9 +113,9 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
     const terms = await db.table('recoveries').get([gameId, game.business.recoveryId])
     check(terms?.activeGameId === gameId, 'Не удалось найти условия восстановления.')
     const batch = await db.table('recoveryBatches').get([gameId, terms.batchId])
-    check(batch?.recoveryId === terms.id, 'Не найден остаток партии.')
+    check(batch?.recoveryId === terms.id && batch.storeId === terms.storeId, 'Не найден остаток партии.')
     const { id, batchId, grace, idleDays, soldToday, eligibleDay } = terms
-    recovery = { id, batchId, grace, idleDays, soldToday, eligibleDay, items: batch.items }
+    recovery = { ...(terms.storeId !== undefined ? { storeId: terms.storeId } : {}), id, batchId, grace, idleDays, soldToday, eligibleDay, items: batch.items }
   }
   check(last?.sequence === game.lastOperationSequence &&
     Math.max(last.eventSequence, event?.eventSequence ?? 0) === game.lastEventSequence,
