@@ -9,10 +9,11 @@ export function dailySummaries(entries: readonly Entry[]) {
   let cash = 0, debt = 0
   function begin(e: Entry) {
     return {
-      summaryVersion: 2, day: e.day, storeId: e.storeId, throughEventSequence: e.eventSequence,
+      summaryVersion: 3, day: e.day, storeId: e.storeId, throughEventSequence: e.eventSequence,
       openingCash: cash, closingCash: cash, openingDebt: debt, closingDebt: debt,
       revenue: 0, purchasePayments: 0, costOfGoodsSold: 0, grossProfit: 0, operatingProfit: 0,
       maintenanceAccrued: 0, maintenancePaid: 0, supplierPayments: 0, withdrawals: 0, investments: 0,
+      incomingTransfer: 0, outgoingTransfer: 0,
       visitors: 0, paidReceipts: 0, soldQuantity: 0, openingStock: inventory(), closingStock: inventory(),
       productTotals: {} as Partial<Record<ProductId, { sold: number, bought: number, revenue: number, cost: number }>>,
     }
@@ -39,6 +40,8 @@ export function dailySummaries(entries: readonly Entry[]) {
     cash += e.cashDelta
     debt += e.debtDelta
     switch (e.type) {
+      case 'opening_transfer_in': row.incomingTransfer += e.amount; break
+      case 'opening_transfer_out': row.outgoingTransfer += e.amount; break
       case 'initial_capital': row.openingCash = cash; break
       case 'development_investment': row.investments += e.amount; break
       case 'withdrawal': row.withdrawals += e.amount; break
@@ -71,8 +74,8 @@ export function dailySummaries(entries: readonly Entry[]) {
           continue
         }
       } else totals.bought += i.quantity
-      item.quantity = i.quantityAfter
-      item.cost = i.costAfter
+      item.quantity += i.quantityAfter - i.quantityBefore
+      item.cost += i.costAfter - i.costBefore
     }
   }
   finish()

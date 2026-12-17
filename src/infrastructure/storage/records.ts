@@ -1,3 +1,4 @@
+import { OPENING, SECOND } from '@shared/network'
 import { isStore } from '@domain/development/store-upgrade'
 import Dexie from 'dexie'
 import { arrivalTime } from '@shared/economy'
@@ -45,11 +46,14 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     id: gameId, schemaVersion: 1, rulesVersion: '1.0.0', status: 'active', savedAt,
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
-    player: { personalBalance }, business: { stage: isStore(state) ? 'store' : 'kiosk', recoveryId: state.recovery?.id, regularDays: state.regularDays },
+    player: { personalBalance }, business: { stage: state.second ? 'network' : isStore(state) ? 'store' : 'kiosk', recoveryId: state.recovery?.id, regularDays: state.regularDays },
   })
   await db.table('stores').put({ gameId, id: storeId, status: 'active', cashBalance,
     maintenanceDebt, paidReceiptCount, supplyCount })
-  await db.table('storeDayStates').put({ ...scope, ...(delta.summary ? { summary: delta.summary } : {}), revenue, accrued, costOfGoodsSold, nextVisit, closed,
+  await db.table('storeDayStates').put({ ...scope, isTradingDay: phase !== 'morning',
+    ...(delta.summary ? { summary: delta.stores?.[0] ?? delta.summary } : {}),
+    ...(delta.stores ? { networkSummary: delta.summary } : {}),
+    revenue, accrued, costOfGoodsSold, nextVisit, closed,
     purchasedToday: state.purchasedToday, priorProfit: state.priorProfit })
   if (!previous || delta.morning || JSON.stringify(previous.day.cart) !== JSON.stringify(cart)) {
     await db.table('purchaseCarts').put({ ...scope, items: cart })
@@ -58,6 +62,27 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     const old = previous?.day.stock.find(row => row.id === item.id)
     if (old && JSON.stringify(old) === JSON.stringify(item)) continue
     await db.table('stockPositions').put({ gameId, storeId, productId: item.id, ...item })
+  }
+  if (state.second) {
+    const other = state.second
+    const active = day >= other.activationDay
+    await db.table('storeDayStates').put({ gameId, day, storeId: SECOND, isTradingDay: active && phase !== 'morning',
+      purchasedToday: other.purchasedToday, ...(delta.stores ? { summary: delta.stores[1] } : {}) })
+    await db.table('stores').put({ gameId, id: SECOND, status: active ? 'active' : 'pending',
+      cashBalance: other.cashBalance, maintenanceDebt: other.maintenanceDebt, purchasedToday: other.purchasedToday })
+    if (!previous?.day.second || delta.morning || JSON.stringify(previous.day.second.cart) !== JSON.stringify(other.cart)) {
+      await db.table('purchaseCarts').put({ gameId, day, storeId: SECOND, items: other.cart })
+    }
+    for (const item of other.stock) {
+      const old = previous?.day.second?.stock.find(i => i.id === item.id)
+      if (!old || JSON.stringify(item) !== JSON.stringify(old)) {
+        await db.table('stockPositions').put({ gameId, storeId: SECOND, productId: item.id, ...item })
+      }
+    }
+    if (delta.morning && day === other.activationDay) {
+      const count = await db.table('expansions').update([gameId, OPENING], { status: 'active', pendingGameId: undefined })
+      if (!count) throw new SaveError('corrupt', 'Не найдено открытие сети.')
+    }
   }
   for (const goal of achievements.slice(previous?.day.achievements.length ?? 0)) {
     await db.table('achievements').add({ gameId, achievementCode: goal.code, ...goal })
@@ -71,11 +96,22 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
       await db.table('operations').add(entry)
       if ('items' in entry) {
         await db.table('operationProducts').bulkAdd([...new Set(entry.items.map(item => item.productId))].map(productId => ({
-          ...scope, productId, sequence: entry.sequence,
+          ...scope, storeId: entry.storeId, productId, sequence: entry.sequence,
         })))
       }
     } else await db.table('gameEvents').add(entry)
-    if (entry.type === 'development_investment') {
+    if (entry.type === 'network_created') {
+      const [investment, outgoing, incoming] = entries
+      if (investment?.type !== 'development_investment' || outgoing?.type !== 'opening_transfer_out' ||
+        incoming?.type !== 'opening_transfer_in') throw new SaveError('corrupt', 'Неполная оплата открытия сети.')
+      await db.table('expansions').add({ gameId, id: entry.expansionId, type: OPENING,
+        sourceStoreId: storeId, targetStoreId: SECOND, confirmationDay: day, activationDay: entry.activationDay,
+        investmentAmount: investment.amount, investmentOperationId: investment.id, transferId: entry.transferId,
+        copyPrices: entry.copyPrices, eventId: entry.id, status: 'pending', pendingGameId: gameId })
+      await db.table('transfers').add({ gameId, id: entry.transferId, day, fromStoreId: storeId, toStoreId: SECOND,
+        expansionId: entry.expansionId, amount: incoming.amount, outgoingId: outgoing.id, incomingId: incoming.id })
+    }
+    if (entry.type === 'development_investment' && !entry.expansionId) {
       await db.table('expansions').add({ gameId, id: 'upgrade_to_store', type: 'upgrade_to_store',
         sourceStoreId: storeId, targetStoreId: storeId, confirmationDay: day, activationDay: entry.activationDay,
         investmentAmount: entry.amount, investmentOperationId: entry.id, status: 'pending', pendingGameId: gameId })
@@ -104,9 +140,13 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
       await db.table('receipts').add({ ...entry, id: entry.receiptId, operationId: entry.id, visitId: entry.visit.id })
     }
     if (entry.type === 'day_closed') {
-      await db.table('dailySettlements').add({ ...scope, accruedAmount: accrued, closingDebt: maintenanceDebt,
-        paidAmount: entries.find(row => row.type === 'maintenance_payment')?.amount ?? 0,
-        operationIds: command?.result.operationIds })
+      for (const point of state.second ? [state, state.second] : [state]) {
+        const operations = entries.filter(row => row.storeId === point.storeId && 'sequence' in row)
+        await db.table('dailySettlements').add({ ...scope, storeId: point.storeId,
+          accruedAmount: operations.reduce((n, row) => n + (row.type === 'maintenance_accrual' ? row.amount : 0), 0),
+          closingDebt: point.maintenanceDebt, paidAmount: operations.find(row => row.type === 'maintenance_payment')?.amount ?? 0,
+          operationIds: operations.map(row => row.id) })
+      }
     }
   }
 }
@@ -122,7 +162,7 @@ async function writePlan(db: Dexie, { day, plan, random }: Pick<SavedGame, 'day'
   await db.table('randomStates').bulkPut(random.map(row => ({ gameId, ...row })))
   await db.table('supplierOffers').bulkAdd(day.offers.map(row => ({ gameId, day: day.day, ...row })))
   await db.table('customerVisits').bulkAdd(plan.map((row,index) => ({
-    ...row, gameId, storeId, day: day.day, arrivalTimeMs: arrivalTime(plan,index),
+    ...row, gameId, storeId: row.storeId ?? storeId, day: day.day, arrivalTimeMs: arrivalTime(plan,index),
   })))
 }
 

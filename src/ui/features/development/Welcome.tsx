@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
+import { SECOND, starterOrder } from '@shared/network'
 import { names } from '@shared/hall'
 import { Popup } from '../overview/Trading'
 import { money, type Play } from '../overview/play'
@@ -13,7 +14,8 @@ export function Welcome({ game, command, disabled, close, catalog }: Pick<Play, 
   const [pending, lock] = useState(false)
   const [failed, notify] = useState(false)
   const sending = useRef(false)
-  const items = recommendation.map(([productId, quantity]) => {
+  const second = game.storeId === SECOND
+  const items = (second ? starterOrder : recommendation).map(([productId, quantity]) => {
     const offer = game.offers.find(o => o.productId === productId && o.supplierId === 'city_warehouse')!
     return { productId, quantity, supplierId: offer.supplierId, expectedUnitPrice: offer.unitPrice }
   })
@@ -29,13 +31,15 @@ export function Welcome({ game, command, disabled, close, catalog }: Pick<Play, 
       else notify(true)
     })
   }
-  return <Popup title="Магазин открыт" close={close} busy={pending} cancel="Осмотреть зал">
+  return <Popup title={second ? 'Магазин № 2 открыт' : 'Магазин открыт'} close={close} busy={pending} cancel="Осмотреть зал">
+    {second ? <p>В кассе {money(game.cashBalance)}. Все десять полок пусты. Цены {game.second?.copyPrices ?
+      'скопированы из первого магазина' : 'начальные'}. Содержание двух магазинов — 1&nbsp;400&nbsp;₽ в день.</p> : <>
     <p>Пять отделов и два кассовых места. Запасы и цены ларька сохранились. Содержание — 700&nbsp;₽ в день.</p>
-    <h3>Четыре новые полки пока пусты</h3>
+    <h3>Четыре новые полки пока пусты</h3></>}
     <p>Рекомендуемая закупка на городском складе</p>
     {items.map(i => <div className={s.row} key={i.productId}>{names[i.productId]} × {i.quantity}
       <b>{money(i.quantity * i.expectedUnitPrice)}</b></div>)}
-    <div className={s.row}>Всего 34 шт.<b>{money(total)}</b></div>
+    <div className={s.row}>Всего {items.reduce((n, i) => n + i.quantity, 0)} шт.<b>{money(total)}</b></div>
     <div className={s.row}>После покупки<b>{money(game.cashBalance - total)}</b></div>
     <small>Корзину можно изменить. Деньги спишутся только при покупке.</small>
     {failed && <p role="alert">Не удалось добавить товары. Откройте каталог и проверьте корзину.</p>}

@@ -149,7 +149,8 @@ function Journal({ game, initial, read, close }: {
   return <Sheet title="Журнал" close={close} wide>
     <div className={s.body}>
       <div className={s.line}>
-        <b>{game.storeOpeningDay && game.storeOpeningDay <= filter.end ? 'Магазин' : 'Ларёк'} · {days(filter)}</b>
+        <b>{game.second && game.second.activationDay - 1 <= filter.end ? 'Сеть' :
+          game.storeOpeningDay && game.storeOpeningDay <= filter.end ? 'Магазин' : 'Ларёк'} · {days(filter)}</b>
         <button className={s.main} onClick={() => verify({ start: filter.start, end: filter.end, through: filter.through })}>
           {filter.start === filter.end ? 'Сверить весь день' : 'Сверить период'}</button>
       </div>

@@ -117,7 +117,8 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       tx = new Transaction(current, commandId)
       if (current.phase === 'morning' && action.name === 'purchase_products' &&
         !['unavailable_product', 'duplicate_product', 'invalid_quantity', 'empty_cart'].includes(refusal.code)) {
-        tx.day.cart = action.items
+        const point = action.storeId === tx.day.second?.storeId && tx.day.second ? tx.day.second : tx.day
+        if (!['wrong_store', 'wrong_phase'].includes(refusal.code)) point.cart = action.items
       }
       tx.event({ type: 'command_refused', reason: refusal.code, details: refusal.details })
     }
@@ -191,7 +192,11 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     progress: (): Progress => structuredClone({ day: current, plan: visits, nextVisit, closed }),
     delta: (after: number, id?: string): Delta => structuredClone({
       day: current, nextVisit, closed, entries: history.slice(after),
-      ...(current.phase === 'evening' ? { summary: dailySummaries(history).get(current.day) } : {}),
+      ...(current.phase === 'evening' ? {
+        summary: dailySummaries(history).get(current.day),
+        ...(current.second ? { stores: [current, current.second].map(point =>
+          dailySummaries(history.filter(e => e.storeId === point.storeId)).get(current.day)) } : {}),
+      } : {}),
       command: id ? commands.get(id) ?? null : null,
     }),
     snapshot: () => structuredClone(snapshot(current)),

@@ -1,3 +1,4 @@
+import { MINIMUM, SECOND } from '@shared/network'
 import { storeRoutes } from '@domain/customers/store-routes'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { snapshot } from '../journal/ledger'
@@ -28,14 +29,28 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
   'Нарушены денежные суммы или счётчики операций.')
   const store = snapshot(day).isStore
   const catalog = store ? CATALOG : CATALOG.filter(row => row.availableFromStage === 'kiosk')
-  intact(day.stock.length === catalog.length, 'Не удалось восстановить все полки.')
-  for (const product of catalog) {
-    const row = day.stock.find(item => item.id === product.id)
-    intact(row && row.basePurchasePrice === product.basePurchasePrice && row.name === product.name &&
-      row.unit === product.unit && row.initialRetailPrice === product.initialRetailPrice && natural(row.quantity)
-      && natural(row.ownedTotalCost) && (row.quantity || row.ownedTotalCost === 0)
-      && natural(row.retailPrice) && row.retailPrice >= product.basePurchasePrice * 0.8
-      && row.retailPrice <= product.basePurchasePrice * 2, 'Проверьте остаток и цену товара «' + product.name + '».')
+  const other = day.second
+  const network = other && day.day >= other.activationDay
+  if (other) {
+    intact(store && other.storeId === SECOND && natural(other.activationDay) && natural(other.cashBalance) &&
+      natural(other.maintenanceDebt) && natural(other.transfer) && other.transfer >= MINIMUM &&
+      typeof other.copyPrices === 'boolean' && (network || (day.phase === 'evening' &&
+        day.day + 1 === other.activationDay && other.cashBalance <= other.transfer && !other.maintenanceDebt &&
+        !other.purchasedToday && !other.cart.length && other.stock.every(i => !i.quantity &&
+          i.retailPrice === (other.copyPrices ? day.stock.find(p => p.id === i.id)?.retailPrice : i.initialRetailPrice)))),
+    'Не удалось восстановить вторую точку.')
+  }
+  for (const point of other ? [day, other] : [day]) {
+    try { validateCart(point.stock, point.cart) } catch { throw new SaveError('corrupt', 'Повреждена корзина.') }
+    intact(point.stock.length === catalog.length, 'Не удалось восстановить все полки.')
+    for (const product of catalog) {
+      const row = point.stock.find(item => item.id === product.id)
+      intact(row && row.basePurchasePrice === product.basePurchasePrice && row.name === product.name &&
+        row.unit === product.unit && row.initialRetailPrice === product.initialRetailPrice && natural(row.quantity)
+        && natural(row.ownedTotalCost) && (row.quantity || row.ownedTotalCost === 0)
+        && natural(row.retailPrice) && row.retailPrice >= product.basePurchasePrice * 0.8
+        && row.retailPrice <= product.basePurchasePrice * 2, 'Проверьте остаток и цену товара «' + product.name + '».')
+    }
   }
   intact(Number.isSafeInteger(day.priorProfit) && natural(day.regularDays) && day.regularDays <= 3,
     'Ошибка накопленного результата или срока льготы.')
@@ -58,7 +73,6 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
     item.productId === row.productId && item.supplierId === row.supplierId && item.unitPrice === row.unitPrice &&
     item.minimumQuantity === row.minimumQuantity && item.discountBps === row.discountBps)),
   'Предложения поставщиков не совпадают с правилами дня.')
-  try { validateCart(day.stock, day.cart) } catch { throw new SaveError('corrupt', 'Повреждена корзина.') }
   intact(natural(nextVisit) && nextVisit <= plan.length && (day.day > 1 || day.paidReceiptCount <= nextVisit) &&
     (day.phase !== 'morning' || !nextVisit) && (day.phase === 'evening') === !!closed &&
     (!closed || nextVisit === plan.length) && [1, 2, 5].includes(day.speed) &&
@@ -67,8 +81,10 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
         (store && day.gameTimeMs === plan[nextVisit - 1]?.serviceTimeMs &&
           day.gameTimeMs === plan[nextVisit]?.serviceTimeMs))
       : day.gameTimeMs === 0), 'Нарушена позиция в очереди покупателей.')
-  intact(plan.length >= (store ? 100 : 50) && plan.length <= (store ? 140 : 70) && new Set(plan.map(row => row.id)).size === plan.length &&
+  intact(plan.length >= (store ? 100 : 50) && plan.length <= (network ? 280 : store ? 140 : 70) && new Set(plan.map(row => row.id)).size === plan.length &&
     plan.every((visit, index) => visit.id && natural(visit.serviceTimeMs) &&
+      (!visit.storeId || (network && visit.storeId === SECOND)) &&
+      !(plan[index - 1]?.storeId === SECOND && !visit.storeId && plan[index - 1]?.serviceTimeMs === visit.serviceTimeMs) &&
       visit.serviceTimeMs > 0 && (store ? visit.serviceTimeMs >= (plan[index - 1]?.serviceTimeMs ?? 0)
         : visit.serviceTimeMs > (plan[index - 1]?.serviceTimeMs ?? 0)) && visit.serviceTimeMs <= 118000 &&
       visit.requests.length > 0 && visit.requests.length <= 3 &&
@@ -77,16 +93,21 @@ export function validateSave({ day, nextVisit, closed, plan, random, savedAt }: 
         natural(item.requestedQuantity) && item.requestedQuantity > 0 && item.requestedQuantity <= 3 && natural(item.maxUnitPrice))),
   'Повреждён план визитов.')
   if (store) {
-    const routes = storeRoutes(plan)
-    intact(plan.every(({ route }, i) => {
-      const expected = routes[i]!
-      return route && route.entrance === expected.entrance && route.joined === expected.joined &&
-        route.lane === expected.lane && route.checkout === expected.checkout &&
-        Array.isArray(route.departments) && route.departments.length === expected.departments.length &&
-        route.departments.every((stop, index) => stop === expected.departments[index])
-    }), 'Нарушена последовательность отделов или касс.')
+    const groups = network ? [plan.filter(v => !v.storeId), plan.filter(v => v.storeId === SECOND)] : [plan]
+    for (const group of groups) {
+      intact(group.length >= 100 && group.length <= 140, 'Неверное количество покупателей магазина.')
+      const routes = storeRoutes(group)
+      intact(group.every(({ route }, i) => {
+        const expected = routes[i]!
+        return route && route.entrance === expected.entrance && route.joined === expected.joined &&
+          route.lane === expected.lane && route.checkout === expected.checkout &&
+          Array.isArray(route.departments) && route.departments.length === expected.departments.length &&
+          route.departments.every((stop, index) => stop === expected.departments[index])
+      }), 'Нарушена последовательность отделов или касс.')
+    }
   } else intact(plan.every(visit => !visit.route), 'В ларьке обнаружен маршрут магазина.')
-  for (const id of ['attendance_store_001', 'customers_store_001', 'supplier_offers']) {
+  for (const id of ['attendance_store_001', 'customers_store_001', 'supplier_offers',
+    ...(network ? ['attendance_' + SECOND, 'customers_' + SECOND] : [])]) {
     const state = random.find(row => row.streamId === id)
     if (state && state.version !== 'xoshiro128ss-v1') {
       throw new SaveError('version', 'Для генератора покупателей нужна совместимая версия игры.')

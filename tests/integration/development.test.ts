@@ -1,3 +1,4 @@
+import { allocation, canOpenNetwork, SECOND, starterOrder } from '@shared/network'
 import { expect, it } from 'vitest'
 import { TradingClock } from '@application/clock/trading'
 import { validateSave } from '@application/persistence/validate'
@@ -252,5 +253,127 @@ it('П247. Между двумя расчётами одной отметки с
   save.plan[1]!.route!.lane = 0
   expect(() => validateSave(save)).toThrow('Нарушена последовательность отделов или касс')
 })
+
+// Доводим прибыль до 30 000 ₽ только проведёнными продажами и содержанием.
+function networkEvening(reserve = false) {
+  const water = (day: number) => withRoutes(Array.from({ length: 100 }, (_, i) => ({
+    ...visit('water_' + day + '_' + i, [['water', 2]]), serviceTimeMs: 6000 + i * 1000,
+  })))
+  const game = store(water(3))
+  for (let d = 3; d <= 10; d++) {
+    if (d > 3) game.command('next_' + d, { name: 'next_morning' }, {
+      plan: water(d), random: [], offers: firstDayOffers(game.snapshot().stock),
+    })
+    if (d === 3) {
+      game.command('high', { name: 'set_retail_price', productId: 'water', price: 4000 })
+      game.command('low', { name: 'set_retail_price', productId: 'cheese', price: 9600 })
+    }
+    game.command('supply_' + d, { name: 'purchase_products', items: [{ productId: 'water',
+      quantity: d === 10 ? 105 : 200, expectedUnitPrice: 2000, supplierId: 'city_warehouse' }] })
+    if (reserve && d === 10) game.command('reserve', { name: 'purchase_products', items: [{ productId: 'tea',
+      quantity: 50, expectedUnitPrice: 8000, supplierId: 'city_warehouse' }] })
+    game.command('start_' + d, { name: 'start_trading' })
+    game.command('finish_' + d, { name: 'finish_trading' })
+  }
+  expect(game.snapshot()).toMatchObject({ cashBalance: reserve ? 2600000 : 3000000, upgrade: { profit: 3000000 } })
+  return game
+}
+
+function openNetwork(game: ReturnType<typeof evening>, copyPrices = false) {
+  const expectedRevision = game.snapshot().revision
+  const action = { name: 'open_second_store', expectedRevision, amount: 500000, copyPrices } as const
+  const result = game.command('network', action)
+  expect(result.status).toBe('accepted')
+  expect(result.operationIds).toHaveLength(3)
+  expect(game.command('network', action)).toEqual(result)
+  return game
+}
+
+it('П102–П104. Проверяются точные границы перевода, остаточная копейка и повторная проверка условий', () => {
+  expect(canOpenNetwork(3000000, 2500000, 0, false, false)).toBe(true)
+  expect(canOpenNetwork(2999999, 2500000, 0, false, false)).toBe(false)
+  expect(canOpenNetwork(3000000, 2499999, 0, false, false)).toBe(false)
+  expect(canOpenNetwork(3000000, 2500000, 1, false, false)).toBe(false)
+  expect(canOpenNetwork(3000000, 2500000, 0, true, false)).toBe(false)
+  expect(canOpenNetwork(3000000, 2500000, 0, false, true)).toBe(false)
+  expect(allocation(3500001, 1000000)).toMatchObject({ half: 1000000, first: 1000001, maximum: 1500001 })
+  expect(allocation(3500000, 800000)).toMatchObject({ valid: true, first: 1200000 })
+  for (const n of [499999, 1500001]) expect(allocation(3500000, n).valid).toBe(false)
+  const game = networkEvening()
+  const before = game.snapshot()
+  const action = { name: 'open_second_store', expectedRevision: before.revision, amount: 500000, copyPrices: false } as const
+  game.command('one_cent', { name: 'withdraw_money', amount: 1 })
+  expect(game.command('stale', action).status).toBe('refused')
+  game.command('less', { name: 'withdraw_money', amount: 500000 })
+  expect(game.snapshot().cashBalance).toBe(2499999)
+  expect(game.command('short', { ...action, expectedRevision: game.snapshot().revision }).status).toBe('refused')
+  expect(game.snapshot().second).toBeUndefined()
+  expect(game.snapshot().invested).toBe(1000000)
+})
+
+it('П105–П106, П109, П331–П334. Вечер, копия цен и независимая первая закупка', () => {
+  const game = networkEvening(true)
+  game.command('prior', { name: 'withdraw_money', amount: 100000 })
+  expect(game.snapshot().withdrawalLimit).toBe(1900000)
+  const before = game.snapshot()
+  openNetwork(game, true)
+  const paid = game.snapshot()
+  expect(game.delta(0).stores).toMatchObject([
+    { outgoingTransfer: 500000, closingCash: 500000, investments: 1500000, maintenanceAccrued: 70000 },
+    { incomingTransfer: 500000, closingCash: 500000, visitors: 0, maintenanceAccrued: 0 },
+  ])
+  expect(paid).toMatchObject({ invested: 2500000, withdrawalLimit: 400000, cashBalance: 500000, accrued: 70000,
+    second: { cashBalance: 500000, activationDay: 11, storeId: SECOND } })
+  expect(paid.stock).toEqual(before.stock)
+  expect(paid.second!.stock.map(i => i.retailPrice)).toEqual(before.stock.map(i => i.retailPrice))
+  expect(paid.second!.stock.every(i => !i.quantity && !i.ownedTotalCost && !i.confirmedLossBounds)).toBe(true)
+  expect(paid.netAssets + paid.invested + paid.personalBalance).toBe(4000000)
+  expect(game.command('third', { name: 'open_second_store', amount: 500000, copyPrices: false,
+    expectedRevision: paid.revision }).status).toBe('refused')
+  const history = game.delta(0).entries
+  expect(history.filter(e => 'expansionId' in e).map(e => e.type)).toEqual([
+    'development_investment', 'opening_transfer_out', 'opening_transfer_in', 'network_created',
+  ])
+  const copy = restoreKiosk(game.progress(), { history, commands: [] })
+  expect(copy.reconciliation().ok).toBe(true)
+  expect(audit(copy.progress().day, history, { start: 10, end: 10, through: history.length }).status).toBe('verified')
+  copy.command('first', { name: 'next_morning' }, { plan: [], random: [], offers: firstDayOffers(paid.stock) })
+  copy.command('edit', { name: 'reset_retail_price', productId: 'cheese' })
+  expect(copy.snapshot().second!.stock.find(i => i.id === 'cheese')?.retailPrice).toBe(9600)
+  const buy = { name: 'purchase_products', storeId: SECOND, items: [{ productId: 'cheese', quantity: 1,
+    supplierId: 'city_warehouse', expectedUnitPrice: 12000 }] } as const
+  expect(copy.command('loss', { ...buy, items: [...buy.items] }).reason).toBe('loss_confirmation_required')
+  expect(copy.snapshot().cart).toEqual([])
+  expect(copy.snapshot().second!.cart).toEqual(buy.items)
+  copy.command('start', { name: 'start_trading' })
+  copy.command('close', { name: 'finish_trading' })
+  expect(copy.snapshot()).toMatchObject({ accrued: 140000, cashBalance: 430000, second: { cashBalance: 430000 } })
+  expect(copy.command('second_out', { name: 'withdraw_money', storeId: SECOND, amount: 100000 }).status).toBe('accepted')
+  expect(copy.snapshot()).toMatchObject({ withdrawalLimit: 160000, cashBalance: 430000, second: { cashBalance: 330000 } })
+  expect(copy.reconciliation().ok).toBe(true)
+})
+
+it('П108. Рекомендация даёт 78 единиц за 3 980 ₽ и 6 240 ₽ после продажи и содержания', () => {
+  const game = openNetwork(networkEvening())
+  const paid = game.snapshot()
+  const items = starterOrder.map(([productId, quantity]) => ({ productId, quantity, supplierId: 'city_warehouse' as const,
+    expectedUnitPrice: paid.stock.find(i => i.id === productId)!.basePurchasePrice }))
+  const plan = withRoutes(starterOrder.flatMap(([id, n]) => Array.from({ length: n }, (_, j) =>
+    visit(id + '_' + j, [[id, 1]]))).map((v, i) => ({ ...v, storeId: SECOND, serviceTimeMs: 6000 + i * 1000 })))
+  game.command('morning_2', { name: 'next_morning' }, { plan, random: [], offers: firstDayOffers(paid.stock) })
+  const cart = { name: 'update_purchase_cart', storeId: SECOND, items } as const
+  game.command('draft', cart)
+  expect(game.snapshot().second!.cashBalance).toBe(500000)
+  game.command('clear', { ...cart, items: [] })
+  expect(game.snapshot().second!.cart).toEqual([])
+  game.command('order', { name: 'purchase_products', storeId: SECOND, items })
+  expect(game.snapshot().second!.cashBalance).toBe(102000)
+  game.command('start_net', { name: 'start_trading' })
+  game.command('finish_net', { name: 'finish_trading' })
+  expect(game.snapshot()).toMatchObject({ revenue: 592000, grossProfit: 194000, second: { cashBalance: 624000 } })
+  expect(game.snapshot().stock).toEqual(paid.stock)
+  expect(game.period(11, 11)).toMatchObject({ verified: true, accrued: 140000, operatingProfit: 54000 })
+})
+
 
 

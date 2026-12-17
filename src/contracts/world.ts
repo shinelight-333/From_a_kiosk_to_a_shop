@@ -15,6 +15,7 @@ export interface Customer {
 }
 
 export interface Outcome {
+  storeId?: string
   route?: StoreRoute
   number: number
   time: number

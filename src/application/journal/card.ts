@@ -14,10 +14,16 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   const e = entries.find(row => row.eventSequence <= through && documentMatches(row, id))
   if (!e) return null
   const group = entries.filter(row => row.eventSequence <= through && row.commandId === e.commandId &&
-    'sequence' in row && 'sequence' in e).map(summary)
+    (('sequence' in row && 'sequence' in e) || ('expansionId' in row && 'expansionId' in e))).map(summary)
   const facts: JournalCard['facts'] = []
   const lines: JournalCard['lines'] = []
   const requests: JournalCard['requests'] = []
+  if ('expansionId' in e && e.expansionId) {
+    facts.push(['Расширение', e.expansionId], ['Точка', e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1'])
+    if ('transferId' in e) facts.push(['Перевод', e.transferId])
+    if (e.type === 'network_created') facts.push(['Открытие', 'День ' + e.activationDay],
+      ['Цены', e.copyPrices ? 'Скопированы' : 'Начальные'])
+  }
   if ('visit' in e) {
     facts.push(['Визит', e.visit.id], ['Результат', e.type === 'visit_refused' ? 'Без покупки' :
       e.visit.outcome === 'full_purchase' ? 'Полная покупка' : 'Частичная покупка'])

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
+import { Network } from './Network'
 import { departments } from '@shared/hall'
 import { money, type Play } from '../overview/play'
 import { JournalLink } from '../journal/Journal'
@@ -48,8 +49,9 @@ export function Development({ game, disabled, command, Scene }: Props) {
     node?.scrollTo(0, 0)
   }, [page])
 
+  if (game.isStore) return <Network game={game} disabled={disabled} command={command} />
   if (storeOpeningDay) return <div className={s.paid}>
-    <strong>{game.isStore ? 'Магазин открыт' : 'Открытие завтра'} · День {storeOpeningDay}</strong>
+    <strong>Открытие завтра · День {storeOpeningDay}</strong>
     <JournalLink view="development">Вложено {money(game.invested)} →</JournalLink>
   </div>
 

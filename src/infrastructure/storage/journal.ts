@@ -62,9 +62,19 @@ export function readGroup(db: Dexie, gameId: string, id: string): Promise<Entry[
     if (!key) return []
     if (key.startsWith('event_')) {
       const event = await events.get([gameId, key])
+      if (event?.type === 'network_created') {
+        return [...await ops.where('[gameId+commandId]').equals([gameId, event.commandId]).toArray(), event]
+      }
       return event ? [event] : []
     }
     const op = await ops.where('[gameId+id]').equals([gameId, key]).first()
-    return op ? ops.where('[gameId+commandId]').equals([gameId, op.commandId]).toArray() : []
+    if (!op) return []
+    const group = await ops.where('[gameId+commandId]').equals([gameId, op.commandId]).toArray()
+    if (op.expansionId) {
+      const sequence = group.at(-1).eventSequence + 1
+      const event = await events.get([gameId, 'event_' + String(sequence).padStart(3, '0')])
+      if (event?.expansionId === op.expansionId) group.push(event)
+    }
+    return group
   })
 }

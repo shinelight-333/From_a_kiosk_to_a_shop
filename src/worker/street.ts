@@ -5,6 +5,7 @@ import { arrivalTime, type VisitResult } from '@shared/economy'
 
 export function outcome(row: VisitResult, index: number): Outcome {
   return {
+    ...(row.storeId ? { storeId: row.storeId } : {}),
     ...(row.route ? { route: row.route } : {}),
     number: index + 1, time: row.serviceTimeMs, outcome: row.outcome,
     revenue: row.requests.reduce((sum, item) =>
@@ -49,6 +50,8 @@ export function dayHistory(entries: Entry[]): AccountRow[] {
         ? ({ rent: 'Аренда', utilities: 'Коммунальные', service: 'Обслуживание' })[entry.article] +
           ' · начислено ' + entry.amount / 100 + ' ₽' + (entry.waived ? ' · льгота ' + entry.waived / 100 + ' ₽' : '')
         : entry.type === 'maintenance_payment' ? 'Оплата содержания'
+        : entry.type === 'opening_transfer_in' ? 'Зачисление в магазин 2'
+        : entry.type === 'opening_transfer_out' ? 'Перевод из магазина 1'
         : entry.type === 'development_investment' ? 'Вложение в магазин'
         : entry.type === 'withdrawal' ? 'Личные деньги' : 'Стартовый капитал'
       rows.push({ ...base, title, lines: [] })
@@ -67,7 +70,11 @@ export function visibleFloor(save?: SavedGame) {
     if (!save.day.storeOpeningDay) lanes[0] = visibleQueue(save, ms)
     else for (let index = save.nextVisit; index < save.plan.length; index++) {
       const { route, serviceTimeMs, requests } = save.plan[index]!
-      if (!route || route.entrance > ms) break
+      if (save.plan[index]!.storeId) continue
+      if (!route || route.entrance > ms) {
+        if (save.day.second) continue
+        break
+      }
       const guest: Customer = { route, number: index + 1, arrives: route.joined, service: serviceTimeMs,
         requests: requests.map(({ productId, requestedQuantity }) => ({ productId, requestedQuantity })) }
       if (ms < route.joined) browsing.push(guest)

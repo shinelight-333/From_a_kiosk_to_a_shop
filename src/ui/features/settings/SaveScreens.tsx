@@ -60,7 +60,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   function layout(title: string, left: ReactNode, right: ReactNode, primary: ReactNode, secondary?: ReactNode) {
     return <div className={s.wrap}>
       <header className={s.bar}>
-        <strong>{game ? (game.isStore ? 'Магазин' : 'Ларёк') : 'От ларька до торговой сети'}</strong>
+        <strong>{game ? (game.second ? 'Сеть' : game.isStore ? 'Магазин' : 'Ларёк') : 'От ларька до торговой сети'}</strong>
         {game && <span>День {game.day} · {phases[game.phase]}</span>}
       </header>
       <main className={s.main}>
@@ -128,7 +128,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     <button className={s.link} onClick={() => showRecords(true)}>Поставки и визиты</button>
     {records && <History history={history} day={game.day} close={() => showRecords(false)} />}
   </>
-  const cash = <Row label={game.isStore ? 'Касса магазина' : 'Касса ларька'}>{money(game.cashBalance)}</Row>
+  const cash = <Row label={game.second ? 'Кассы сети' : game.isStore ? 'Касса магазина' : 'Касса ларька'}>{money(game.cashBalance + (game.second?.cashBalance ?? 0))}</Row>
   const moment = game.phase === 'evening' ? '02:00' : clock(game.gameTimeMs)
   const visits = <Row label="Обработано визитов">{view.processed} из {view.total}</Row>
   const info = <>

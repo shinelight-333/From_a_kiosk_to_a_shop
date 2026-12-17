@@ -26,7 +26,10 @@ export function summary(e: Entry): JournalRow {
   else if ('productId' in e) label = names[e.productId as ProductId]
   else if ('batchId' in e) label = e.batchId
   else if (e.type === 'command_refused') label = refusal(e.reason)
-  return { id: e.id, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
+  if ('expansionId' in e || e.storeId === 'store_002') {
+    label = (e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1') + (label ? ' · ' + label : '')
+  }
+  return { id: e.id, storeId: e.storeId, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
     time: e.gameTimeMs, label, ...('sequence' in e ? { delta: e.cashDelta, operation: e.sequence } : {}) }
 }
 
@@ -36,6 +39,7 @@ function refusal(code: string) {
     outstanding_debt: 'Есть долг за содержание', limit_exceeded: 'Превышен лимит',
     loss_confirmation_required: 'Нужно подтвердить убыток', below_minimum: 'Не достигнут минимум',
     offer_changed: 'Цена поставщика изменилась', invalid_price: 'Недопустимая цена',
+    network_unavailable: 'Проверьте условия открытия сети и сумму перевода',
     upgrade_unavailable: 'Условия открытия магазина изменились',
     wrong_phase: 'Действие недоступно в этой фазе', empty_cart: 'Корзина пуста',
   }
@@ -49,7 +53,8 @@ function visible(e: Entry, view: Selection['view']) {
     case 'sales': return e.type === 'sale'
     case 'purchases': return e.type === 'purchase'
     case 'expenses': return e.type === 'maintenance_payment' || e.type === 'maintenance_accrual'
-    case 'development': return e.type === 'development_investment' || e.type === 'store_upgraded'
+    case 'transfers': return e.type === 'opening_transfer_out' || e.type === 'opening_transfer_in'
+    case 'development': return 'expansionId' in e || e.type === 'development_investment' || e.type === 'store_upgraded'
     case 'withdrawals': return e.type === 'withdrawal'
     case 'warnings': return e.type === 'command_refused' || e.type === 'visit_refused' ||
       (e.type === 'sale' && e.visit.outcome === 'partial_purchase')
@@ -115,6 +120,7 @@ export function journalTotals(entries: Entry[], filter: Selection, before: numbe
     totals.count++
     if (!('sequence' in e)) continue
     totals.documents++
+    if (e.type === 'opening_transfer_out' || e.type === 'opening_transfer_in') continue
     if (e.cashDelta > 0) totals.incoming += e.cashDelta
     else totals.outgoing -= e.cashDelta
     if (e.type === 'sale') {

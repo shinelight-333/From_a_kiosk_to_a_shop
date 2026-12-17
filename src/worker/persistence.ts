@@ -239,7 +239,8 @@ export function persistentWorker(notify: Notify) {
       const { start, end, through } = data.payload
       const saved = await db.table('storeDayStates').where('[gameId+storeId+day]')
         .between([day.gameId, day.storeId, start], [day.gameId, day.storeId, end], true, true).toArray()
-      const differentDays = game.compareDays(saved.filter(i => i.summary?.throughEventSequence <= through))
+      const differentDays = game.compareDays(saved.map(row => ({ day: row.day, summary: row.networkSummary ?? row.summary }))
+        .filter(i => i.summary?.throughEventSequence <= through))
       return { ...result, payload: { ...result.payload, differentDays } }
     }
     if (data.type === 'query' || game.result(data.commandId)) return handle(data)

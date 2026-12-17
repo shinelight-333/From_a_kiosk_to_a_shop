@@ -142,6 +142,7 @@ export function Finance({ game, disabled, report, history, command }: Props) {
   }
   const bounds = { start, end }
   const r = data
+  const charge = game.dailyMaintenance * (game.second && game.day >= game.second.activationDay ? 2 : 1)
   const live = r?.end === today && game.phase !== 'evening'
   return <section className={s.finance} data-evening={game.phase === 'evening'}>
     <div>
@@ -179,11 +180,11 @@ export function Finance({ game, disabled, report, history, command }: Props) {
           {r.operatingProfit < 0 ? 'Операционный убыток' : 'Операционная прибыль'}
           <strong>{money(r.operatingProfit)}</strong>
         </div>
-        {live && <p>{game.dailyMaintenance === 0 ? 'Сегодня действует льготное содержание.' :
-          'Вечером будет начислено ' + money(game.dailyMaintenance) + '. Сегодня покрыто ' +
-          percent(game.grossProfit, game.dailyMaintenance) + '. ' + (game.grossProfit < game.dailyMaintenance ?
-            'Не хватает ' + money(game.dailyMaintenance - game.grossProfit) :
-            'После содержания ' + money(game.grossProfit - game.dailyMaintenance))}</p>}
+        {live && <p>{charge === 0 ? 'Сегодня действует льготное содержание.' :
+          'Вечером будет начислено ' + money(charge) + '. Сегодня покрыто ' +
+          percent(game.grossProfit, charge) + '. ' + (game.grossProfit < charge ?
+            'Не хватает ' + money(charge - game.grossProfit) :
+            'После содержания ' + money(game.grossProfit - charge))}</p>}
         <Line label="Выручка" link={{ ...bounds, view: 'sales' }}>{money(r.revenue)}</Line>
         <Line label="Себестоимость продаж" link={{ ...bounds, view: 'sales' }}>{money(r.costOfGoodsSold)}</Line>
         <Line label="Валовая прибыль" link={{ ...bounds, view: 'sales' }}>{money(r.grossProfit)}</Line>
@@ -194,7 +195,8 @@ export function Finance({ game, disabled, report, history, command }: Props) {
     </div>
     {r && r.start === start && r.end === end && <div className={s.end}>
       <h3>На конец периода</h3>
-      <Line label={game.storeOpeningDay && game.storeOpeningDay <= end ? 'Касса магазина' : 'Касса ларька'} link={{ ...bounds, view: 'finance' }}>{money(r.closing.cash)}</Line>
+      <Line label={game.second && end >= game.second.activationDay - 1 ? 'Кассы сети' :
+        game.storeOpeningDay && game.storeOpeningDay <= end ? 'Касса магазина' : 'Касса ларька'} link={{ ...bounds, view: 'finance' }}>{money(r.closing.cash)}</Line>
       <Line label="Свой запас" link={{ ...bounds, audit: true }}>{money(r.goods.reduce((sum, i) => sum + i.cost, 0))}</Line>
       <Line label="Долг" link={{ ...bounds, view: 'expenses' }}>{money(r.closing.debt)}</Line>
       <Line label="Личный баланс" link={{ start: 1, end, view: 'withdrawals' }}>{money(r.closing.personal)}</Line>
@@ -203,7 +205,7 @@ export function Finance({ game, disabled, report, history, command }: Props) {
       <button className={s.wide} onClick={() => show('personal')}>Личные деньги
         {game.phase === 'evening' ? ' · доступно сейчас ' + money(game.withdrawalLimit) : ' · просмотр'} →</button>
       {mode === 'more' && <Popup title="Все расчёты" close={() => show(null)}>
-        <div className={s.finance}><p>Точка № 1 · Дни {r.start}–{r.end}</p><Calculations data={r} history={history} /></div>
+        <div className={s.finance}><p>{game.second && end >= game.second.activationDay - 1 ? 'Сеть' : 'Точка № 1'} · Дни {r.start}–{r.end}</p><Calculations data={r} history={history} /></div>
       </Popup>}
       {mode === 'personal' && <Personal game={game} disabled={disabled || r.verified === false}
         command={command} history={history} withdrawals={r.withdrawals} close={() => show(null)} />}

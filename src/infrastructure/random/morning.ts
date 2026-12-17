@@ -1,3 +1,4 @@
+import { SECOND } from '@shared/network'
 import type { MorningPlan, SavedGame } from '@application/ports/save'
 import { stockForMorning } from '@domain/development/store-upgrade'
 import { planVisits } from '@domain/customers/visits'
@@ -20,5 +21,15 @@ export function prepareMorning(save: SavedGame): MorningPlan {
   const offers = firstDayOffers(stockForMorning(save.day.stock, save.day), () => 500 * (1 + discount(3)))
   const plan = planVisits(resume('attendance_store_001'), resume('customers_store_001'), !!save.day.storeOpeningDay)
     .map(visit => ({ ...visit, id: 'day_' + (save.day.day + 1) + '_' + visit.id }))
+  if (save.day.second) {
+    // Собственные потоки второй точки не меняют будущие корзины первой.
+    for (const streamId of ['attendance_' + SECOND, 'customers_' + SECOND]) {
+      if (!random.some(row => row.streamId === streamId)) random.push({ streamId, ...randomStream().state })
+    }
+    const other = planVisits(resume('attendance_' + SECOND), resume('customers_' + SECOND), true)
+    plan.push(...other.map(v => ({ ...v, storeId: SECOND, id: 'day_' + (save.day.day + 1) + '_' + SECOND + '_' + v.id })))
+    // Стабильная сортировка сохраняет при равенстве порядок точек, затем номер визита.
+    plan.sort((a, b) => a.serviceTimeMs - b.serviceTimeMs)
+  }
   return { plan, offers, random }
 }

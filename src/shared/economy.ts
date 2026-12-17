@@ -13,10 +13,10 @@ export interface CartItem {
 
 // Суммы на входе проверяются до проведения команды. Все цены в копейках.
 export type PlayerAction =
-  | { name: 'update_purchase_cart', items: CartItem[] }
-  | { name: 'purchase_products', items: CartItem[], confirmLoss?: boolean }
-  | { name: 'set_retail_price', productId: ProductId, price: number, confirmLoss?: boolean }
-  | { name: 'reset_retail_price', productId: ProductId, confirmLoss?: boolean }
+  | { name: 'update_purchase_cart', storeId?: string, items: CartItem[] }
+  | { name: 'purchase_products', storeId?: string, items: CartItem[], confirmLoss?: boolean }
+  | { name: 'set_retail_price', storeId?: string, productId: ProductId, price: number, confirmLoss?: boolean }
+  | { name: 'reset_retail_price', storeId?: string, productId: ProductId, confirmLoss?: boolean }
   | { name: 'next_morning' | 'wait_for_morning' | 'accept_consignment' | 'return_consignment' }
   | { name: 'set_consignment_price', productId: ProductId, price: number }
   | { name: 'start_trading' }
@@ -24,8 +24,9 @@ export type PlayerAction =
   | { name: 'resume_trading' }
   | { name: 'set_game_speed', speed: Speed }
   | { name: 'finish_trading' }
+  | { name: 'open_second_store', expectedRevision: number, amount: number, copyPrices: boolean }
   | { name: 'upgrade_to_store', expectedRevision: number }
-  | { name: 'withdraw_money', amount: number, confirmRisk?: boolean }
+  | { name: 'withdraw_money', storeId?: string, amount: number, confirmRisk?: boolean }
 
 export interface CommandResult {
   commandId: string
@@ -51,6 +52,7 @@ export interface StoreRoute {
 }
 
 export interface Visit {
+  storeId?: string
   route?: StoreRoute
   id: string
   customerType: 'budget' | 'regular' | 'premium'
@@ -82,6 +84,7 @@ export interface Recovery {
 }
 
 export interface VisitResult {
+  storeId?: string
   route?: StoreRoute
   serviceTimeMs: number
   outcome: string

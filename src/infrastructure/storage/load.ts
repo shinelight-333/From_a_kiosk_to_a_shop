@@ -1,3 +1,5 @@
+import { goals } from '@shared/finance'
+import { INVESTMENT, OPENING, SECOND, START_TRANSFER } from '@shared/network'
 import { withRoutes } from '@domain/customers/store-routes'
 import { UPGRADE_COST } from '@domain/development/store-upgrade'
 import type Dexie from 'dexie'
@@ -15,13 +17,15 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   if (game.schemaVersion !== 1 || game.rulesVersion !== '1.0.0') {
     throw new SaveError('version', 'Для этого сохранения нужна совместимая версия игры.')
   }
-  check(game.player && ['kiosk', 'store'].includes(game.business?.stage), 'Нет данных игрока или точки.')
+  check(game.player && ['kiosk', 'store', 'network'].includes(game.business?.stage), 'Нет данных игрока или точки.')
   const storeId = 'store_001'
   const day = game.currentDay
   const expansion = await db.table('expansions').get([gameId, 'upgrade_to_store'])
+  const network = await db.table('expansions').get([gameId, OPENING])
+  const active = network && day >= network.activationDay
   const storeOpeningDay = expansion?.activationDay
   const opened = storeOpeningDay !== undefined && day >= storeOpeningDay
-  check(game.business.stage === (opened ? 'store' : 'kiosk'), 'Стадия бизнеса не совпадает с датой открытия.')
+  check(game.business.stage === (network ? 'network' : opened ? 'store' : 'kiosk'), 'Стадия бизнеса не совпадает с датой открытия.')
   if (expansion) {
     const payment = await db.table('operations').where('[gameId+id]').equals([gameId, expansion.investmentOperationId]).first()
     check(Number.isSafeInteger(storeOpeningDay) && expansion.confirmationDay === storeOpeningDay - 1 &&
@@ -34,31 +38,70 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   }
   const stores = await rows(db, 'stores', gameId).toArray()
   const store = stores[0]
-  check(stores.length === 1 && store.id === storeId && store.status === 'active', 'Нарушена связь с ларьком.')
+  check(stores.length === (network ? 2 : 1) && store.id === storeId && store.status === 'active', 'Нарушена связь с ларьком.')
   const progress = await db.table('storeDayStates').get([gameId, storeId, day])
   const cart = await db.table('purchaseCarts').get([gameId, storeId])
   check(progress && cart?.day === day, 'Нет данных дня или корзины.')
-  const stock = await rows(db, 'stockPositions', gameId).toArray()
+  const inventory = await rows(db, 'stockPositions', gameId).toArray()
+  const stock = inventory.filter(row => row.storeId === storeId)
   stock.sort((a, b) => PRODUCT_IDS.indexOf(a.productId) - PRODUCT_IDS.indexOf(b.productId))
   check(stock.every(item => item.storeId === storeId && item.id === item.productId), 'Ошибка привязки полок.')
+  let second
+  if (network) {
+    const other = stores[1]
+    const transfer = await db.table('transfers').get([gameId, START_TRANSFER])
+    const otherDay = await db.table('storeDayStates').get([gameId, SECOND, day])
+    check(otherDay?.isTradingDay === (active && game.phase !== 'morning') &&
+      otherDay.purchasedToday === other?.purchasedToday, 'Неверное состояние дня второй точки.')
+    const otherCart = await db.table('purchaseCarts').get([gameId, SECOND])
+    const status = active ? 'active' : 'pending'
+    check(opened && other?.id === SECOND && other.status === status && network.status === status &&
+      network.confirmationDay >= storeOpeningDay && network.activationDay === network.confirmationDay + 1 &&
+      network.sourceStoreId === storeId && network.targetStoreId === SECOND && network.investmentAmount === INVESTMENT &&
+      (active ? !network.pendingGameId : network.pendingGameId === gameId && game.phase === 'evening' && day === network.confirmationDay) &&
+      transfer?.expansionId === OPENING && transfer.fromStoreId === storeId && transfer.toStoreId === SECOND &&
+      transfer.day === network.confirmationDay && otherCart?.day === day && transfer.id === network.transferId,
+    'Нарушена связь второй точки со стартовым переводом.')
+    const [payment, out, incoming] = await Promise.all([network.investmentOperationId, transfer.outgoingId,
+      transfer.incomingId].map(id => db.table('operations').where('[gameId+id]').equals([gameId, id]).first()))
+    const event = await db.table('gameEvents').where('[gameId+id]').equals([gameId, network.eventId]).first()
+    check(payment?.type === 'development_investment' && payment.amount === INVESTMENT &&
+      out?.type === 'opening_transfer_out' && incoming?.type === 'opening_transfer_in' &&
+      out.amount === transfer.amount && incoming.amount === transfer.amount && event?.type === 'network_created' &&
+      event.copyPrices === network.copyPrices && [payment, out, incoming, event].every(row =>
+        row.expansionId === OPENING && row.commandId === event.commandId && row.day === network.confirmationDay),
+    'Не подтверждены вложение и обе стороны перевода.')
+    const shelves = inventory.filter(i => i.storeId === SECOND)
+    shelves.sort((a, b) => PRODUCT_IDS.indexOf(a.productId) - PRODUCT_IDS.indexOf(b.productId))
+    second = { storeId: SECOND, activationDay: network.activationDay, transfer: transfer.amount,
+      copyPrices: network.copyPrices, cashBalance: other.cashBalance, maintenanceDebt: other.maintenanceDebt,
+      purchasedToday: other.purchasedToday, cart: otherCart.items,
+      stock: shelves.map(({ id, name, unit, availableFromStage, basePurchasePrice, initialRetailPrice, retailPrice,
+        quantity, ownedTotalCost, confirmedLossBounds }) => ({ id, name, unit, availableFromStage, basePurchasePrice,
+        initialRetailPrice, retailPrice, quantity, ownedTotalCost, confirmedLossBounds })) }
+  }
+  check(inventory.length === stock.length + (second?.stock.length ?? 0), 'Неизвестная точка хранения.')
   const offers = await db.table('supplierOffers').where('[gameId+day]').equals([gameId, day]).toArray()
   offers.sort((a, b) => PRODUCT_IDS.indexOf(a.productId) - PRODUCT_IDS.indexOf(b.productId)
     || a.supplierId.localeCompare(b.supplierId))
-  const visits = await db.table('customerVisits').where('[gameId+day]').equals([gameId, day]).sortBy('serviceTimeMs')
+  const visits = await db.table('customerVisits').where('[gameId+day]').equals([gameId, day]).toArray()
+  visits.sort((a, b) => a.serviceTimeMs - b.serviceTimeMs || a.storeId.localeCompare(b.storeId))
   check(offers.every(row => row.day === day) && visits.every((row, i) =>
-    row.storeId === storeId && row.day === day && !!row.outcome === (i < progress.nextVisit)),
+    (row.storeId === storeId || active && row.storeId === SECOND) && row.day === day && !!row.outcome === (i < progress.nextVisit)),
   'Нарушена связь посетителя или поставщика с игровым днём.')
   // В днях магазина из 18.1 есть расписание и корзины, но ещё нет маршрутов.
   // Восстанавливаем их без генерации новых запросов или изменения времени продажи.
-  const scheduled = visits.map(({ id, serviceTimeMs, customerType, requests, route }) =>
-    ({ id, serviceTimeMs, customerType, requests, ...(route ? { route } : {}) }))
-  const legacy = opened && visits.every(row => row.route === undefined)
+  const scheduled = visits.map(({ id, storeId, serviceTimeMs, customerType, requests, route }) =>
+    ({ id, serviceTimeMs, customerType, requests, ...(storeId === SECOND ? { storeId } : {}), ...(route ? { route } : {}) }))
+  const legacy = opened && !network && visits.every(row => row.route === undefined)
   const plan = legacy ? withRoutes(scheduled) : scheduled
   if (opened && !legacy) check(visits.every(row => row.route?.entrance === row.arrivalTimeMs),
     'Не совпадает время входа в магазин.')
   const achievements = await rows(db, 'achievements', gameId).toArray()
+  achievements.sort((a, b) => goals.findIndex(g => g.code === a.code) - goals.findIndex(g => g.code === b.code))
   const settlement = await db.table('dailySettlements').get([gameId, storeId, day])
-  check(!!settlement === (game.phase === 'evening') && (!settlement || settlement.accruedAmount === progress.accrued),
+  const extra = await db.table('dailySettlements').get([gameId, SECOND, day])
+  check(!!extra === (!!active && game.phase === 'evening') && !!settlement === (game.phase === 'evening') && (!settlement || settlement.accruedAmount + (extra?.accruedAmount ?? 0) === progress.accrued),
   'Не совпадает вечерний расчёт.')
   const last = await rows(db, 'operations', gameId).last()
   const event = await db.table('gameEvents').where('[gameId+day+eventSequence]')
@@ -76,7 +119,9 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
     Math.max(last.eventSequence, event?.eventSequence ?? 0) === game.lastEventSequence,
   'Счётчики не совпадают с последней записью.')
   // При сохранной структуре оставляем доступ к исходным документам для диагностики.
-  const needsAudit = last.cashAfter !== store.cashBalance || last.debtAfter !== store.maintenanceDebt ||
+  const latest = last.storeId === SECOND ? second : store
+  const needsAudit = last.cashAfter !== latest?.cashBalance || last.debtAfter !== latest?.maintenanceDebt ||
+    (!!extra && extra.closingDebt !== second?.maintenanceDebt) ||
     (!!settlement && settlement.closingDebt !== store.maintenanceDebt)
   const { phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence } = game
   const { cashBalance, maintenanceDebt, paidReceiptCount, supplyCount } = store
@@ -84,7 +129,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   return {
     ...(needsAudit ? { needsAudit } : {}),
     day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
-      ...(expansion ? { storeOpeningDay } : {}),
+      ...(expansion ? { storeOpeningDay } : {}), ...(second ? { second } : {}),
       recovery, regularDays: game.business.regularDays ?? 3, priorProfit: progress.priorProfit ?? 0,
       purchasedToday: progress.purchasedToday ?? (day === 1 && supplyCount > 0),
       speed: game.speed, isPaused: phase === 'trading',

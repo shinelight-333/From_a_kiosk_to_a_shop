@@ -27,6 +27,7 @@ export interface MorningPlan {
 
 export interface Delta {
   summary?: DailySummary | undefined
+  stores?: (DailySummary | undefined)[]
   morning?: MorningPlan
   day: Day
   nextVisit: number

@@ -1,3 +1,4 @@
+import { openSecond } from './network'
 import type { PlayerAction, Visit } from '@shared/economy'
 import { kopecks } from '@shared/money'
 import { changePrice, position, Refusal } from '@domain/inventory/stock'
@@ -15,7 +16,11 @@ export function checkout(tx: Transaction, visit: Visit) {
     throw new RangeError('Визит вне очереди')
   }
   day.gameTimeMs = visit.serviceTimeMs
-  const result = sale(day.stock, visit, day.recovery)
+  if (visit.storeId && visit.storeId !== day.storeId) {
+    if (visit.storeId !== day.second?.storeId || day.day < day.second.activationDay) throw new RangeError('Точка закрыта')
+    tx.point = day.second
+  }
+  const result = sale(tx.point.stock, visit, tx.point === day ? day.recovery : null)
   const { receipt } = result
   if (!receipt.items.length) {
     tx.event({ type: 'visit_refused', visit: result.visit }, 'customer')
@@ -42,14 +47,12 @@ function closeDay(tx: Transaction) {
     recovery.idleDays = recovery.soldToday ? 0 : recovery.idleDays + 1
     recovery.soldToday = false
   } else day.regularDays = Math.min(3, day.regularDays + 1)
-  const rates = tariff(day)
-  for (const article of Object.keys(rates) as (keyof typeof rates)[]) {
-    const amount = free ? kopecks(0) : rates[article]
-    tx.post({ type: 'maintenance_accrual', article, amount, waived: rates[article] - amount }, 'system', 0, amount)
-    day.accrued = kopecks(day.accrued + amount)
+  settle(tx, free)
+  if (day.second) {
+    tx.point = day.second
+    settle(tx, free)
+    tx.point = day
   }
-  const amount = kopecks(Math.min(day.cashBalance, day.maintenanceDebt))
-  if (amount > 0) tx.post({ type: 'maintenance_payment', amount }, 'system', -amount, -amount)
   day.phase = 'evening'
   day.isPaused = false
   day.gameTimeMs = 0
@@ -57,8 +60,21 @@ function closeDay(tx: Transaction) {
   tx.event({ type: 'day_closed' }, 'system')
 }
 
+function settle(tx: Transaction, free: boolean) {
+  const { day, point } = tx
+  const rates = tariff(day)
+  for (const article of Object.keys(rates) as (keyof typeof rates)[]) {
+    const amount = free ? kopecks(0) : rates[article]
+    tx.post({ type: 'maintenance_accrual', article, amount, waived: rates[article] - amount }, 'system', 0, amount)
+    day.accrued = kopecks(day.accrued + amount)
+  }
+  const amount = kopecks(Math.min(point.cashBalance, point.maintenanceDebt))
+  if (amount > 0) tx.post({ type: 'maintenance_payment', amount }, 'system', -amount, -amount)
+}
+
 export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan) {
   const day = tx.day
+  if (action.name === 'open_second_store') return openSecond(tx, action)
   if (action.name === 'accept_consignment') return receive(tx)
   if (action.name === 'return_consignment') return giveBack(tx)
   if (action.name === 'next_morning' || action.name === 'wait_for_morning') {
@@ -72,6 +88,10 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     day.day++
     day.phase = 'morning'
     day.revenue = day.costOfGoodsSold = day.accrued = kopecks(0)
+    if (day.second) {
+      day.second.cart = []
+      day.second.purchasedToday = false
+    }
     day.cart = []
     day.purchasedToday = false
     day.offers = structuredClone(morning.offers)
@@ -88,28 +108,33 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       ? 'trading' : 'morning'
   if (day.phase !== required) throw new Refusal('wrong_phase', { required, phase: day.phase })
 
+  if ('storeId' in action && action.storeId && action.storeId !== day.storeId) {
+    if (day.second?.storeId !== action.storeId || (day.day < day.second.activationDay && action.name !== 'withdraw_money')) throw new Refusal('wrong_store')
+    tx.point = day.second
+  }
+  const { point } = tx
   switch (action.name) {
     case 'set_consignment_price':
       return changeBatchPrice(tx, action.productId, action.price)
     case 'update_purchase_cart':
-      validateCart(day.stock, action.items)
-      day.cart = action.items
+      validateCart(point.stock, action.items)
+      point.cart = action.items
       break
     case 'purchase_products': {
-      const deliveries = purchase(day.stock, day.cashBalance, action.items, day.offers, !!action.confirmLoss)
+      const deliveries = purchase(point.stock, point.cashBalance, action.items, day.offers, !!action.confirmLoss)
       for (const { positions, ...delivery } of deliveries) {
         const supplyId = serial('supply', ++day.supplyCount)
         tx.replace(positions)
         tx.post({ type: 'purchase', supplyId, purchaseGroupId: tx.commandId, ...delivery },
           'player', -delivery.totalPayment)
       }
-      day.purchasedToday = true
-      day.cart = []
+      point.purchasedToday = true
+      point.cart = []
       break
     }
     case 'set_retail_price':
     case 'reset_retail_price': {
-      const item = position(day.stock, action.productId)
+      const item = position(point.stock, action.productId)
       const price = action.name === 'reset_retail_price' ? item.initialRetailPrice : action.price
       tx.replace([changePrice(item, price, !!action.confirmLoss)])
       tx.event({ type: 'price_changed', productId: item.id, before: item.retailPrice, after: price })
@@ -144,7 +169,8 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     }
     case 'withdraw_money': {
       const result = withdraw(day, action.amount, !!action.confirmRisk,
-        minimumPurchase(day), day.stock.every(row => !row.quantity) && !day.recovery?.items.some(row => row.quantity))
+        minimumPurchase(day), point.stock.every(row => !row.quantity) &&
+          (point !== day || !day.recovery?.items.some(row => row.quantity)), point.cashBalance)
       const operationId = tx.post({ type: 'withdrawal', ...result }, 'player', -result.amount)
       day.personalBalance = result.personalAfter
       for (const code of result.achievements) {

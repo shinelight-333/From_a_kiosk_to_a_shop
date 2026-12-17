@@ -88,3 +88,25 @@
   .dialog footer { flex-direction:column-reverse; gap:.3rem; padding:.6rem 0 }
   .dialog footer button { width:100%; padding:.8rem }
 }
+.back { border-radius:50%; padding:.25rem .8rem; font-size:1.55rem; background:#e4efe1; color:var(--ink) }
+.amount { display:grid; gap:.6rem; font-weight:700; margin-bottom:.4rem }
+.amount input { width:100%; min-width:0; border:2px solid #227553; padding:.75rem; border-radius:.8rem; font-size:1.2rem; color:var(--ink) }
+.amount input[aria-invalid=true] { border-color:#a43516 }
+.options,.balances { display:flex; gap:.45rem; margin:.8rem 0 }
+.options button { flex:1; padding:.8rem .25rem; font-size:.95em; color:var(--ink); background:#e9f1e6 }
+.options button:hover { background:#cbe4c6 }
+.balances div { flex:1; min-width:0; background:#edf3e9; padding:.9rem; border-radius:1rem }
+.balances div:first-child { background:#dff0df }
+.balances b { display:block; font-size:clamp(1.15rem,2.4vw,2rem); margin-top:.4rem; overflow-wrap:anywhere; white-space:normal }
+.choices { border:0; margin:.75rem 0; padding:0 }
+.choices legend { font-weight:700 }
+.choices label { display:flex; align-items:center; gap:.65rem; padding:.7rem 0; cursor:pointer }
+.choices input { width:1.2rem; height:1.2rem; accent-color:var(--ink) }
+.dialog footer button:disabled { opacity:.55; cursor:default }
+.dialog p { margin:.6rem 0 }
+@media (max-width:50rem) {
+  .dialog header h2 { font-size:1.22rem }
+  .balances div { padding:.65rem }
+  .entry { width:auto }
+  .dialog .choices label { padding:.55rem 0 }
+}

@@ -45,6 +45,6 @@ export interface PeriodReport {
     sold: number, purchased: number, revenue: number, costOfGoodsSold: number
     batchOpening: number, batch: number, batchPrice: number, payout: number
   }[]
-  withdrawals: { day: number, sequence: number, amount: number, cashAfter: number, personalAfter: number }[]
+  withdrawals: { day: number, storeId?: string, sequence: number, amount: number, cashAfter: number, personalAfter: number }[]
   verified: boolean | null
 }

@@ -24,6 +24,8 @@ export interface GameSnapshot {
   withdrawalLimit: MoneyKopecks
   storeOpeningDay?: number
   isStore: boolean
+  second?: Pick<GameSnapshot, 'storeId' | 'stock' | 'cart' | 'cashBalance' | 'maintenanceDebt' | 'purchasedToday'> &
+    { activationDay: number, copyPrices: boolean, transfer: number }
   invested: number
   upgrade: {
     targets: { receipts: number, profit: number, cash: number }
@@ -108,22 +110,26 @@ function cartItem(value: unknown): value is CartItem {
 
 function action(value: unknown): value is PlayerAction {
   if (!record(value)) return false
+  if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
   if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
   switch (value.name) {
     case 'purchase_products':
     case 'update_purchase_cart':
-      return fields(value, 'items', ...(value.name === 'purchase_products' ? ['confirmLoss'] : []))
+      return fields(value, 'storeId', 'items', ...(value.name === 'purchase_products' ? ['confirmLoss'] : []))
         && Array.isArray(value.items) && value.items.length <= PRODUCT_IDS.length
         && Array.from(value.items).every(cartItem)
     case 'set_retail_price':
-      return fields(value, 'productId', 'price', 'confirmLoss') && product(value.productId)
+      return fields(value, 'storeId', 'productId', 'price', 'confirmLoss') && product(value.productId)
         && isMoney(value.price)
     case 'reset_retail_price':
-      return fields(value, 'productId', 'confirmLoss') && product(value.productId)
+      return fields(value, 'storeId', 'productId', 'confirmLoss') && product(value.productId)
+    case 'open_second_store':
+      return fields(value, 'expectedRevision', 'amount', 'copyPrices') && positive(value.expectedRevision) &&
+        isMoney(value.amount) && typeof value.copyPrices === 'boolean'
     case 'upgrade_to_store':
       return fields(value, 'expectedRevision') && positive(value.expectedRevision)
     case 'withdraw_money':
-      return fields(value, 'amount', 'confirmRisk') && isMoney(value.amount)
+      return fields(value, 'storeId', 'amount', 'confirmRisk') && isMoney(value.amount)
         && (!('confirmRisk' in value) || typeof value.confirmRisk === 'boolean')
     case 'set_game_speed':
       return fields(value, 'speed') && (value.speed === 1 || value.speed === 2 || value.speed === 5)

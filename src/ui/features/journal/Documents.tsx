@@ -49,7 +49,7 @@ export function Card({ id, through, read, close }: {
   return <Sheet title={row ? titles[row.type] + ' · ' + row.id : 'Карточка записи'} close={close}>
     <div className={s.body}>
       {!detail || !row ? <p>{detail === null ? 'Запись не найдена в этом прохождении.' : 'Загружаем запись…'}</p> : <>
-        <p>Точка № 1 · День {row.day} · {phases[row.phase]} · {clock(row.time)} · {sources[row.source]}</p>
+        <p>Точка № {row.storeId === 'store_002' ? 2 : 1} · День {row.day} · {phases[row.phase]} · {clock(row.time)} · {sources[row.source]}</p>
         <small>Обычная игра · Событие № {row.number}{row.operation && ' · Операция № ' + row.operation}</small>
         {row.label && <h3>{row.label}</h3>}
         {detail.cash && detail.debt && <section className={s.highlight}>
@@ -100,7 +100,7 @@ export function Balance({ period, read, close, records }: {
     through: period.through }, set), [period, read])
   return <Sheet title="Проверка баланса" close={close}>
     <div className={s.body}>
-      <p>Точка № 1 · {days(period)} · Все операции без фильтров</p>
+      <p>{days(period)} · Все операции без фильтров</p>
       {!data ? <><progress /><p role="status">Восстанавливаем остатки по журналу…</p></> : <>
         {data.status === 'mismatch' ? <section role="alert" className={s.warning}>
           <b>Обнаружено расхождение. Экономические действия остановлены.</b>

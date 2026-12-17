@@ -9,7 +9,8 @@ import { financials, maintenance, type Accounts, type withdraw, type TARIFF } fr
 type Supply = Omit<ReturnType<typeof purchase>[number], 'positions'>
 type Sale = ReturnType<typeof sale>
 type Document =
-  | { type: 'development_investment', amount: MoneyKopecks, activationDay: number }
+  | { type: 'opening_transfer_out' | 'opening_transfer_in', amount: MoneyKopecks, expansionId: string, transferId: string }
+  | { type: 'development_investment', expansionId?: string, amount: MoneyKopecks, activationDay: number }
   | { type: 'initial_capital', amount: MoneyKopecks }
   | ({ type: 'purchase', supplyId: string, purchaseGroupId: string } & Supply)
   | ({ type: 'sale', receiptId: string, visit: Sale['visit'] } & Sale['receipt'])
@@ -46,12 +47,26 @@ export type EventData =
   | { type: 'visit_refused', visit: Sale['visit'] }
   | { type: 'command_refused', reason: string, details: Record<string, unknown> }
   | { type: 'price_changed' | 'consignment_price_changed', productId: string, before: number, after: number }
+  | { type: 'network_created', expansionId: string, transferId: string, activationDay: number, copyPrices: boolean }
   | { type: 'store_upgraded', investmentDay: number }
   | { type: 'trading_started' | 'day_closed' | 'morning_opened' | 'waiting_completed' | 'recovery_completed' }
 
 export type Entry = Operation | (Header & EventData)
 
+export interface Branch {
+  storeId: string
+  activationDay: number
+  transfer: number
+  copyPrices: boolean
+  cashBalance: MoneyKopecks
+  maintenanceDebt: MoneyKopecks
+  cart: CartItem[]
+  stock: StockPosition[]
+  purchasedToday: boolean
+}
+
 export interface Day extends Accounts {
+  second?: Branch
   speed: Speed
   isPaused: boolean
   gameId: string
@@ -77,9 +92,11 @@ export function minimumPurchase(day: Day) {
 }
 
 export function snapshot(day: Day) {
-  const empty = day.stock.every(item => !item.quantity) && !day.recovery?.items.some(i => i.quantity)
-  const netAssets = day.cashBalance + day.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0) - day.maintenanceDebt
-  const bankrupt = empty && day.cashBalance < minimumPurchase(day)
+  const all = day.second ? [day, day.second] : [day]
+  const empty = all.every(point => point.stock.every(item => !item.quantity)) && !day.recovery?.items.some(i => i.quantity)
+  const netAssets = all.reduce((n, point) => n + point.cashBalance - point.maintenanceDebt +
+    point.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0), 0)
+  const bankrupt = empty && all.every(point => point.cashBalance < minimumPurchase(day))
   const totals = financials(day)
   const upgrade = upgradeProgress(day, day.priorProfit + totals.operatingProfit)
   return { ...day, ...totals, isStore: isStore(day), upgrade,
@@ -97,14 +114,19 @@ export class Transaction {
   readonly entries: Entry[] = []
   readonly operationIds: string[] = []
 
+  point: Day | Branch
+
   constructor(current: Day, readonly commandId: string) {
     this.day = { ...current, revision: current.revision + 1, stock: [...current.stock],
+      ...(current.second ? { second: { ...current.second, stock: [...current.second.stock] } } : {}),
       recovery: structuredClone(current.recovery),
       achievements: [...current.achievements] }
+    this.point = this.day
   }
 
   private header(source: Header['source']) {
-    const { gameId, day, storeId, phase, gameTimeMs } = this.day
+    const { gameId, day, phase, gameTimeMs } = this.day
+    const { storeId } = this.point
     return { gameId, day, storeId, phase, gameTimeMs, source, executionMode: 'normal' as const,
       commandId: this.commandId, eventSequence: ++this.day.lastEventSequence }
   }
@@ -115,13 +137,13 @@ export class Transaction {
   }
 
   post(document: Document, source: Header['source'], cash: number, debt = 0) {
-    const day = this.day
+    const day = this.point
     const cashBefore = day.cashBalance
     const debtBefore = day.maintenanceDebt
     const cashAfter = kopecks(cashBefore + cash)
     const debtAfter = kopecks(debtBefore + debt)
     if (cashAfter < 0 || debtAfter < 0) throw new RangeError('Отрицательный остаток')
-    const sequence = ++day.lastOperationSequence
+    const sequence = ++this.day.lastOperationSequence
     const id = serial('op', sequence)
     this.entries.push({ ...this.header(source), ...document, id, sequence,
       cashBefore, cashDelta: kopecks(cash), cashAfter,
@@ -133,6 +155,6 @@ export class Transaction {
   }
 
   replace(positions: StockPosition[]) {
-    this.day.stock = this.day.stock.map(item => positions.find(next => next.id === item.id) ?? item)
+    this.point.stock = this.point.stock.map(item => positions.find(next => next.id === item.id) ?? item)
   }
 }

@@ -59,7 +59,7 @@ function Visit({ row, open }: { row: Outcome, open?: () => void }) {
   return <section className={s.visit}>
     <h3>{result(row)}</h3>
     <p>Запрос и результат · {clock(row.time)}</p>
-    {row.route && <p>{path(row)} → Касса {row.route.lane + 1} → Выход</p>}
+    {row.route && <p>{row.storeId && 'Магазин 2 · '}{path(row)} → Касса {row.route.lane + 1} → Выход</p>}
     {row.items.map(i => <div key={i.productId} className={s.line}>
       <strong>{names[i.productId]} ×{i.requestedQuantity}</strong>
       <span>{i.purchasedQuantity > 0 && 'Куплено ' + i.purchasedQuantity + ' шт. '}
@@ -146,7 +146,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
   const { queue, secondLane, browsing, history } = street
   const [department, focus] = useState(-1)
   const lanes = [queue, secondLane]
-  const departures = history.filter(row => game.gameTimeMs - row.time < 1800)
+  const departures = history.filter(row => !row.storeId && game.gameTimeMs - row.time < 1800)
   function inspect(index: number) {
     focus(index)
     setDetail('stock')
@@ -186,7 +186,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
     <strong>{row.name}</strong><span>{labels[level(row.quantity + units(row.id))]}</span><b>{row.quantity}{units(row.id) > 0 && ' + ' + units(row.id) + ' под реализацию'} шт.</b>
   </div>)
   return <main className={s.root} data-store={game.isStore}>
-    <header className={s.bar}><h1>{game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
+    <header className={s.bar}><h1>{game.second ? 'Магазин 1' : game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
     <div className={s.grid}>
       <section className={s.scene} aria-label={game.isStore ? 'Зал магазина' : 'Улица у ларька'}>
         <div className={s.top}>
@@ -206,7 +206,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
       </section>
       <aside className={s.panel}>
         <div className={s.cash}>
-          <div>{game.isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(game.cashBalance)}</strong></div>
+          <div>{game.second ? 'Кассы сети' : game.isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(game.cashBalance + (game.second?.cashBalance ?? 0))}</strong></div>
           <div>Выручка<strong>{money(game.revenue)}</strong></div>
         </div>
         <div className={s.time}>
@@ -243,7 +243,7 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
         </div>
       </aside>
       <button className={s.last} disabled={!last} onClick={() => last && setDetail(last)}>
-        <span>{last?.route && 'Касса ' + (last.route.lane + 1) + ' · '}
+        <span>{game.second && last && (last.storeId ? 'Магазин 2 · ' : 'Магазин 1 · ')}{last?.route && 'Касса ' + (last.route.lane + 1) + ' · '}
           {last ? last.items.map(i => names[i.productId] + ' ×' + i.requestedQuantity).join(' · ') :
             'Последний визит'}</span><strong>{last ? result(last) : 'Ждём первого покупателя'}</strong>
       </button>
@@ -255,14 +255,14 @@ export function Trading({ game, street, total, save, disabled, Scene, command, h
     {detail === 'finish' && <Popup title="Завершить день?" close={close} busy={!!busy}
       cancel={resume ? 'Вернуться к торговле' : 'Остаться на паузе'}>
       <p>На паузе · {history.length} из {total}. Осталось визитов — {total - history.length}.</p>
-      <p>Обслужим остальных покупателей, учтём содержание {game.isStore ? 'магазина' : 'ларька'} и откроем итоги дня.</p>
+      <p>Обслужим остальных покупателей, учтём содержание {game.second ? 'обоих магазинов' : game.isStore ? 'магазина' : 'ларька'} и откроем итоги дня.</p>
       <button disabled={!!busy} onClick={() => {
         setBusy('Подводим итоги…')
         command({ name: 'finish_trading' }, () => setBusy(''))
       }}>{busy || 'Подтвердить завершение'}</button>
     </Popup>}
     {detail === 'stock' && <Popup title={game.isStore ? 'Отделы' : 'Остатки'} close={close}>
-      {game.isStore ? <Departments game={game} history={history} focus={department} /> : shelves}
+      {game.isStore ? <Departments game={game} history={history.filter(row => !row.storeId)} focus={department} /> : shelves}
     </Popup>}
     {detail && typeof detail === 'object' && <Popup title={'Визит № ' + detail.number} close={close}>
       {'items' in detail ? visit(detail) : <><p>Запрос · {wishes(detail)}</p>

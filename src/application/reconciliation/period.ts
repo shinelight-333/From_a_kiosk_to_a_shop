@@ -28,7 +28,7 @@ export function periodReport(day: Day, history: Entry[], start: number, end: num
   const withdrawals: PeriodReport['withdrawals'] = []
   let visitors = 0, refused = 0, shortage = 0
   for (const e of history) {
-    if (e.type === 'withdrawal') withdrawals.push({ day: e.day, sequence: e.sequence,
+    if (e.type === 'withdrawal') withdrawals.push({ day: e.day, storeId: e.storeId, sequence: e.sequence,
       amount: e.amount, cashAfter: e.cashAfter, personalAfter: e.personalAfter })
     if (e.day > end) continue
     if (e.type === 'price_changed' || e.type === 'consignment_price_changed') {

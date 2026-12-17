@@ -10,6 +10,8 @@ export const sources = { player: 'Игрок', system: 'Система', custome
 export const titles = {
   initial_capital: 'Стартовый капитал', purchase: 'Закупка', sale: 'Продажа',
   maintenance_accrual: 'Начисление', maintenance_payment: 'Оплата содержания',
+  opening_transfer_out: 'Перевод во второй магазин', opening_transfer_in: 'Стартовая касса второго магазина',
+  network_created: 'Открытие сети',
   development_investment: 'Вложение в магазин', store_upgraded: 'Открытие магазина',
   withdrawal: 'Вывод средств', supplier_payment: 'Выплата поставщику',
   consignment_received: 'Приём партии', consignment_returned: 'Возврат партии',
@@ -36,6 +38,7 @@ export type JournalRequest =
   | ({ name: 'audit_period' } & Period)
 
 export interface JournalRow {
+  storeId: string
   id: string
   number: number
   operation?: number

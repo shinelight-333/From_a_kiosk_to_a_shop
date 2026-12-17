@@ -27,24 +27,31 @@ export function audit(day: Day, history: Entry[], period: Period): Audit {
     const owned = closing.stock.find(i => i.productId === item.id)
     const batch = result.consigned.find(i => i.productId === item.id)?.quantity ?? 0
     const inStore = day.recovery?.items.find(i => i.productId === item.id)?.quantity ?? 0
+    const other = day.second?.stock.find(i => i.id === item.id)
+    const quantity = item.quantity + (other?.quantity ?? 0)
+    const cost = item.ownedTotalCost + (other?.ownedTotalCost ?? 0)
     const title = names[item.id]
-    itemized.push(compare(title + ' · свой товар', owned?.quantity ?? 0, item.quantity, true),
+    itemized.push(compare(title + ' · свой товар', owned?.quantity ?? 0, quantity, true),
       compare(title + ' · под реализацию', batch, inStore, true),
-      compare(title + ' · стоимость своего запаса', owned?.cost ?? 0, item.ownedTotalCost))
+      compare(title + ' · стоимость своего запаса', owned?.cost ?? 0, cost))
     expectedQty += (owned?.quantity ?? 0) + batch
-    actualQty += item.quantity + inStore
+    actualQty += quantity + inStore
     expectedCost += owned?.cost ?? 0
-    actualCost += item.ownedTotalCost
+    actualCost += cost
   }
   const openingAssets = prior.closing.cash - prior.closing.debt +
     prior.closing.stock.reduce((sum, item) => sum + item.cost, 0)
+  const cash = day.cashBalance + (day.second?.cashBalance ?? 0)
+  const debt = day.maintenanceDebt + (day.second?.maintenanceDebt ?? 0)
   const checks = [
-    compare('Касса', closing.cash, day.cashBalance),
+    ...(day.second ? [compare('Магазин 1', result.points[0]!.cash, day.cashBalance),
+      compare('Магазин 2', result.points[1]!.cash, day.second.cashBalance)] : []),
+    compare('Касса', closing.cash, cash),
     compare('Количество товаров', expectedQty, actualQty, true),
     compare('Стоимость своего запаса', expectedCost, actualCost),
-    compare('Долг за содержание', closing.debt, day.maintenanceDebt),
+    compare('Долг за содержание', closing.debt, debt),
     compare('Общий баланс', openingAssets + result.operatingProfit - prior.operatingProfit,
-      day.cashBalance + actualCost - day.maintenanceDebt + (day.personalBalance - prior.closing.personal)
+      cash + actualCost - debt + (day.personalBalance - prior.closing.personal)
         + (result.invested - prior.invested)),
   ]
   const mismatch = issues.length > 0 || [...checks, ...itemized].some(i => i.actual !== null && i.actual !== i.expected)

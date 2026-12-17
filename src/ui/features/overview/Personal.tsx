@@ -19,12 +19,17 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
   const [pending, lock] = useState(false)
   const [selected, select] = useState<PeriodReport['withdrawals'][number]>()
   const sending = useRef(false)
-  const { cashBalance, personalBalance, maintenanceDebt, withdrawalLimit: limit, achievements, day } = game
+  const [useSecond, selectStore] = useState(false)
+  const point = useSecond && game.second ? game.second : game
+  const { cashBalance } = point
+  const { personalBalance, achievements, day } = game
+  const maintenanceDebt = game.maintenanceDebt + (game.second?.maintenanceDebt ?? 0)
+  const limit = Math.min(game.withdrawalLimit, cashBalance)
   const amount = readAmount(value)
   const valid = amount !== null && amount > 0 && amount <= limit
   const after = cashBalance - (amount ?? 0)
   const minimum = Math.min(...game.offers.map(o => o.unitPrice * o.minimumQuantity))
-  const empty = !game.stock.some(i => i.quantity) && !game.recovery?.items.some(i => i.quantity)
+  const empty = !point.stock.some(i => i.quantity) && (useSecond || !game.recovery?.items.some(i => i.quantity))
   const next = goals.find(goal => !achievements.some(i => i.code === goal.code))
   const sum = (start: number) => withdrawals.reduce((n, i) => n + (i.day >= start ? i.amount : 0), 0)
   function change(text: string) {
@@ -36,7 +41,7 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
     if (!valid || disabled || sending.current || game.phase !== 'evening') return
     sending.current = true
     lock(true)
-    command({ name: 'withdraw_money', amount, confirmRisk: risk }, result => {
+    command({ name: 'withdraw_money', amount, ...(game.second ? { storeId: point.storeId } : {}), confirmRisk: risk }, result => {
       sending.current = false
       lock(false)
       if (result.reason === 'risk_confirmation_required') {
@@ -58,6 +63,12 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
     <div className={s.finance}>
       <div className={s.hero}>Личный баланс<strong>{money(personalBalance)}</strong>
         Сегодня {money(sum(day))} · За 7 дней {money(sum(day - 6))}</div>
+      {game.second && <>
+        <div className={s.line}>Общий лимит сети<b>{money(game.withdrawalLimit)}</b></div>
+        <div className={s.flex}>{[game, game.second].map((store, i) => <button key={store.storeId}
+          disabled={pending || point === store} onClick={() => { selectStore(!!i); change('') }}>
+          № {i + 1} · {money(store.cashBalance)}</button>)}</div>
+      </>}
       <div className={s.line}>В кассе {game.isStore ? 'магазина' : 'ларька'} <b>{money(cashBalance)}</b></div>
       <div className={s.line}>Прибыль за всю игру <b>{money(game.priorProfit + game.operatingProfit)}</b></div>
       <div className={s.line}>Вложения / прежние выводы <b>{money(game.invested)} / {money(personalBalance)}</b></div>
@@ -79,7 +90,7 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
             <strong>После вывода</strong>
             <div className={s.line}>Касса <b>{money(after)}</b></div>
             <div className={s.line}>Личный баланс <b>{money(personalBalance + amount)}</b></div>
-            <div className={s.line}>Остаток лимита <b>{money(limit - amount)}</b></div>
+            <div className={s.line}>Остаток лимита <b>{money(game.withdrawalLimit - amount)}</b></div>
           </section>}
           {risk && <p role="alert">Риск нехватки денег. В кассе останется {money(after)}. Обычное содержание — {game.storeOpeningDay ? '700' : '250'} ₽,
             минимальная закупка — {money(minimum)}.
@@ -104,7 +115,8 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
       })}
       <details><summary>История выводов · {withdrawals.length}</summary>
         {[...withdrawals].reverse().map(i => <section key={i.sequence}>
-          <b>День {i.day} · Вечер · {game.storeOpeningDay && game.storeOpeningDay <= i.day ? 'Магазин' : 'Ларёк'}</b>
+          <b>День {i.day} · Вечер · {game.second && i.day >= game.second.activationDay - 1 ?
+            (i.storeId === game.second.storeId ? 'Магазин № 2' : 'Магазин № 1') : game.storeOpeningDay && game.storeOpeningDay <= i.day ? 'Магазин' : 'Ларёк'}</b>
           <p>Выведено {money(i.amount)}. В кассе {money(i.cashAfter)}, на личном балансе {money(i.personalAfter)}.</p>
           <button onClick={() => select(i)}>Операция № {i.sequence} →</button>
         </section>)}
