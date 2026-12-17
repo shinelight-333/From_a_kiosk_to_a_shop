@@ -50,3 +50,8 @@
   .finance[data-evening=true] .hero { margin:.4rem 0 }
   .finance[data-evening=true] h3 { margin:.6rem 0 .25rem }
 }
+.networkTools { display:flex; align-items:center; gap:.4rem; margin:.5rem 0; flex-wrap:wrap }
+.networkTools>button { flex:1 1 9rem; font-size:.9rem; background:#e4efe2; color:var(--ink); padding:.75rem; border-radius:.85rem }
+.networkTools>button:hover { background:#cee5cd; color:var(--ink) }
+.networkTools>button:first-child { color:white; background:var(--ink) }
+dialog:has(> .finance .networkTools) { width:min(96vw,76rem) }

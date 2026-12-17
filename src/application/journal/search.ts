@@ -6,13 +6,16 @@ import type { Entry } from './ledger'
 export const normalize = (value: string) => value.trim().toLowerCase().replaceAll('ё', 'е')
 
 export function documentMatches(e: Entry, id: string) {
-  return e.id === id || (e.type === 'purchase' && e.supplyId === id) ||
+  return e.id === id || ('transferId' in e && e.transferId === id) || (e.type === 'purchase' && e.supplyId === id) ||
     (e.type === 'sale' && e.receiptId === id) || ('visit' in e && e.visit.id === id)
 }
 
 export function summary(e: Entry): JournalRow {
   let label = ''
-  if (e.type === 'purchase') label = (e.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовый рынок') +
+  if (e.type === 'transfer_out' || e.type === 'transfer_in') {
+    label = e.transferId + ' · ' + (e.fromStoreId === 'store_001' ? '№ 1 → № 2' : '№ 2 → № 1')
+  }
+  else if (e.type === 'purchase') label = (e.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовый рынок') +
     ' · ' + e.supplyId
   else if (e.type === 'sale') label = e.receiptId + ' · ' + e.items.map(i => names[i.productId]).join(', ')
   else if (e.type === 'development_investment') label = 'Открытие утром дня ' + e.activationDay
@@ -26,7 +29,7 @@ export function summary(e: Entry): JournalRow {
   else if ('productId' in e) label = names[e.productId as ProductId]
   else if ('batchId' in e) label = e.batchId
   else if (e.type === 'command_refused') label = refusal(e.reason)
-  if ('expansionId' in e || e.storeId === 'store_002') {
+  if ('expansionId' in e || 'transferId' in e || e.storeId === 'store_002') {
     label = (e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1') + (label ? ' · ' + label : '')
   }
   return { id: e.id, storeId: e.storeId, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
@@ -35,6 +38,8 @@ export function summary(e: Entry): JournalRow {
 
 function refusal(code: string) {
   const messages: Record<string, string> = {
+    wrong_store: 'Выберите разные магазины', stale_transfer: 'Состояние касс изменилось',
+    invalid_amount: 'Укажите сумму от одной копейки',
     insufficient_cash: 'Не хватает денег', risk_confirmation_required: 'Нужно подтверждение риска',
     outstanding_debt: 'Есть долг за содержание', limit_exceeded: 'Превышен лимит',
     loss_confirmation_required: 'Нужно подтвердить убыток', below_minimum: 'Не достигнут минимум',
@@ -53,7 +58,7 @@ function visible(e: Entry, view: Selection['view']) {
     case 'sales': return e.type === 'sale'
     case 'purchases': return e.type === 'purchase'
     case 'expenses': return e.type === 'maintenance_payment' || e.type === 'maintenance_accrual'
-    case 'transfers': return e.type === 'opening_transfer_out' || e.type === 'opening_transfer_in'
+    case 'transfers': return 'transferId' in e && 'sequence' in e
     case 'development': return 'expansionId' in e || e.type === 'development_investment' || e.type === 'store_upgraded'
     case 'withdrawals': return e.type === 'withdrawal'
     case 'warnings': return e.type === 'command_refused' || e.type === 'visit_refused' ||
@@ -67,7 +72,7 @@ function visible(e: Entry, view: Selection['view']) {
 
 function predicate(f: Selection) {
   const text = normalize(f.text)
-  const lookup = /^(op|event|visit|day_\d+_(?:store_002_)?visit|receipt|supply)_/.test(text)
+  const lookup = /^(op|event|transfer|visit|day_\d+_(?:store_002_)?visit|receipt|supply)_/.test(text)
   const products = new Set(PRODUCT_IDS.filter(id => (!f.products.length || f.products.includes(id)) &&
     (lookup || normalize(names[id]).includes(text))))
   const filtered = !!f.products.length || (!!text && !lookup)
@@ -121,7 +126,7 @@ export function journalTotals(entries: Entry[], filter: Selection, before: numbe
     totals.count++
     if (!('sequence' in e)) continue
     totals.documents++
-    if (e.type === 'opening_transfer_out' || e.type === 'opening_transfer_in') continue
+    if ('transferId' in e && !filter.storeId) continue
     if (e.cashDelta > 0) totals.incoming += e.cashDelta
     else totals.outgoing -= e.cashDelta
     if (e.type === 'sale') {

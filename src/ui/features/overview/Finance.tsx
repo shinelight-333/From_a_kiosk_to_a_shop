@@ -6,6 +6,8 @@ import { names } from '@shared/hall'
 import { money, type Play } from './play'
 import { JournalLink } from '../journal/Journal'
 import { History, Popup } from './Trading'
+import { Comparison } from './Comparison'
+import { Transfer } from './Transfer'
 import { Personal } from './Personal'
 import s from './Finance.module.css'
 
@@ -30,7 +32,8 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
   const period = { start: r.start, end: r.end }
   const sold = goods.reduce((n, i) => n + i.sold, 0)
   const inventory = goods.reduce((n, i) => n + i.cost, 0)
-  const forecast = goods.reduce((n, i) => n + i.retail * i.closing + i.batch * i.batchPrice, 0)
+  const forecast = goods.reduce((n, i) => n + i.retail * (i.closing - (i.secondClosing ?? 0)) +
+    (i.secondRetail ?? 0) * (i.secondClosing ?? 0) + i.batch * i.batchPrice, 0)
   const owed = goods.reduce((n, i) => n + i.batch * i.payout, 0)
   return <>
     <details><summary>Продажи · {r.receipts} чеков</summary>
@@ -73,7 +76,10 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
         <JournalLink {...period} products={[i.id]}>{names[i.id]} · {i.opening} → {i.closing} шт.</JournalLink>
         <Line label="Стоимость">{money(i.openingCost)} → {money(i.cost)}</Line>
         <Line label="Куплено / продано всего">{i.purchased} / {i.sold} шт.</Line>
-        <Line label="Розница на конец">{money(i.retail)}</Line>
+        {i.secondRetail === undefined ? <Line label="Розница на конец">{money(i.retail)}</Line> : <>
+          <Line label="№ 1 · остаток и цена">{i.closing - (i.secondClosing ?? 0)} шт. · {money(i.retail)}</Line>
+          <Line label="№ 2 · остаток и цена">{i.secondClosing} шт. · {money(i.secondRetail)}</Line>
+        </>}
         {(i.batchOpening > 0 || i.batch > 0) && <>
           <Line label="Под реализацию">{i.batchOpening} → {i.batch} шт.</Line>
           <Line label="Цена / поставщику">{money(i.batchPrice)} / {money(i.payout)}</Line>
@@ -124,6 +130,7 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
 
 export function Finance({ game, disabled, report, history, command }: Props) {
   const today = game.day
+  const [comparison, compare] = useState(!!game.second && game.day >= game.second.activationDay && game.phase === 'evening')
   const [period, choose] = useState('today')
   const [from, setFrom] = useState('1')
   const [to, setTo] = useState(String(today))
@@ -144,7 +151,7 @@ export function Finance({ game, disabled, report, history, command }: Props) {
   const r = data
   const charge = game.dailyMaintenance * (game.second && game.day >= game.second.activationDay ? 2 : 1)
   const live = r?.end === today && game.phase !== 'evening'
-  return <section className={s.finance} data-evening={game.phase === 'evening'}>
+  return <section className={s.finance} data-evening={!comparison && game.phase === 'evening'}>
     <div>
       <div className={s.line}>
         <JournalLink start={start} end={end}>Журнал →</JournalLink>
@@ -156,9 +163,11 @@ export function Finance({ game, disabled, report, history, command }: Props) {
           if (p === 'today') apply(today, today)
           if (p === '7' || p === '30') apply(Math.max(1, today - Number(p) + 1), today)
           if (p === 'all') apply(1, today)
+          if (p === 'network' && game.second) apply(game.second.activationDay, today)
         }}>
           <option value="today">Сегодня</option><option value="yesterday" disabled={today < 2}>Вчера</option>
           <option value="7">Последние 7 дней</option><option value="30">Последние 30 дней</option>
+          {game.second && <option value="network" disabled={game.second.activationDay > today}>С открытия сети</option>}
           <option value="all">Всё время</option><option value="one">Отдельный день</option>
           <option value="range">Диапазон</option>
         </select>
@@ -172,10 +181,16 @@ export function Finance({ game, disabled, report, history, command }: Props) {
         {period === 'range' && <label>По <input inputMode="numeric" value={to} onChange={e => setTo(e.target.value)} /></label>}
         <button>Применить</button>
       </form>}
+      {game.second && <div className={s.networkTools}>
+        <button onClick={() => compare(!comparison)}>{comparison ? 'К отчёту сети' : 'Сравнить магазины'}</button>
+        <Transfer game={game} disabled={disabled || data?.verified === false} command={command} />
+        <JournalLink start={start} end={end} view="transfers">Переводы →</JournalLink>
+      </div>}
       {error && <p role="alert">{error}</p>}
       {!r || r.start !== start || r.end !== end ? <p role="status">Расчёт периода…</p> : <>
         <small>{r.start === r.end ? 'День ' + r.start : 'Дни ' + r.start + '–' + r.end + ' включительно'}
           {live ? ' · Промежуточный отчёт' : ' · Итог'}</small>
+        {comparison && r.stores ? <Comparison data={r} /> : <>
         <div className={s.hero} data-loss={r.operatingProfit < 0}>
           {r.operatingProfit < 0 ? 'Операционный убыток' : 'Операционная прибыль'}
           <strong>{money(r.operatingProfit)}</strong>
@@ -191,9 +206,10 @@ export function Finance({ game, disabled, report, history, command }: Props) {
         <Line label="Начислено за содержание" link={{ ...bounds, view: 'expenses' }}>{money(r.accrued)}</Line>
         <Line label="Выведено за период" link={{ ...bounds, view: 'withdrawals' }}>{money(r.withdrawn)}</Line>
         <button className={s.wide} onClick={() => show('more')}>Все расчёты →</button>
+        </>}
       </>}
     </div>
-    {r && r.start === start && r.end === end && <div className={s.end}>
+    {!comparison && r && r.start === start && r.end === end && <div className={s.end}>
       <h3>На конец периода</h3>
       <Line label={game.second && end >= game.second.activationDay - 1 ? 'Кассы сети' :
         game.storeOpeningDay && game.storeOpeningDay <= end ? 'Касса магазина' : 'Касса ларька'} link={{ ...bounds, view: 'finance' }}>{money(r.closing.cash)}</Line>

@@ -24,6 +24,16 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     if (e.type === 'network_created') facts.push(['Открытие', 'День ' + e.activationDay],
       ['Цены', e.copyPrices ? 'Скопированы' : 'Начальные'])
   }
+  if (e.type === 'transfer_out' || e.type === 'transfer_in') {
+    facts.push(['Перевод', e.transferId], ['Сумма', rub(e.amount)], ['Комиссия', rub(0)])
+    for (const row of entries) {
+      if ((row.type === 'transfer_out' || row.type === 'transfer_in') && row.transferId === e.transferId &&
+        row.eventSequence <= through) {
+        const label = row.type === 'transfer_out' ? 'Отправитель' : 'Получатель'
+        facts.push([label + (row.storeId === 'store_001' ? ' № 1' : ' № 2'), rub(row.cashBefore) + ' → ' + rub(row.cashAfter)])
+      }
+    }
+  }
   if ('visit' in e) {
     facts.push(['Визит', e.visit.id], ['Результат', e.type === 'visit_refused' ? 'Без покупки' :
       e.visit.outcome === 'full_purchase' ? 'Полная покупка' : 'Частичная покупка'])

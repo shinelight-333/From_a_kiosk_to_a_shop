@@ -51,9 +51,11 @@ export function readBlock(db: Dexie, gameId: string, last: number, period: Perio
 export function readGroup(db: Dexie, gameId: string, id: string): Promise<Entry[]> {
   const ops = db.table('operations')
   const events = db.table('gameEvents')
-  return db.transaction('r', [ops, events, db.table('receipts'), db.table('supplies'), db.table('commands')], async () => {
+  return db.transaction('r', [ops, events, db.table('receipts'), db.table('supplies'), db.table('commands'), db.table('transfers')], async () => {
     let key = id
-    if (key.startsWith('receipt_') || key.startsWith('supply_')) {
+    if (key.startsWith('transfer_')) {
+      key = (await db.table('transfers').get([gameId, key]))?.outgoingId
+    } else if (key.startsWith('receipt_') || key.startsWith('supply_')) {
       const table = key.startsWith('receipt_') ? 'receipts' : 'supplies'
       key = (await db.table(table).get([gameId, key]))?.operationId
     } else if (key.startsWith('visit_') || key.startsWith('day_')) {

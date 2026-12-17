@@ -1,4 +1,4 @@
-import { OPENING, SECOND } from '@shared/network'
+import { OPENING, SECOND, START_TRANSFER } from '@shared/network'
 import { isStore } from '@domain/development/store-upgrade'
 import Dexie from 'dexie'
 import { arrivalTime } from '@shared/economy'
@@ -100,6 +100,14 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
         })))
       }
     } else await db.table('gameEvents').add(entry)
+    if (entry.type === 'transfer_in') {
+      const out = entries[0]
+      if (out?.type !== 'transfer_out' || out.transferId !== entry.transferId) {
+        throw new SaveError('corrupt', 'Не найдено списание по переводу.')
+      }
+      await db.table('transfers').add({ gameId, id: entry.transferId, day, fromStoreId: entry.fromStoreId,
+        toStoreId: entry.toStoreId, amount: entry.amount, outgoingId: out.id, incomingId: entry.id })
+    }
     if (entry.type === 'network_created') {
       const [investment, outgoing, incoming] = entries
       if (investment?.type !== 'development_investment' || outgoing?.type !== 'opening_transfer_out' ||
@@ -168,6 +176,20 @@ async function writePlan(db: Dexie, { day, plan, random }: Pick<SavedGame, 'day'
 
 export async function readArchive(db: Dexie, id: string): Promise<Archive> {
   const operations = await rows(db, 'operations', id).toArray()
+  const transfers = new Map((await rows(db, 'transfers', id).toArray()).map(row => [row.id, row]))
+  transfers.delete(START_TRANSFER)
+  for (const [index, out] of operations.entries()) {
+    if (out.type !== 'transfer_out') continue
+    const doc = transfers.get(out.transferId)
+    const incoming = operations[index + 1]
+    if (!doc || doc.day !== out.day || doc.amount !== out.amount || doc.fromStoreId !== out.storeId ||
+      doc.outgoingId !== out.id || incoming?.type !== 'transfer_in' || doc.toStoreId !== incoming.storeId ||
+      doc.incomingId !== incoming.id || doc.id !== incoming.transferId) {
+      throw new SaveError('corrupt', 'Не подтверждены обе стороны перевода между магазинами.')
+    }
+    transfers.delete(out.transferId)
+  }
+  if (transfers.size) throw new SaveError('corrupt', 'У перевода нет связанных операций.')
   const events = await rows(db, 'gameEvents', id).toArray()
   const commands = await rows(db, 'commands', id).toArray()
   return {

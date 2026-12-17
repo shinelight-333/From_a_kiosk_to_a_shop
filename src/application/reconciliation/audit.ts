@@ -44,8 +44,14 @@ export function audit(day: Day, history: Entry[], period: Period): Audit {
   const cash = day.cashBalance + (day.second?.cashBalance ?? 0)
   const debt = day.maintenanceDebt + (day.second?.maintenanceDebt ?? 0)
   const checks = [
-    ...(day.second ? [compare('Магазин 1', result.points[0]!.cash, day.cashBalance),
-      compare('Магазин 2', result.points[1]!.cash, day.second.cashBalance)] : []),
+    ...(day.second && result.networkDay ? [day, day.second].flatMap((point, index) => {
+      const expected = result.points[index]!
+      const title = 'Магазин ' + (index + 1)
+      return [compare(title + ' · касса', expected.cash, point.cashBalance),
+        compare(title + ' · долг', expected.debt, point.maintenanceDebt),
+        compare(title + ' · запасы', expected.stock.reduce((sum, i) => sum + i.cost, 0),
+          point.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0))]
+    }) : []),
     compare('Касса', closing.cash, cash),
     compare('Количество товаров', expectedQty, actualQty, true),
     compare('Стоимость своего запаса', expectedCost, actualCost),

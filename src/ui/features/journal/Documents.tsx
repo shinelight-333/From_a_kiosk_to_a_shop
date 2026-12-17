@@ -109,7 +109,7 @@ export function Balance({ period, read, close, records }: {
             {' '}Точная причина неизвестна. История сохранена.</p>
           {data.first && <button onClick={() => open(data.first!.id)}>Открыть запись</button>}
         </section> : <section className={s.highlight}>
-          <b>{data.status === 'verified' ? 'Все пять проверок пройдены' : 'Восстановлено по истории'}</b>
+          <b>{data.status === 'verified' ? (data.checks.length > 5 ? 'Обе точки и сеть сверены' : 'Все пять проверок пройдены') : 'Восстановлено по истории'}</b>
           {data.status === 'restored' && <p>На эту границу нет независимого снимка. Факт и разница недоступны.</p>}
         </section>}
         {!!data.differentDays?.length && <p className={s.warning} role="alert">
@@ -117,9 +117,9 @@ export function Balance({ period, read, close, records }: {
             'День ' + data.differentDays[0] : 'Дни ' + data.differentDays.join(', ')}.
           Отчёт рассчитан по журналу. Касса и исходные записи не изменены.</p>}
         <p>Касса на начало {money(data.openingCash)} · Изменение {signed(data.change)}</p>
-        {data.checks.map((i, index) => <section key={i.name}>
+        {data.checks.map(i => <section key={i.name}>
           <CheckLine item={i} />
-          {index === 1 && <details open={data.inventory.some(r => r.actual !== null && r.expected !== r.actual)}>
+          {i.name === 'Количество товаров' && <details open={data.inventory.some(r => r.actual !== null && r.expected !== r.actual)}>
             <summary>По товарам и источникам</summary>
             {data.inventory.map(r => <CheckLine key={r.name} item={r} />)}
           </details>}

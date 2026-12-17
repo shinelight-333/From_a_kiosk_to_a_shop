@@ -1,4 +1,6 @@
 import { allocation, canOpenNetwork, FIRST, SECOND, starterOrder } from '@shared/network'
+import { kopecks } from '@shared/money'
+import { financials, withdraw } from '@domain/finance/kiosk'
 import { expect, it } from 'vitest'
 import { TradingClock } from '@application/clock/trading'
 import { validateSave } from '@application/persistence/validate'
@@ -7,7 +9,8 @@ import { withRoutes } from '@domain/customers/store-routes'
 import type { ProductId } from '@shared/product'
 import { visibleFloor } from '@worker/street'
 import { createKiosk, restoreKiosk } from '@application/game/kiosk'
-import { journalPage } from '@application/journal/search'
+import { journalCard } from '@application/journal/card'
+import { journalPage, journalTotals } from '@application/journal/search'
 import { audit } from '@application/reconciliation/audit'
 import { requirements, stockForMorning } from '@domain/development/store-upgrade'
 import { firstDayOffers } from '@domain/purchasing/purchase'
@@ -442,6 +445,164 @@ it('П113. Общая скидка, раздельные минимумы, це�
   const page = journalPage(entries, { start: 11, end: 11, through: entries.length, view: 'all', storeId: SECOND,
     sources: [], types: [], products: [], kind: 'any', text: '' }, entries.length + 1, 25)
   expect(page.rows.map(row => row.type)).toEqual(['command_refused'])
+})
+
+function nextNetwork(game: ReturnType<typeof evening>, plan: Visit[] = []) {
+  expect(game.command('network_morning_' + game.snapshot().day, { name: 'next_morning' },
+    { plan, random: [], offers: firstDayOffers(game.snapshot().stock) }).status).toBe('accepted')
+}
+function transfer(game: ReturnType<typeof evening>, amount: number, reverse = false) {
+  return { name: 'transfer_money', expectedRevision: game.snapshot().revision, amount,
+    fromStoreId: reverse ? SECOND : FIRST, toStoreId: reverse ? FIRST : SECOND } as const
+}
+
+it('П65–П66, П117–П118. Границы, долг, повторное подтверждение и вечер без продаж', () => {
+  const game = openNetwork(networkEvening())
+  expect(game.command('early', transfer(game, 1)).reason).toBe('wrong_phase')
+  nextNetwork(game)
+  const first = transfer(game, 1)
+  const paid = game.command('cent', first)
+  expect(paid.operationIds).toHaveLength(2)
+  expect(game.command('cent', first)).toEqual(paid)
+  expect(game.command('stale_transfer', first).reason).toBe('stale_transfer')
+  expect(game.command('same', { ...transfer(game, 1), toStoreId: FIRST }).reason).toBe('wrong_store')
+  expect(game.command('zero', transfer(game, 0)).reason).toBe('invalid_amount')
+  expect(game.command('extra', transfer(game, 1000000)).reason).toBe('insufficient_cash')
+  expect(game.snapshot()).toMatchObject({ cashBalance: 999999, second: { cashBalance: 500001 } })
+  expect(game.command('all', transfer(game, 500001, true)).status).toBe('accepted')
+  game.command('start_both', { name: 'start_trading' })
+  expect(game.command('daytime', transfer(game, 1)).reason).toBe('wrong_phase')
+  game.command('close_both', { name: 'finish_trading' })
+  expect(game.snapshot()).toMatchObject({ bankrupt: false, withdrawalLimit: 0, cashBalance: 1430000,
+    second: { cashBalance: 0, maintenanceDebt: 70000 } })
+  expect(game.command('help', transfer(game, 200000)).status).toBe('accepted')
+  expect(game.command('blocked', transfer(game, 1, true)).reason).toBe('outstanding_debt')
+  for (const storeId of [FIRST, SECOND]) {
+    expect(game.command('out_' + storeId, { name: 'withdraw_money', amount: 1, storeId }).reason).toBe('outstanding_debt')
+  }
+  expect(game.period(1, 9).stores![1]).toMatchObject({ days: 0, closingCash: 0 })
+  expect(game.period(10, 10).stores![1]).toMatchObject({ days: 0, incoming: 500000, closingCash: 500000 })
+  expect(game.period(1, 11).stores!.map(r => r.days)).toEqual([11, 1])
+  const report = game.period(11, 11)
+  expect(report.stores![1]).toMatchObject({ days: 1, opened: 11, receipts: 0, operatingProfit: -70000,
+    closingCash: 200000, debt: 70000 })
+  expect(game.period(11, 11)).toEqual(report)
+  nextNetwork(game)
+  game.command('buy_second', { name: 'purchase_products', storeId: SECOND,
+    items: [{ productId: 'water', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 2000 }] })
+  expect(game.command('after_buy', transfer(game, 1)).reason).toBe('wrong_phase')
+  game.command('again', { name: 'start_trading' })
+  game.command('repay', { name: 'finish_trading' })
+  expect(game.snapshot().second).toMatchObject({ maintenanceDebt: 0, cashBalance: 58000 })
+  const balance = game.snapshot().second!.cashBalance
+  expect(game.command('evening_all', transfer(game, balance, true)).status).toBe('accepted')
+  expect(game.snapshot().second!.cashBalance).toBe(0)
+  expect(game.reconciliation().ok).toBe(true)
+})
+
+function fundedNetwork() {
+  const game = networkEvening()
+  for (const day of [11, 12, 13]) {
+    nextNetwork(game, withRoutes(Array.from({ length: 100 }, (_, i) => ({
+      ...visit('gain_' + day + '_' + i, [['water', 2]]), serviceTimeMs: 6000 + i * 1000,
+    }))))
+    game.command('gain_buy_' + day, { name: 'purchase_products', items: [{ productId: 'water',
+      quantity: day === 13 ? 105 : 200, expectedUnitPrice: 2000, supplierId: 'city_warehouse' }] })
+    game.command('gain_open_' + day, { name: 'start_trading' })
+    game.command('gain_close_' + day, { name: 'finish_trading' })
+  }
+  game.command('expand_day13', { name: 'open_second_store', expectedRevision: game.snapshot().revision,
+    amount: 800000, copyPrices: false })
+  expect(game.snapshot()).toMatchObject({ cashBalance: 1500000, second: { cashBalance: 800000 } })
+  return game
+}
+
+it('П57. Кассы 15 000 и 8 000, выручка 20 000, прибыль 5 600 и рентабельность 28%', () => {
+  const game = fundedNetwork()
+  const line = (second: boolean) => withRoutes(Array.from({ length: 100 }, (_, i) => ({
+    ...visit((second ? 'b_' : 'a_') + i, second ? [['juice', 1]] : [['bread', 1], ['cookies', 1]]),
+    ...(second ? { storeId: SECOND } : {}), serviceTimeMs: 6000 + i * 1000,
+  })))
+  nextNetwork(game, [...line(false), ...line(true)].sort((a, b) => a.serviceTimeMs - b.serviceTimeMs))
+  game.command('transfer3000', transfer(game, 300000))
+  expect(game.snapshot()).toMatchObject({ cashBalance: 1200000, second: { cashBalance: 1100000 } })
+  for (const [productId, storeId] of [['cookies', FIRST], ['juice', SECOND]] as const) {
+    game.command('price_' + storeId, { name: 'set_retail_price', productId, storeId, price: 8000 })
+  }
+  game.command('stock1', { name: 'purchase_products', items: [
+    { productId: 'bread', quantity: 100, supplierId: 'city_warehouse', expectedUnitPrice: 3000 },
+    { productId: 'cookies', quantity: 100, supplierId: 'city_warehouse', expectedUnitPrice: 4500 }] })
+  game.command('stock2', { name: 'purchase_products', storeId: SECOND, items: [
+    { productId: 'juice', quantity: 100, supplierId: 'city_warehouse', expectedUnitPrice: 5500 }] })
+  game.command('open14', { name: 'start_trading' })
+  game.command('close14', { name: 'finish_trading' })
+  const r = game.period(14, 14)
+  expect(r).toMatchObject({ revenue: 2000000, operatingProfit: 560000, verified: true,
+    stores: [{ revenue: 1200000, operatingProfit: 380000 }, { revenue: 800000, operatingProfit: 180000 }] })
+  expect(r.operatingProfit * 100 / r.revenue).toBe(28)
+})
+
+it('П65. После подтверждённого вывода из первой кассы лимит второй падает до 3 000 ₽', () => {
+  const state = { ...networkEvening().snapshot(), second: { cashBalance: 400000, maintenanceDebt: 0 },
+    priorProfit: kopecks(4000000), personalBalance: kopecks(500000), cashBalance: kopecks(700000),
+    revenue: kopecks(0), costOfGoodsSold: kopecks(0), accrued: kopecks(0) }
+  expect(financials(state).withdrawalLimit).toBe(1000000)
+  expect(() => withdraw(state, 700000, false, 2000, true)).toThrow()
+  const out = withdraw(state, 700000, true, 2000, true)
+  expect(financials({ ...state, cashBalance: kopecks(0), personalBalance: out.personalAfter }).withdrawalLimit).toBe(300000)
+  expect(state.second.cashBalance).toBe(400000)
+})
+
+it('П116, П283, П306. Сравнение за день, двусторонняя связь перевода и вечерний вывод', () => {
+  const game = fundedNetwork()
+  const line = (second: boolean) => withRoutes(Array.from({ length: second ? 140 : 100 }, (_, i) => ({
+    ...visit((second ? 'b_' : 'a_') + i, second ? [['cheese', 1]] : [['milk', 1], ['yogurt', 1]]),
+    ...(second ? { storeId: SECOND } : {}), serviceTimeMs: 6000 + i * 800,
+  })))
+  nextNetwork(game, [...line(false), ...line(true)].sort((a, b) => a.serviceTimeMs - b.serviceTimeMs))
+  const before = game.snapshot()
+  game.command('move', transfer(game, 300000))
+  expect(game.snapshot()).toMatchObject({ cashBalance: 1200000, second: { cashBalance: 1100000 },
+    withdrawalLimit: before.withdrawalLimit, personalBalance: before.personalBalance, netAssets: before.netAssets })
+  game.command('stock1', { name: 'purchase_products', items: [
+    { productId: 'milk', quantity: 70, supplierId: 'city_warehouse', expectedUnitPrice: 6000 },
+    { productId: 'yogurt', quantity: 70, supplierId: 'city_warehouse', expectedUnitPrice: 4000 }] })
+  game.command('cheese2', { name: 'set_retail_price', productId: 'cheese', price: 16000, storeId: SECOND })
+  game.command('stock2', { name: 'purchase_products', storeId: SECOND, items: [
+    { productId: 'cheese', quantity: 70, supplierId: 'city_warehouse', expectedUnitPrice: 12000 }] })
+  game.command('open14', { name: 'start_trading' })
+  game.command('close14', { name: 'finish_trading' })
+  const report = game.period(14, 14)
+  expect(report).toMatchObject({ visitors: 240, receipts: 140, revenue: 2170000, operatingProfit: 490000,
+    stores: [{ visitors: 100, receipts: 70, operatingProfit: 280000 }, { visitors: 140, receipts: 70, operatingProfit: 210000 }] })
+  expect(report.revenue / report.receipts).toBe(15500)
+  expect(Math.round(10000 * report.receipts / report.visitors)).toBe(5833)
+  const result = game.command('move2', transfer(game, 200000))
+  game.command('personal', { name: 'withdraw_money', amount: 50000 })
+  const entries = game.delta(0).entries
+  for (const id of result.operationIds) {
+    const card = journalCard(entries, id, entries.length)!
+    expect(card.group.map(row => row.delta)).toEqual([-200000, 200000])
+    expect(card.facts).toContainEqual(['Сумма', '2\u00a0000 ₽'])
+  }
+  const filter = { start: 14, end: 14, through: entries.length, view: 'transfers' as const,
+    sources: [], types: [], products: [], kind: 'any' as const, text: '' }
+  expect(journalTotals(entries, filter, entries.length + 1).totals).toMatchObject({ incoming: 0, outgoing: 0 })
+  const second = { ...filter, storeId: SECOND }
+  const last = journalTotals(entries, second, entries.length + 1)
+  expect(last.totals.incoming).toBe(200000)
+  expect(journalTotals(entries, second, last.next!).totals.incoming).toBe(300000)
+  const end = game.period(14, 14)
+  expect(end.closing.cash).toBe(report.closing.cash - 50000)
+  expect(end.operatingProfit).toBe(report.operatingProfit)
+  expect(end.stores![0].closingCash).toBe(report.stores![0].closingCash - 250000)
+  expect(end.stores![1].closingCash).toBe(report.stores![1].closingCash + 200000)
+  expect(end.withdrawn).toBe(50000)
+  expect(end.verified).toBe(true)
+  const broken = structuredClone(entries)
+  const incoming = broken.find(e => e.id === result.operationIds[1])!
+  if (incoming.type === 'transfer_in') incoming.transferId += '_wrong'
+  expect(audit(game.progress().day, broken, filter).status).toBe('mismatch')
 })
 
 

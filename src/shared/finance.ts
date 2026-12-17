@@ -17,7 +17,32 @@ export function quarterShare(limit: number, quarters: number) {
   return Math.floor(limit / 4) * quarters + Math.floor((limit % 4) * quarters / 4)
 }
 
+export interface StoreReport {
+  opened: number
+  days: number
+  visitors: number
+  receipts: number
+  revenue: number
+  costOfGoodsSold: number
+  grossProfit: number
+  expenses: { rent: number, service: number, utilities: number }
+  accrued: number
+  operatingProfit: number
+  openingCash: number
+  closingCash: number
+  debt: number
+  inventory: number
+  purchases: number
+  paid: number
+  withdrawn: number
+  invested: number
+  supplierPayments: number
+  incoming: number
+  outgoing: number
+}
+
 export interface PeriodReport {
+  stores?: [StoreReport, StoreReport]
   start: number
   end: number
   opening: { cash: number, debt: number, personal: number }
@@ -42,6 +67,7 @@ export interface PeriodReport {
   goods: {
     id: import('./product').ProductId
     opening: number, openingCost: number, closing: number, cost: number, retail: number
+    secondRetail?: number, secondClosing?: number
     sold: number, purchased: number, revenue: number, costOfGoodsSold: number
     batchOpening: number, batch: number, batchPrice: number, payout: number
   }[]

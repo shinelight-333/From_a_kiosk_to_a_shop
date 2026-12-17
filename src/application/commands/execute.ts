@@ -1,4 +1,4 @@
-import { openSecond } from './network'
+import { openSecond, transferMoney } from './network'
 import type { PlayerAction, Visit } from '@shared/economy'
 import { kopecks } from '@shared/money'
 import { changePrice, position, Refusal } from '@domain/inventory/stock'
@@ -74,6 +74,7 @@ function settle(tx: Transaction, free: boolean) {
 
 export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan) {
   const day = tx.day
+  if (action.name === 'transfer_money') return transferMoney(tx, action)
   if (action.name === 'open_second_store') return openSecond(tx, action)
   if (action.name === 'accept_consignment') return receive(tx)
   if (action.name === 'return_consignment') return giveBack(tx)

@@ -40,7 +40,9 @@ export function dailySummaries(entries: readonly Entry[]) {
     cash += e.cashDelta
     debt += e.debtDelta
     switch (e.type) {
+      case 'transfer_in':
       case 'opening_transfer_in': row.incomingTransfer += e.amount; break
+      case 'transfer_out':
       case 'opening_transfer_out': row.outgoingTransfer += e.amount; break
       case 'initial_capital': row.openingCash = cash; break
       case 'development_investment': row.investments += e.amount; break

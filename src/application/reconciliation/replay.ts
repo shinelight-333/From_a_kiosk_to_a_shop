@@ -1,4 +1,4 @@
-import { INVESTMENT, MINIMUM, OPENING, PROFIT_TARGET, SECOND, START_TRANSFER } from '@shared/network'
+import { FIRST, INVESTMENT, MINIMUM, OPENING, PROFIT_TARGET, SECOND, START_TRANSFER } from '@shared/network'
 import type { ProductId } from '@shared/product'
 import { kopecks } from '@shared/money'
 import { costOfSale } from '@domain/inventory/stock'
@@ -11,6 +11,8 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   const first = { cash: 0, debt: 0, stock: new Map() as Stock }
   const second = { cash: 0, debt: 0, stock: new Map() as Stock }
   let networkDay = 0, transfer = 0, copyPrices = false
+  let pending: Extract<Entry, { fromStoreId: string }> | undefined
+  let purchasedDay = 0, startedDay = 0
   let openingCommand = '', nextOpeningEvent = 0
   const issues = new Set<string>()
   let personal = 0, capital = 0, receipts = 0, sequence = 0
@@ -53,7 +55,10 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         !('transferId' in entry) || entry.transferId !== START_TRANSFER ||
         branch !== (nextOpeningEvent !== 1)) issues.add('opening_pair')
       nextOpeningEvent = (nextOpeningEvent + 1) % 4
-    } else if ('transferId' in entry) issues.add('opening_pair')
+    } else if ('expansionId' in entry && 'transferId' in entry) issues.add('opening_pair')
+    if (pending && entry.type !== 'transfer_in') issues.add('transfer_pair')
+    if (entry.type === 'purchase') purchasedDay = entry.day
+    if (entry.type === 'trading_started') startedDay = entry.day
     if (entry.type === 'network_created') {
       if (entry.activationDay !== networkDay) issues.add('activation')
       copyPrices = entry.copyPrices
@@ -208,6 +213,25 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         debt -= entry.amount
         if (inPeriod) paid += entry.amount
         break
+      case 'transfer_out':
+        if (!networkDay || entry.day < networkDay || debt || entry.source !== 'player' ||
+          (entry.phase === 'evening' ? closedDay !== entry.day :
+            entry.phase !== 'morning' || purchasedDay === entry.day || startedDay === entry.day || closedDay >= entry.day) ||
+          entry.fromStoreId !== entry.storeId || entry.toStoreId !== (branch ? FIRST : SECOND) ||
+          entry.transferId !== 'transfer_' + String(entry.sequence).padStart(3, '0') ||
+          !Number.isSafeInteger(entry.amount) || entry.amount <= 0) issues.add('transfer')
+        pending = entry
+        cash -= entry.amount
+        break
+      case 'transfer_in':
+        if (!pending || entry.transferId !== pending.transferId || entry.day !== pending.day ||
+          entry.commandId !== pending.commandId || entry.phase !== pending.phase || entry.source !== 'player' ||
+          entry.fromStoreId !== pending.fromStoreId || entry.toStoreId !== pending.toStoreId ||
+          entry.storeId !== pending.toStoreId || entry.amount !== pending.amount ||
+          entry.eventSequence !== pending.eventSequence + 1) issues.add('transfer_pair')
+        pending = undefined
+        cash += entry.amount
+        break
       case 'opening_transfer_out':
         transfer = entry.amount
         if (!Number.isSafeInteger(transfer) || transfer < MINIMUM || cash - transfer < MINIMUM) issues.add('transfer')
@@ -255,6 +279,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
     point.debt = debt
     if (!inPeriod) opening = balances()
   }
+  if (pending) issues.add('transfer_pair')
   if (nextOpeningEvent) issues.add('opening_pair')
   if (due) issues.add('missing_payment')
   const grossProfit = revenue - costOfGoodsSold

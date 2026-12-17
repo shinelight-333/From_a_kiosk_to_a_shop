@@ -143,7 +143,7 @@ function Journal({ game, initial, read, close }: {
   }
   function search() {
     const query = text.trim().toLowerCase()
-    if (/^(op|event|receipt|supply|visit|day_\d+_(?:store_002_)?visit)_\d+$/.test(query)) open(query)
+    if (/^(op|event|transfer|receipt|supply|visit|day_\d+_(?:store_002_)?visit)_\d+$/.test(query)) open(query)
     patch({ text })
   }
   return <Sheet title="Журнал" close={close} wide>

@@ -123,6 +123,11 @@ function action(value: unknown): value is PlayerAction {
         && isMoney(value.price)
     case 'reset_retail_price':
       return fields(value, 'storeId', 'productId', 'confirmLoss') && product(value.productId)
+    case 'transfer_money':
+      return fields(value, 'fromStoreId', 'toStoreId', 'expectedRevision', 'amount') &&
+        positive(value.expectedRevision) && isMoney(value.amount) &&
+        (value.fromStoreId === 'store_001' || value.fromStoreId === 'store_002') &&
+        (value.toStoreId === 'store_001' || value.toStoreId === 'store_002')
     case 'open_second_store':
       return fields(value, 'expectedRevision', 'amount', 'copyPrices') && positive(value.expectedRevision) &&
         isMoney(value.amount) && typeof value.copyPrices === 'boolean'

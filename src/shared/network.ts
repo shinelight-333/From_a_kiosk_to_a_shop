@@ -13,6 +13,16 @@ export interface StoreActivity {
   purchased: number
 }
 
+export function transferWindow(game: { day: number, phase: string, purchasedToday: boolean,
+  second?: { activationDay: number, purchasedToday: boolean } }) {
+  if (!game.second || game.day < game.second.activationDay) return 'Дождитесь открытия второго магазина.'
+  if (game.phase === 'trading') return 'Переводы доступны после вечернего расчёта.'
+  if (game.phase === 'morning' && (game.purchasedToday || game.second.purchasedToday)) {
+    return 'Сегодня уже была закупка. Перевод будет доступен вечером.'
+  }
+  return ''
+}
+
 export const OPENING = 'open_second_store'
 export const START_TRANSFER = 'opening_transfer'
 export const INVESTMENT = 1_500_000

@@ -9,6 +9,7 @@ import { financials, maintenance, type Accounts, type withdraw, type TARIFF } fr
 type Supply = Omit<ReturnType<typeof purchase>[number], 'positions'>
 type Sale = ReturnType<typeof sale>
 type Document =
+  | { type: 'transfer_out' | 'transfer_in', transferId: string, amount: MoneyKopecks, fromStoreId: string, toStoreId: string }
   | { type: 'opening_transfer_out' | 'opening_transfer_in', amount: MoneyKopecks, expansionId: string, transferId: string }
   | { type: 'development_investment', expansionId?: string, amount: MoneyKopecks, activationDay: number }
   | { type: 'initial_capital', amount: MoneyKopecks }

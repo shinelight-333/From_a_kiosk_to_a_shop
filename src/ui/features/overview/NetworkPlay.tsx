@@ -6,6 +6,7 @@ import { kopecks } from '@shared/money'
 import { JournalLink } from '../journal/Journal'
 import { Morning } from './Morning'
 import { Trading, Popup } from './Trading'
+import { Transfer } from './Transfer'
 import { Departments } from './Departments'
 import { clock, money, type Play } from './play'
 import s from './NetworkPlay.module.css'
@@ -175,6 +176,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
           </>}
           <button onClick={() => show({ index: i, page: 'stock' })}>Остатки и дефицит</button>
           {page !== 'finance' && <button onClick={() => show({ index: i, page: 'finance' })}>Финансы магазина</button>}
+          {page === 'finance' && <Transfer game={game} disabled={disabled} command={command} reverse={i === 1} />}
           <JournalLink storeId={point.id} start={game.day}>Журнал магазина →</JournalLink>
           <small>Автозакупки выключены</small>
         </>}
