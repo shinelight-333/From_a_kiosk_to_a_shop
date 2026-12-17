@@ -5,7 +5,7 @@ import type { AccountRow } from '@contracts/world'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { PROTOCOL_VERSION } from '@contracts/worker-messages'
 import { record } from '@contracts/economy'
-import type { CommandResult, PlayerAction, SimulationProgress, SimulationStart, SimulationStop } from '@shared/economy'
+import type { CommandResult, PlayerAction, SimulationAction, SimulationProgress } from '@shared/economy'
 
 export function connect(worker: Worker, update: (view: SaveView) => void,
   status: (text: string) => void, fail: (error: SaveFailure) => void) {
@@ -81,7 +81,7 @@ export function connect(worker: Worker, update: (view: SaveView) => void,
       sessionId: view?.sessionId, gameId: view?.snapshot?.gameId ?? null, confirmed: name === 'restart' })
   }
   post('open')
-  function command(payload: PlayerAction | SimulationStart | SimulationStop, done?: (result: CommandResult) => void) {
+  function command(payload: PlayerAction | SimulationAction, done?: (result: CommandResult) => void) {
     if (!view?.owner || !view.snapshot) return
     const requestId = crypto.randomUUID()
     if (done) callbacks.set(requestId, done)

@@ -1,8 +1,9 @@
-import { validSimulationDays, type CommandResult, type SimulationStart, type SimulationState } from '@shared/economy'
+import { validSimulationDays, type CommandResult, type SimulationRequest, type SimulationState } from '@shared/economy'
 import { purchaseFunding } from '@shared/recovery'
 import { DAY_MS } from '../clock/trading'
 import type { Kiosk } from '../game/kiosk'
 import { minimumPurchase, type Entry } from '../journal/ledger'
+import { intact, validPosition } from '../persistence/validate'
 import type { Delta, MorningPlan } from '../ports/save'
 import { nextPosition, startPosition } from './progress'
 
@@ -33,8 +34,27 @@ export async function serveUntil(game: Kiosk, until: number, save: Save, mode: E
   }
 }
 
-export async function simulatePeriod(game: Kiosk, commandId: string, request: SimulationStart,
-  persist: Save, prepareMorning: () => MorningPlan, control?: SimulationControl): Promise<CommandResult> {
+// После сбоя завершаем только уже назначенные проверки. Следующий визит ждёт решения игрока.
+export async function recoverSimulation(game: Kiosk, saved: SimulationState, persist: Save) {
+  if (saved.status !== 'running') return
+  intact(validPosition(saved, game.progress()), 'Невозможно восстановить позицию симуляции.')
+  let position = saved
+  await completeChecks(game, async delta => {
+    const simulation = nextPosition(position, delta)
+    await persist({ ...delta, simulation })
+    position = simulation
+  })
+  const after = game.lastEventSequence()
+  const pauseId = position.phase === 'trading' && !game.snapshot().isPaused
+    ? 'recover:' + position.id + ':' + position.revision : undefined
+  if (pauseId) game.command(pauseId, { name: 'pause_trading' }, undefined, true, 'simulation')
+  const delta = game.delta(after, pauseId)
+  await persist({ ...delta, simulation: { ...nextPosition(position, delta), status: 'paused' } })
+}
+
+export async function simulatePeriod(game: Kiosk, commandId: string, request: SimulationRequest,
+  persist: Save, prepareMorning: () => MorningPlan, control?: SimulationControl,
+  saved?: SimulationState): Promise<CommandResult> {
   // При потере ответа возвращаем итог всего запуска, в том числе досрочного.
   const previous = game.previousResult(commandId, request)
   if (previous) return previous
@@ -42,11 +62,21 @@ export async function simulatePeriod(game: Kiosk, commandId: string, request: Si
   const refuse = (reason: string): CommandResult => ({
     commandId, status: 'refused', reason, processedRevision: before.revision, operationIds: [],
   })
-  if (!validSimulationDays(request.days) || request.confirmed !== true) return refuse('invalid_request')
   if (request.expectedRevision !== before.revision) return refuse('stale_revision')
   if (before.bankrupt) return refuse('bankrupt')
-  let position = startPosition(commandId, request.days, game.progress())
-  const firstDay = position.startDay
+  let position: SimulationState
+  if (request.name === 'start_simulation') {
+    if (!validSimulationDays(request.days) || request.confirmed !== true) return refuse('invalid_request')
+    if (saved?.status === 'paused' || saved?.status === 'running') return refuse('simulation_choice_required')
+    position = startPosition(commandId, request.days, game.progress())
+  } else {
+    if (request.mode !== 'normal' && request.mode !== 'simulation') return refuse('invalid_request')
+    if (saved?.status !== 'paused' || saved.id !== request.simulationId || commandId === saved.id ||
+      !validPosition(saved, game.progress())) return refuse('invalid_simulation_position')
+    position = { ...saved, status: 'running' }
+    delete position.stopCommandId
+  }
+  const { startDay: firstDay, requestedDays } = position
 
   async function save(delta: Delta) {
     const simulation = nextPosition(position, delta)
@@ -56,16 +86,16 @@ export async function simulatePeriod(game: Kiosk, commandId: string, request: Si
     control?.confirmed(position)
   }
 
-  function pause() {
+  function pause(reason: 'normal' | 'user' = 'user') {
     const after = game.lastEventSequence()
     const id = 'pause:' + commandId
-    const trading = position.phase === 'trading'
+    const trading = reason === 'user' && position.phase === 'trading'
     if (trading) game.command(id, { name: 'pause_trading' }, undefined, true, 'simulation')
     const delta = game.delta(after, trading ? id : undefined)
     return game.saveSimulationResult(request, {
       commandId, status: 'accepted', processedRevision: delta.day.revision, operationIds: [],
-      simulation: { firstDay, lastDay: position.day, requestedDays: request.days,
-        completedDays: position.completedDays, stopReason: 'user', missingCash: 0 },
+      simulation: { firstDay, lastDay: position.day, requestedDays,
+        completedDays: position.completedDays, stopReason: reason, missingCash: 0 },
     }, delta, save, control?.stopId)
   }
 
@@ -79,19 +109,21 @@ export async function simulatePeriod(game: Kiosk, commandId: string, request: Si
     await completeChecks(game, save)
   }
 
+  if (request.name === 'resume_simulation' && request.mode === 'normal') return pause('normal')
   await save(game.delta(game.lastEventSequence()))
   await completeChecks(game, save)
-  for (let completed = 0; ; completed++) {
+  for (;;) {
     if (control?.stopId) return pause()
+    const { completedDays: completed, phase } = position
     const day = firstDay + completed
-    const suffix = day + ':' + commandId
+    const suffix = day + ':' + position.id
     // Утро готовим только после подтверждения предыдущего вечера.
-    if (completed > 0 || before.phase === 'evening') {
+    if (phase === 'evening') {
       const error = await step('morning:' + suffix, { name: 'next_morning' }, prepareMorning())
       if (error) return error
       if (control?.stopId) return pause()
     }
-    if (completed > 0 || before.phase !== 'trading') {
+    if (phase !== 'trading') {
       const error = await step('open:' + suffix, { name: 'start_trading' })
       if (error) return error
     }
@@ -105,12 +137,12 @@ export async function simulatePeriod(game: Kiosk, commandId: string, request: Si
     if (close.status !== 'accepted' || evening.phase !== 'evening' || evening.day !== day) {
       throw new Error('Не удалось завершить день симуляции')
     }
-    if (evening.bankrupt || completed + 1 === request.days) {
+    if (evening.bankrupt || completed + 1 === requestedDays) {
       const minimum = minimumPurchase(evening)
       return game.saveSimulationResult(request, {
         commandId, status: 'accepted', processedRevision: evening.revision, operationIds: [],
         simulation: {
-          firstDay, lastDay: day, requestedDays: request.days, completedDays: completed + 1,
+          firstDay, lastDay: day, requestedDays, completedDays: completed + 1,
           stopReason: evening.bankrupt ? 'bankrupt' : 'completed',
           missingCash: evening.bankrupt ? minimum - purchaseFunding(evening, minimum).available : 0,
         },

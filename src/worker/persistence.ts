@@ -1,8 +1,7 @@
 import { isNetworkMode, SECOND } from '@shared/network'
 import { firstMorning } from '@application/game/first-morning'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
-import { completeChecks, serveUntil, simulatePeriod } from '@application/simulation/day'
-import { nextPosition } from '@application/simulation/progress'
+import { completeChecks, recoverSimulation, serveUntil, simulatePeriod } from '@application/simulation/day'
 import type { CommandResult } from '@shared/economy'
 import { progress, SimulationRun } from './simulation'
 import { feedback, outcome, visibleFloor } from './street'
@@ -65,7 +64,7 @@ export function persistentWorker(notify: Notify) {
       secondTotal: save.plan.filter(visit => visit.storeId === SECOND).length,
     }
     const run = save?.simulation
-    const simulation = run && progress(run.status === 'running' && owner() && !running ? { ...run, status: 'paused' } : run)
+    const simulation = run && progress(run)
     return { street, ...(simulation ? { simulation } : {}), ...(network ? { network } : {}), needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
       snapshot: save ? snapshot(save.day, save.adaptationStates) : null, savedAt: save?.savedAt ?? '',
       total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
@@ -94,16 +93,16 @@ export function persistentWorker(notify: Notify) {
     }
     restored = current?.save.day.phase === 'trading'
     kiosk = null
-    if (current && owner() && !current.save.needsAudit && current.save.day.pendingRuleChecks?.length) {
+    if (current && owner() && !current.save.needsAudit &&
+      (current.save.day.pendingRuleChecks?.length || current.save.simulation?.status === 'running')) {
       const game = restoreKiosk(current.save, await store.archive(current.save.day.gameId, current.save.day.revision))
       if (!game.reconciliation().ok) current.save.needsAudit = true
       else {
         const active = current
-        await completeChecks(game, delta => {
-          const run = active.save.simulation
-          if (run?.status === 'running') delta.simulation = nextPosition(run, delta)
-          return commit(active, delta)
-        })
+        const run = active.save.simulation
+        const save = (delta: Delta) => commit(active, delta)
+        if (run?.status === 'running') await recoverSimulation(game, run, save)
+        else await completeChecks(game, save)
         kiosk = game
         signal()
       }
@@ -280,13 +279,15 @@ export function persistentWorker(notify: Notify) {
     if (isSimulationRequest(data)) {
       const before = game.snapshot()
       if (clock.running && !game.result(data.commandId)) return error('pause_required')
-      const run = new SimulationRun(data.commandId, payload => notify({
+      const simulationId = data.payload.name === 'resume_simulation' ? data.payload.simulationId : data.commandId
+      const run = new SimulationRun(simulationId, payload => notify({
         type: 'simulation_progress', protocolVersion: PROTOCOL_VERSION, sessionId, gameId: day.gameId, payload,
-      }))
+      }), data.commandId)
       running = run
       let result: CommandResult | undefined
       try {
-        result = await simulatePeriod(game, data.commandId, data.payload, save, () => prepareMorning(active.save), run)
+        result = await simulatePeriod(game, data.commandId, data.payload, save, () => prepareMorning(active.save),
+          run, active.save.simulation)
       } finally {
         running = undefined
         run.finish(active.save.day.revision, result)
@@ -294,7 +295,10 @@ export function persistentWorker(notify: Notify) {
       const after = game.snapshot()
       const response = { ...reply, commandId: data.commandId, revision: after.revision }
       if (before.revision === after.revision) {
-        if (result.simulation?.stopReason === 'user') show()
+        if (result.simulation?.stopReason === 'user' || result.simulation?.stopReason === 'normal') {
+          signal()
+          show()
+        }
         return { ...response, type: 'command_result', payload: result }
       }
       restored = false
@@ -321,6 +325,11 @@ export function persistentWorker(notify: Notify) {
       return { ...result, payload: { ...result.payload, differentDays } }
     }
     if (data.type === 'query' || game.result(data.commandId)) return handle(data)
+    if (active.save.simulation?.status === 'paused') {
+      return { ...reply, type: 'command_result', commandId: data.commandId, payload: {
+        status: 'refused', commandId: data.commandId, reason: 'simulation_choice_required',
+        operationIds: [], processedRevision: day.revision } }
+    }
     const name = data.payload.name
     if (clock.running && name !== 'finish_trading') await advance(performance.now())
     status('Сохранение…')

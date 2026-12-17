@@ -1,6 +1,6 @@
 import { decisions, levels, modes, sources, titles, views, type JournalRequest } from '@shared/journal'
 import { validSimulationDays } from '@shared/economy'
-import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationStart, SimulationStop, Speed, SupplierId } from '@shared/economy'
+import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationRequest, SimulationStop, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import { validRuleInput, type AutomationRule } from '@shared/automation'
@@ -253,7 +253,7 @@ function commandId(value: unknown) {
   return id(value) && value.startsWith('cmd_') && value.length > 4
 }
 
-type SimulationRequest = Envelope & { type: 'command', commandId: string, payload: SimulationStart }
+type SimulationCommand = Envelope & { type: 'command', commandId: string, payload: SimulationRequest }
 export type StopRequest = Envelope & { type: 'command', commandId: string, payload: SimulationStop }
 
 export function isStopRequest(value: unknown): value is StopRequest {
@@ -263,11 +263,16 @@ export function isStopRequest(value: unknown): value is StopRequest {
     commandId(action.simulationId) && action.simulationId !== value.commandId
 }
 
-export function isSimulationRequest(value: unknown): value is SimulationRequest {
+export function isSimulationRequest(value: unknown): value is SimulationCommand {
   if (!envelope(value) || value.type !== 'command' || !commandId(value.commandId)) return false
   const action = value.payload
-  return record(action) && action.name === 'start_simulation' && fields(action, 'days', 'confirmed', 'expectedRevision')
-    && validSimulationDays(action.days) && action.confirmed === true && positive(action.expectedRevision)
+  if (!record(action) || !positive(action.expectedRevision)) return false
+  if (action.name === 'resume_simulation') {
+    return fields(action, 'simulationId', 'mode', 'expectedRevision') && commandId(action.simulationId) &&
+      action.simulationId !== value.commandId && (action.mode === 'simulation' || action.mode === 'normal')
+  }
+  return action.name === 'start_simulation' && fields(action, 'days', 'confirmed', 'expectedRevision')
+    && validSimulationDays(action.days) && action.confirmed === true
 }
 
 export function isEconomyRequest(value: unknown): value is EconomyRequest {

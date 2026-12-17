@@ -11,7 +11,7 @@ import { changePrice } from '@domain/inventory/stock'
 import { financials, withdraw } from '@domain/finance/kiosk'
 import { expect, it } from 'vitest'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
-import { simulatePeriod, type SimulationControl } from '@application/simulation/day'
+import { recoverSimulation, simulatePeriod, type SimulationControl } from '@application/simulation/day'
 import { progress } from '@worker/simulation'
 import type { Delta } from '@application/ports/save'
 import { validateSave } from '@application/persistence/validate'
@@ -1802,6 +1802,99 @@ it('21.3. П232, П259. Отказы сохраняют позицию 96 из 2
   expect(game.dayEntries(23).some(e => e.type === 'maintenance_accrual' || e.type === 'day_closed')).toBe(false)
   expect(last.processedOperations).toBe(writes.flatMap(d => d.entries).filter(e => 'sequence' in e).length)
   expect(game.reconciliation().ok).toBe(true)
+})
+
+it('21.4. П259–П261. Из 96/240 можно закончить исходные 30 дней или остаться в обычной игре на паузе', async () => {
+  const game = lastSales()
+  const initial = game.progress()
+  const continuous = restoreKiosk(initial, { history: game.delta(0).entries, commands: [] })
+  const start = { name: 'start_simulation', days: 30, confirmed: true, expectedRevision: initial.day.revision } as const
+  const morning = (point: typeof game) => () => ({
+    plan: point.snapshot().day === 22 ? Array.from({ length: 240 }, (_, i) => ({
+      ...visit('month_' + i, [['water', 1]]), serviceTimeMs: 6000 + Math.floor(i / 2) * 900,
+      storeId: i % 2 ? SECOND : FIRST,
+    })) : [], offers: firstDayOffers(point.snapshot().stock), random: [],
+  })
+  const control: SimulationControl = { confirmed: state => {
+    if (state.completedDays === 12 && state.nextVisit === 96) control.stopId = 'cmd_stop'
+  } }
+  const writes: Delta[] = []
+  await simulatePeriod(game, 'cmd_month', start, async d => { writes.push(d) }, morning(game), control)
+  const last = writes.at(-1)!
+  const paused = last.simulation!
+  const load = () => restoreKiosk(game.progress(), { history: game.delta(0).entries,
+    commands: [['cmd_month', last.simulationResult!], ['cmd_stop', last.stopResult!]] })
+  const resume = { name: 'resume_simulation', simulationId: 'cmd_month', expectedRevision: paused.revision,
+    mode: 'simulation' } as const
+  expect(progress(paused)).toMatchObject({ status: 'paused', day: 23, completedDays: 12, requestedDays: 30,
+    percent: 40, nextVisit: 96, totalVisits: 240, remainingVisits: 144, remainingFullDays: 17 })
+  const normal = load()
+  const unexpected = (): never => { throw new Error('Лишняя запись или новое утро') }
+  await recoverSimulation(normal, paused, unexpected)
+  const normalWrites: Delta[] = []
+  const choice = { ...resume, mode: 'normal' } as const
+  const returned = await simulatePeriod(normal, 'cmd_normal', choice, async d => { normalWrites.push(d) },
+    unexpected, undefined, paused)
+  expect(returned.simulation).toMatchObject({ stopReason: 'normal', completedDays: 12, requestedDays: 30 })
+  expect(normalWrites).toMatchObject([{ entries: [], simulation: { status: 'returned', nextVisit: 96 } }])
+  expect(normal.progress()).toEqual(game.progress())
+  expect(normal.snapshot()).toMatchObject({ day: 23, isPaused: true, phase: 'trading' })
+  expect(await simulatePeriod(normal, 'cmd_normal', choice, unexpected, unexpected)).toEqual(returned)
+  expect(normal.command('cmd_play', { name: 'resume_trading' }).status).toBe('accepted')
+  expect(normal.serveNext()).toBe(true)
+  expect(normal.progress().nextVisit).toBe(97)
+  expect(normal.dayEntries(23).at(-1)?.executionMode).toBe('normal')
+
+  const loaded = load()
+  const rest: Delta[] = []
+  const result = await simulatePeriod(loaded, 'cmd_continue', resume, async d => { rest.push(d) },
+    morning(loaded), undefined, paused)
+  expect(result.simulation).toMatchObject({ firstDay: 11, lastDay: 40, requestedDays: 30,
+    completedDays: 30, stopReason: 'completed' })
+  expect(rest[1]?.nextVisit).toBe(97)
+  expect(rest.filter(d => d.morning)).toHaveLength(17)
+  const uninterrupted: Delta[] = []
+  await simulatePeriod(continuous, 'cmd_month', start, async d => { uninterrupted.push(d) }, morning(continuous))
+  const final = rest.at(-1)!
+  // Дополнительная команда паузы меняет версию, но не журнал и счётчики.
+  expect(final.simulation).toEqual({ ...uninterrupted.at(-1)!.simulation, revision: continuous.snapshot().revision + 1 })
+  expect(loaded.delta(initial.day.lastEventSequence).entries).toEqual(continuous.delta(initial.day.lastEventSequence).entries)
+  expect(loaded.snapshot()).toEqual({ ...continuous.snapshot(), revision: final.day.revision })
+  expect(loaded.reconciliation().ok).toBe(true)
+  const finished = restoreKiosk(loaded.progress(), { history: loaded.delta(0).entries,
+    commands: [['cmd_continue', final.simulationResult!]] })
+  expect(await simulatePeriod(finished, 'cmd_continue', resume, unexpected, unexpected)).toEqual(result)
+}, 15000)
+
+it('21.4. После сбоя между чеком и закупкой завершается только ожидающая проверка', async () => {
+  const game = lastSales()
+  const start = { name: 'start_simulation', days: 1, confirmed: true, expectedRevision: game.snapshot().revision } as const
+  const unexpected = (): never => { throw new Error('Лишняя запись или новое утро') }
+  const committed: Delta[] = []
+  await expect(simulatePeriod(game, 'cmd_last', start, async d => {
+    if (d.nextVisit === 11 && d.entries.some(e => e.type === 'purchase')) throw new Error('Сбой закупки')
+    committed.push(d)
+  }, unexpected)).rejects.toThrow('Сбой закупки')
+  const last = committed.at(-1)!
+  expect(last.day.pendingRuleChecks).toHaveLength(1)
+  const history = game.delta(0).entries.slice(0, last.day.lastEventSequence)
+  const loaded = restoreKiosk({ ...game.progress(), day: { ...last.day, isPaused: true }, nextVisit: 11 },
+    { history, commands: [] })
+  const recovery: Delta[] = []
+  await recoverSimulation(loaded, last.simulation!, async d => { recovery.push(d) })
+  expect(recovery.map(d => d.entries.map(e => e.type))).toEqual([['rule_checked', 'purchase'], []])
+  const paused = recovery.at(-1)!.simulation!
+  expect(paused).toMatchObject({ status: 'paused', processedVisits: 11, receipts: 11, supplies: 1, nextVisit: 11 })
+  expect(loaded.nextServiceTime()).toBe(118000)
+  await recoverSimulation(loaded, paused, unexpected)
+  const rest: Delta[] = []
+  await simulatePeriod(loaded, 'cmd_rest', { name: 'resume_simulation', simulationId: paused.id,
+    mode: 'simulation', expectedRevision: paused.revision }, async d => { rest.push(d) }, unexpected, undefined, paused)
+  expect(rest.at(-1)?.simulation).toMatchObject({ status: 'completed', processedVisits: 12, receipts: 12, supplies: 2 })
+  expect(loaded.dayEntries(11).filter(e => e.gameTimeMs === 118000).map(e => e.type)).toEqual([
+    'sale', 'rule_checked', 'purchase', 'sale', 'rule_checked', 'purchase',
+  ])
+  expect(loaded.reconciliation().ok).toBe(true)
 })
 
 function sixDaysOfDemand() {

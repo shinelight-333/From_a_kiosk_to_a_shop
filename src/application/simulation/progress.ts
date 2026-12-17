@@ -29,7 +29,7 @@ export function nextPosition(previous: SimulationState, delta: Delta): Simulatio
   const result = delta.simulationResult?.result
   if (result) {
     const reason = result.simulation?.stopReason
-    next.status = reason === 'user' ? 'paused' : reason ?? 'refused'
+    next.status = reason === 'user' ? 'paused' : reason === 'normal' ? 'returned' : reason ?? 'refused'
   }
   return next
 }

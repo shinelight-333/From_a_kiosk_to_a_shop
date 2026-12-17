@@ -19,6 +19,16 @@ export interface SimulationStop {
   simulationId: string
 }
 
+export interface SimulationResume {
+  name: 'resume_simulation'
+  simulationId: string
+  expectedRevision: number
+  mode: 'simulation' | 'normal'
+}
+
+export type SimulationRequest = SimulationStart | SimulationResume
+export type SimulationAction = SimulationRequest | SimulationStop
+
 export interface SimulationState {
   id: string
   gameId: string
@@ -37,13 +47,15 @@ export interface SimulationState {
   receipts: number
   supplies: number
   processedOperations: number
-  status: 'running' | 'paused' | 'completed' | 'bankrupt' | 'refused'
+  status: 'running' | 'paused' | 'completed' | 'bankrupt' | 'refused' | 'returned'
   stopCommandId?: string
 }
 
 export interface SimulationProgress extends SimulationState {
   stopping: boolean
   percent: number
+  remainingVisits: number
+  remainingFullDays: number
 }
 
 export interface SimulationSummary {
@@ -51,7 +63,7 @@ export interface SimulationSummary {
   lastDay: number
   requestedDays: number
   completedDays: number
-  stopReason: 'completed' | 'bankrupt' | 'user'
+  stopReason: 'completed' | 'bankrupt' | 'user' | 'normal'
   missingCash: number
 }
 

@@ -70,7 +70,7 @@ export class SaveStore {
         ...(network ? { activity: storeActivity(delta.entries, delta.morning ? undefined : previous.activity) } : {}),
         plan: delta.morning?.plan ?? previous.plan, random: delta.morning?.random ?? previous.random,
         day: delta.day, closed: delta.closed, nextVisit: delta.nextVisit, results, savedAt }
-      if (delta.simulation) saved.simulation = delta.simulation
+      if (delta.simulation && delta.simulation.status !== 'returned') saved.simulation = delta.simulation
       else delete saved.simulation
       return saved
     })

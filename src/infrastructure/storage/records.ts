@@ -48,7 +48,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
   }
   await db.table('games').put({
     id: gameId, schemaVersion: 1, rulesVersion: '1.0.0', status: 'active', savedAt,
-    ...(delta.simulation ? { simulationId: delta.simulation.id } : {}),
+    ...(delta.simulation && delta.simulation.status !== 'returned' ? { simulationId: delta.simulation.id } : {}),
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
     player: { personalBalance }, business: { stage: state.second ? 'network' : isStore(state) ? 'store' : 'kiosk', recoveryId: state.recovery?.id, regularDays: state.regularDays },
