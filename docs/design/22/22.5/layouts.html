@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Банкротство сети · Варианты шага 22.5</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f1f4ef;color:#123b32;font:17px/1.5 "Segoe UI",sans-serif;max-width:1640px;margin:auto;padding:clamp(16px,3vw,48px)}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.03em}
+p{max-width:94ch;margin:.5em 0 1em}a{color:#116446;font-weight:650;text-underline-offset:.2em}
+nav{display:flex;flex-wrap:wrap;gap:.5em 1.5em}
+section{padding:1.5em 0;border-top:1px solid #becfbe;margin-top:1.5em}
+.pair{display:grid;grid-template-columns:360fr 1080fr;gap:24px}
+figure{min-width:0}figcaption{margin-bottom:10px;font-weight:650}
+svg,img{width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 12px #163a3014}
+@media(max-width:900px){.pair{display:block}figure:first-child{max-width:360px;margin:0 auto 24px}figure:last-child{overflow:auto}svg.wide,img.wide{min-width:900px}}
+</style>
+<header>
+<h1>Как продолжить после остановки сети</h1>
+<p>День 29. В кассах нет денег, полки пусты, поставок в пути нет. Долг первого магазина составляет 515 ₽, второго — 1 460 ₽. Данные взяты из прогона 22.5.</p>
+<p>Сравните, можно ли сразу найти причину остановки и помощь, проверить условия приёмки и отличить восстановление от новой игры. Во всех вариантах «Товар под реализацию» открывает выбор получателя. До подтверждения партия не поступает в магазин.</p>
+<nav><a href="#cause">1. Помощь под причиной</a><a href="#fixed">2. Помощь внизу</a><a href="#compact">3. Сводка по точкам</a><a href="#before">Исходные экраны</a></nav>
+</header>
+<section id="cause">
+<h2>1. Помощь под причиной</h2>
+<p>На телефоне сразу под причиной видны объём партии, предоплата и кнопка помощи. На ноутбуке они в начале левой колонки, отчёт справа. Для проверки долга второй точки на телефоне понадобится прокрутка.</p>
+<div class="pair"></div>
+</section>
+<section id="fixed">
+<h2>2. Помощь внизу</h2>
+<p>На телефоне над нижним краем остаются объём партии и кнопка. На ноутбуке в нижней панели рядом можно открыть финансы. Действие всегда под рукой, но на чтение условий и балансов остаётся меньше высоты.</p>
+<div class="pair"></div>
+</section>
+<section id="compact">
+<h2>3. Сводка по точкам</h2>
+<p>На телефоне кассы и долги обеих точек собраны в короткую таблицу перед помощью. На ноутбуке сводка и помощь расположены рядом. Удобно сравнить долги, подробности об остатках открываются отдельно.</p>
+<div class="pair"></div>
+</section>
+<section id="before">
+<h2>Исходные экраны</h2>
+<p>Снимки до прокрутки. На телефоне при остановке ларька сразу видна «Новая игра». На ноутбуке в сети кнопка помощи находится ниже видимой области.</p>
+<div class="pair">
+<figure><figcaption>Ларёк · 360 × 640</figcaption><a href="kiosk-stop-compact.png"><img alt="Остановка ларька" src="kiosk-stop-compact.png"></a></figure>
+<figure><figcaption>Сеть · 1366 × 768</figcaption><a href="network-stop-laptop.png"><img class="wide" alt="Банкротство сети" src="network-stop-laptop.png"></a></figure>
+</div>
+</section>
+<script>
+// Схемы первого экрана в пикселях. Элементы игры на макетах неактивны.
+function mockup(variant, phone) {
+  const width = phone ? 360 : 1366, height = phone ? 640 : 768
+  const ink = '#123b32', paper = '#fffdf7', green = '#116446', pale = '#edf3e9', muted = '#42645a'
+  let svg = ''
+  function box(x,y,w,h,fill,r=14) {
+    svg += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`
+  }
+  function label(x,y,value,size=phone?15:19,weight=400,color=ink,anchor='start') {
+    svg += `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" text-anchor="${anchor}">${value}</text>`
+  }
+  function action(x,y,w,title,primary=false) {
+    const h = phone ? 46 : 54
+    box(x,y,w,h,primary?green:'#deeddf')
+    label(x+w/2,y+h/2+(phone?5:6),title,phone?15:19,700,primary?'white':ink,'middle')
+  }
+  function row(x,y,w,key,value) {
+    label(x,y,key,phone?15:18,450,muted)
+    label(x+w,y,value,phone?15:19,700,ink,'end')
+  }
+  function point(x,y,w,n,debt) {
+    box(x,y,w,1,'#c7dac9')
+    label(x,y+26,'Магазин № '+n+' · касса 0 ₽',phone?16:19,700)
+    label(x,y+51,'Долг · '+debt+' ₽')
+    label(x,y+76,'Своих товаров · 0 шт. на 0 ₽')
+    label(x,y+101,'Под реализацию · 0 шт.')
+  }
+  function table(x,y,w) {
+    const middle = x+w*.6, right = x+w, gap = phone?32:48
+    for (const [i,values] of [['Магазин','Касса','Долг'],['№ 1','0 ₽','515 ₽'],['№ 2','0 ₽','1 460 ₽']].entries()) {
+      label(x,y+i*gap,values[0],phone?15:19,600)
+      label(middle,y+i*gap,values[1],phone?15:19,500,ink,'end')
+      label(right,y+i*gap,values[2],phone?15:19,700,ink,'end')
+      box(x,y+i*gap+9,w,1,'#c7dac9')
+    }
+    label(x,y+3*gap+5,'▸ Остатки по магазинам',phone?15:19,650,green)
+  }
+  const help = 'Товар под реализацию'
+  box(0,0,width,height,paper,0)
+  box(0,0,width,phone?56:76,ink,0)
+  label(phone?18:46,phone?35:46,'Сеть',phone?19:25,700,'white')
+  label(phone?342:1320,phone?34:45,'День 29 · Вечер',phone?15:20,650,'white','end')
+  label(phone?18:46,phone?94:139,'Банкротство',phone?21:32,700)
+  action(phone?220:1094,phone?64:98,phone?122:226,'Сохранено ›')
+  if (phone) {
+    box(16,123,328,variant===2?396:517,pale)
+    label(32,155,'Сеть остановлена',20,700)
+    label(32,182,'На воду за 20 ₽ не хватает 20 ₽.',16,700)
+    label(32,211,'Полки пусты, поставок в пути нет.')
+    label(32,233,'Новых расходов нет.')
+    if (variant===0) {
+      label(32,269,'180 шт. · Предоплата 0 ₽',17,700)
+      label(32,293,'Платите только за проданное.')
+      action(32,311,296,help,true)
+      label(32,387,'Два льготных дня. Долг сохранится.')
+      point(32,406,296,1,'515')
+      point(32,530,296,2,'1 460')
+    } else if (variant===1) {
+      point(32,254,296,1,'515')
+      point(32,375,296,2,'1 460')
+      box(0,518,360,122,paper,0)
+      box(16,518,328,1,'#c7dac9')
+      row(18,549,324,'Партия · 180 шт.','Предоплата 0 ₽')
+      action(18,567,324,help,true)
+    } else {
+      table(32,270,296)
+      label(32,409,'180 шт. · Предоплата 0 ₽',17,700)
+      label(32,436,'Два льготных дня. Долг сохранится.')
+      action(32,455,296,help,true)
+      action(16,535,328,'Финансы')
+      label(180,617,'Журнал →',16,650,green,'middle')
+    }
+  } else {
+    box(46,177,590,variant===1?476:591,pale,22)
+    label(76,222,'Сеть остановлена',25,700)
+    label(76,257,'На воду за 20 ₽ не хватает 20 ₽.',20,700)
+    label(76,294,'Полки пусты, поставок в пути нет. Новых расходов нет.')
+    label(76,324,'Магазин с долгом не может отправлять переводы.')
+    if (variant===2) table(76,380,530)
+    else {
+      if (variant===0) {
+        row(76,376,530,'Партия · 180 шт.','Предоплата 0 ₽')
+        action(76,397,530,help,true)
+        label(76,486,'Платите только за проданное. Старый долг сохранится.')
+      }
+      point(76,variant===0?516:356,530,1,'515')
+      point(76,variant===0?640:482,530,2,'1 460')
+    }
+    box(678,177,642,155,'#e0f0e2',18)
+    label(703,216,'Как сохранить бизнес',22,700)
+    label(703,251,'Помощь сохранит оба магазина, долги и историю операций.')
+    label(703,281,'Два льготных дня без расходов на содержание.')
+    label(703,310,'Новая игра удалит прохождение после подтверждения.')
+    if (variant===2) {
+      row(680,382,638,'Партия · 180 шт.','Предоплата 0 ₽')
+      action(680,405,638,help,true)
+    }
+    const y = variant===2?508:381
+    row(680,y,638,'Кассы сети','0 ₽')
+    row(680,y+46,638,'Личные деньги','12 230 ₽')
+    label(680,y+89,'Личные деньги нельзя вернуть в кассу.',18,400,muted)
+    if (variant!==1) action(680,y+120,308,'Финансы')
+    action(1008,y+120,310,'Журнал →')
+    if (variant===0) action(680,575,638,'Адаптация')
+    if (variant===1) action(680,y+120,308,'Адаптация')
+    if (variant===2) action(76,620,530,'Адаптация')
+    if (variant===1) {
+      box(46,673,1274,1,'#c7dac9')
+      label(46,725,'180 шт. · Предоплата 0 ₽',21,700)
+      action(680,692,270,'Финансы')
+      action(976,692,344,help,true)
+    }
+  }
+  const title = (phone?'Телефон':'Ноутбук')+' · '+width+' × '+height
+  return `<figure><figcaption>${title}</figcaption><svg class="${phone?'phone':'wide'}" role="img" aria-label="${title}, вариант ${variant+1}" viewBox="0 0 ${width} ${height}">${svg}</svg></figure>`
+}
+document.querySelectorAll('section:not(#before) .pair').forEach((pair,i)=>{
+  pair.innerHTML = mockup(i,true)+mockup(i,false)
+})
+</script>
+</html>

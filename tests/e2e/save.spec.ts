@@ -98,6 +98,39 @@ async function networkJournalScreen(journal: Locator) {
   expect.soft(lines, '«Сбросить» в одну строку').toBe(1)
 }
 
+async function recoveryScreen(page: Page, name: string, ...actions: (Locator | string)[]) {
+  if (test.info().config.metadata.screenStep !== '22.5') return
+  await checkViewport(page, name, ...actions.map(action => typeof action === 'string' ? button(page, action) : action))
+}
+
+async function bankruptcyScreen(page: Page, stage: 'kiosk' | 'store' | 'network') {
+  if (test.info().config.metadata.screenStep !== '22.5') return
+  // Причина может занимать две строки. Проверка попадания по кнопке неприменима к пустому месту между ними.
+  await expect.soft(page.getByText(/^На воду за/)).toBeInViewport({ ratio: 1 })
+  await recoveryScreen(page, stage + '-stop', 'Товар под реализацию')
+  // Вечером в ларьке отчёт встроен в страницу, у магазинов он открывается отдельно.
+  if (stage !== 'kiosk') await button(page, 'Финансы').click()
+  if (stage === 'network') await button(page, 'К отчёту сети').click()
+  const balances = page.getByRole('region', { name: 'На конец периода' })
+  // На телефоне заголовок скрыт, строка кассы доступна на всех размерах.
+  const cash = balances.getByRole('button', { name: /^Касс[аы] / })
+  await expect(cash).toBeVisible()
+  await cash.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  await recoveryScreen(page, stage + '-balances', cash)
+  if (stage !== 'kiosk') await page.getByRole('dialog', { name: 'Финансы' })
+    .getByRole('button', { name: 'Закрыть', exact: true }).click()
+}
+
+async function recoveryDialog(page: Page, name: string, confirm: string) {
+  if (test.info().config.metadata.screenStep !== '22.5') return
+  const dialog = page.getByRole('dialog')
+  await recoveryScreen(page, name)
+  expect.soft(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), name + ' · ширина окна').toBe(true)
+  // В длинных предложениях разрешена прокрутка до действий в конце окна.
+  await button(page, 'Отмена').scrollIntoViewIfNeeded()
+  await recoveryScreen(page, name + '-actions', confirm, 'Отмена')
+}
+
 async function checkViewport(page: Page, name: string, ...actions: Locator[]) {
   await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name).toBe(true)
@@ -177,7 +210,7 @@ test('21.6. Итоговый отчёт, финансы, автоматика, �
   expect((await ask(page, 'get_game_snapshot')).payload).toEqual(end)
 })
 
-test('21.6. П314. Журнал в ходе расчёта, частичный отчёт и продолжение с той же позиции', async ({ page }) => {
+test('21.6. П314. Журнал в ходе расчёта, частичный отчёт и продолжение с той же позиции', { tag: '@22.5' }, async ({ page }) => {
   const click = (name: string) => button(page, name).click()
   await click('Начать игру')
   await click('Симуляция')
@@ -188,10 +221,13 @@ test('21.6. П314. Журнал в ходе расчёта, частичный �
   await expect(page.getByLabel('Итоги всех страниц')).toBeVisible()
   await click('← Назад')
   await click('Остановить симуляцию')
+  if (test.info().config.metadata.screenStep === '22.5') await expect(page.getByText('Симуляция на паузе')).toBeVisible()
+  await recoveryScreen(page, 'stopped', 'Перейти к обычной игре', 'Продолжить симуляцию')
   await click('Отчёт за пройденную часть')
   await expect(page.getByText('Остановлено игроком')).toBeVisible()
   await expect(page.getByText(/Сверка 5 из 5/)).toBeVisible()
   await screen(page, 'partial21-6')
+  await recoveryScreen(page, 'partial', 'К продолжению', 'Журнал периода')
   const saved = await ask(page, 'get_game_snapshot')
   await click('К продолжению')
   await page.reload()
@@ -205,7 +241,7 @@ test('21.6. П314. Журнал в ходе расчёта, частичный �
   await expect(page.getByText(/Сверка 5 из 5/)).toBeVisible()
 })
 
-test('21.5. Выбор срока, предупреждения, подтверждение и старт после вечера', async ({ page }) => {
+test('21.5. Выбор срока, предупреждения, подтверждение и старт после вечера', { tag: '@22.5' }, async ({ page }) => {
   const click = (name: string) => button(page, name).click()
   await click('Начать игру')
   await morning(page)
@@ -214,6 +250,7 @@ test('21.5. Выбор срока, предупреждения, подтвер�
   const input = page.getByLabel('Свой срок', { exact: true })
   await expect(input).toHaveValue('30')
   await screen(page, 'period21-5')
+  await recoveryScreen(page, 'period', input, page.getByText('Дни 1–30', { exact: true }), 'Отмена', 'Проверить условия запуска')
   for (const value of ['0', '1.5', '366']) {
     await input.fill(value)
     await expect(button(page, 'Проверить условия запуска')).toBeDisabled()
@@ -231,6 +268,7 @@ test('21.5. Выбор срока, предупреждения, подтвер�
   await expect(button(page, 'Запустить на 90 дней')).toBeEnabled()
   await expect(page.getByText(/Пустых позиций на полках/)).toBeVisible()
   await screen(page, 'review21-5')
+  await recoveryScreen(page, 'review', 'Изменить срок', 'Запустить на 90 дней')
   await click('Проверить запасы ›')
   await expect(page.getByRole('dialog')).toContainText('Вода')
   await click('Вернуться к подтверждению')
@@ -249,6 +287,7 @@ test('21.5. Выбор срока, предупреждения, подтвер�
   await click('Симуляция')
   await expect(page.getByText('Дни 2–31', { exact: true })).toBeVisible()
   await expect(page.getByText('Начнём со следующего утра.')).toBeVisible()
+  await recoveryScreen(page, 'after-evening', page.getByText('Дни 2–31', { exact: true }), 'Проверить условия запуска')
 })
 
 test('21.5. Остановка, загрузка из IndexedDB и продолжение исходного периода', async ({ page }) => {
@@ -272,7 +311,7 @@ test('21.5. Остановка, загрузка из IndexedDB и продол�
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('21.5. Пауза ×2, отмена, перезагрузка во время расчёта и возврат к обычной игре', async ({ page }) => {
+test('21.5. Пауза ×2, отмена, перезагрузка во время расчёта и возврат к обычной игре', { tag: '@22.5' }, async ({ page }) => {
   const click = (name: string) => button(page, name).click()
   await click('Начать игру')
   await morning(page)
@@ -287,6 +326,7 @@ test('21.5. Пауза ×2, отмена, перезагрузка во врем
   await expect(button(page, '7')).toHaveCSS('background-color', 'rgb(18, 59, 50)')
   await expect(page.getByText('Остаток сегодняшнего дня и ещё 6 дней')).toBeVisible()
   await screen(page, 'paused21-5')
+  await recoveryScreen(page, 'from-pause', 'Отмена', 'Проверить условия запуска')
   await click('Отмена')
   expect((await ask(page, 'get_game_snapshot')).payload).toEqual(before.payload)
   await click('Симуляция')
@@ -294,9 +334,11 @@ test('21.5. Пауза ×2, отмена, перезагрузка во врем
   await click('Проверить условия запуска')
   await click('Запустить на 7 дней')
   await expect(button(page, 'Остановить симуляцию')).toBeVisible()
+  await recoveryScreen(page, 'running', page.getByRole('progressbar', { name: 'Завершено дней' }), 'Остановить симуляцию')
   await screen(page, 'running21-5')
   await page.reload()
   await expect(page.getByText('Симуляция на паузе')).toBeVisible()
+  await recoveryScreen(page, 'reloaded', 'Перейти к обычной игре', 'Продолжить симуляцию')
   const saved = await ask(page, 'get_game_snapshot')
   await click('Перейти к обычной игре')
   await expect(button(page, 'Продолжить симуляцию')).toHaveCount(0)
@@ -651,7 +693,7 @@ test('Этап 15. Поставки и оплаченный чек остают�
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('Этап 15. Остановка, возврат, ожидание, повторная помощь и выплата после загрузки', async ({ page }) => {
+test('Этап 15. Остановка, возврат, ожидание, повторная помощь и выплата после загрузки', { tag: '@22.5' }, async ({ page }) => {
   test.setTimeout(180000)
   const click = (name: string) => button(page, name).click()
   await seed(page)
@@ -665,9 +707,11 @@ test('Этап 15. Остановка, возврат, ожидание, пов�
   }
   await expect(page.getByText('Ларёк остановлен')).toBeVisible()
   await screen(page, 'stop15')
+  await bankruptcyScreen(page, 'kiosk')
   await click('Новая игра')
   await click('Отмена')
   await click('Товар под реализацию')
+  await recoveryDialog(page, 'kiosk-offer', 'Принять 60 шт. в ларёк')
   await click('Принять 60 шт. в ларёк')
   await click('Следующее утро')
   await morning(page)
@@ -699,6 +743,7 @@ test('Этап 15. Остановка, возврат, ожидание, пов�
   await expect(page.getByText(/Ларёк восстановлен/)).toBeVisible()
   await page.reload()
   await expect(page.getByText(/Ларёк восстановлен/)).toBeVisible()
+  await recoveryScreen(page, 'restored')
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
@@ -2587,12 +2632,13 @@ test('19.6. П125. Приостановка в двух магазинах и в
   expect(await snapshot()).toEqual(after)
 })
 
-test('18.7. П119, П319–П322. Магазин, возврат, ожидание и повторная партия', async ({ page }) => {
+test('18.7. П119, П319–П322. Магазин, возврат, ожидание и повторная партия', { tag: '@22.5' }, async ({ page }) => {
   const { game, snapshot } = await reachStore(page)
   test.setTimeout(180000)
   const click = (name: string) => button(page, name).click()
   await ask(page, 'upgrade_to_store', { expectedRevision: game.revision }, 'cmd_shop_stop')
   const stopped = await reachBankruptcy(page, snapshot)
+  await bankruptcyScreen(page, 'store')
   await click('Новая игра')
   await click('Отмена')
   expect(await snapshot()).toEqual(stopped)
@@ -2602,16 +2648,19 @@ test('18.7. П119, П319–П322. Магазин, возврат, ожидани
   await expect(offer).toContainText('5 445')
   await expect(offer).toContainText('2 640')
   await screen(page, 'shop18-7')
+  await recoveryDialog(page, 'store-offer', 'Принять 100 шт. в магазин')
   await click('Принять 100 шт. в магазин')
   await click('Следующее утро')
   await expect(button(page, 'Вернуть остаток')).toBeVisible()
   const first = await snapshot()
   expect(first.recovery!.items.reduce((sum, i) => sum + i.quantity, 0)).toBe(100)
   await click('Вернуть остаток')
+  await recoveryDialog(page, 'store-return', 'Подтвердить возврат')
   await click('Подтвердить возврат')
   await expect(button(page, 'Дождаться следующего утра')).toBeVisible()
   await screen(page, 'waiting18-7')
   await click('Дождаться следующего утра')
+  await recoveryDialog(page, 'store-wait', 'Подтвердить ожидание')
   await click('Подтвердить ожидание')
   await expect(button(page, 'Товар под реализацию')).toBeVisible()
   expect(await snapshot()).toMatchObject({ day: first.day + 1, accrued: 0, cashBalance: first.cashBalance,
@@ -2625,12 +2674,13 @@ test('18.7. П119, П319–П322. Магазин, возврат, ожидани
   expect(await ask(page, 'get_reconciliation')).toMatchObject({ payload: { ok: true } })
 })
 
-test('18.7. П69, П71, П120. Банкротство сети, выбор второй точки, цены и расчёты после загрузки', async ({ page }) => {
+test('18.7. П69, П71, П120. Банкротство сети, выбор второй точки, цены и расчёты после загрузки', { tag: '@22.5' }, async ({ page }) => {
   const { click, run, snapshot } = await reachNetwork(page, true)
   test.setTimeout(240000)
   const stopped = await reachBankruptcy(page, snapshot)
   await expect(page.getByText('Сеть остановлена')).toBeVisible()
   await screen(page, 'stop18-7')
+  await bankruptcyScreen(page, 'network')
   await click('Товар под реализацию')
   const dialog = page.getByRole('dialog', { name: 'Товар под реализацию' })
   await expect(dialog).toContainText('14 685')
@@ -2644,6 +2694,7 @@ test('18.7. П69, П71, П120. Банкротство сети, выбор вт�
   await radios.last().check()
   await expect(dialog).not.toContainText('Пока нет данных')
   await screen(page, 'recipient18-7')
+  await recoveryDialog(page, 'network-offer', 'Принять 180 шт. в магазин № 2')
   await click('Отмена')
   expect(await snapshot()).toEqual(stopped)
   await click('Товар под реализацию')
