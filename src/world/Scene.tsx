@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Application, CanvasSource, Container, Rectangle, Sprite, Texture } from 'pixi.js'
 import type { Customer, SceneProps } from '@contracts/world'
 import { departments, level } from '@shared/hall'
-import { oval, street, type Pen } from './art'
+import { kiosk } from './kiosk'
+import { oval, type Pen } from './art'
 import { arm, balloon, body, leg } from './people'
 import { interior, parcel, shelves, van } from './shop'
 
@@ -68,10 +69,9 @@ function actor(n: number, guest?: Customer, reaction = '') {
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 function build(app: Application, latest: () => SceneProps) {
-  const hall = !!latest().hall
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const stage = app.stage
-  stage.addChild(new Sprite(picture(940,600,hall ? interior : street)))
+  stage.addChild(new Sprite(picture(940,600,interior)))
   const goods = stage.addChild(new Sprite())
   let previous = ''
   const people = new Map<string, ReturnType<typeof actor>>()
@@ -91,20 +91,19 @@ function build(app: Application, latest: () => SceneProps) {
     c.lineWidth = 4
     c.stroke()
   })
-  const markers = hall ? departments.flatMap((department, index) => department.ids.map((id, row) => {
+  const markers = departments.flatMap((department, index) => department.ids.map((id, row) => {
     const sprite = stage.addChild(new Sprite(highlight))
     sprite.position.set(48 + index * 172,124 + row * 50)
     return { id, sprite }
-  })) : []
+  }))
   stage.once('destroyed', () => {
     if (!highlight.destroyed) highlight.destroy(true)
     if (!parcelTexture.destroyed) parcelTexture.destroy(true)
   })
   truck.visible = false
-  for (let i=0;i<(hall?5:6);i++) {
+  for (let i=0;i<5;i++) {
     const zone = stage.addChild(new Container())
-    zone.hitArea = hall ? new Rectangle(45+i*172,73,164,168) :
-      new Rectangle(254+i%2*124,250+Math.floor(i/2)*42-i%2*15,123,42)
+    zone.hitArea = new Rectangle(45+i*172,73,164,168)
     zone.eventMode = 'static'
     zone.cursor = 'pointer'
     zone.on('pointertap',() => latest().onShelf(i))
@@ -130,7 +129,7 @@ function build(app: Application, latest: () => SceneProps) {
     const key = levels.join('.')
     if (key !== previous) {
       if (previous) goods.texture.destroy(true)
-      goods.texture = picture(940,600,c => shelves(c,hall,levels))
+      goods.texture = picture(940,600,c => shelves(c,true,levels))
       previous=key
     }
     const fast = reduced.matches
@@ -150,13 +149,6 @@ function build(app: Application, latest: () => SceneProps) {
         }
       }
       return person
-    }
-    const last=state.last
-    if (!hall && last && !fast && t-last.time < 1350) {
-      const progress=clamp((t-last.time)/1350)
-      const previous=show('exit'+last.number,last.number,undefined,last.outcome)
-      previous.pose(372-progress*420,504+Math.sin(progress*Math.PI)*29,t,true,1,0)
-      previous.group.alpha=clamp((1-progress)*5)
     }
     const shelfX = (index: number) => 127 + 172 * index
     const departmentX = (g: Customer) => shelfX(g.route?.departments.at(-1) ??
@@ -180,19 +172,17 @@ function build(app: Application, latest: () => SceneProps) {
     }
     for (const [lane,guests] of [state.queue,state.secondLane ?? []].entries()) {
       guests.forEach((g,i) => {
-        const progress = fast ? 1 : clamp((t-g.arrives)/(hall?950:1100))
+        const progress = fast ? 1 : clamp((t-g.arrives)/950)
         const recent = g.route ? state.departures?.findLast(row => row.route?.lane === lane)?.time :
-          hall ? guests.at(-1)!.arrives : last?.time
+          guests.at(-1)!.arrives
         const slide = fast || !recent || recent<0 || g.arrives>=recent ? 0 : 1-clamp((t-recent)/580)
         const slot = i + slide
-        const left = !hall && (g.number===1 || g.number===3)
-        const target = hall ? 215 + lane*442 + slot*82 : 374+slot*116
-        const origin = hall ? departmentX(g) : left ? -40 : 980
+        const target = 215 + lane*442 + slot*82
+        const origin = departmentX(g)
         const x = target + (origin-target)*(1-progress)
-        const y = hall ? 303+(174-slot*16)*progress :
-          506-slot*16+(1-progress)*(left?42:-54)
+        const y = 303+(174-slot*16)*progress
         const person = show('guest'+g.number,g.number,g)
-        person.pose(x,y,fast?0:t,progress<1 || slide>0,hall?.71:1,i%2*51,progress<1 && origin<target)
+        person.pose(x,y,fast?0:t,progress<1 || slide>0,.71,i%2*51,progress<1 && origin<target)
         person.group.alpha=clamp(progress*6)
       })
     }
@@ -210,7 +200,7 @@ function build(app: Application, latest: () => SceneProps) {
       people.delete(key)
     }
     truck.visible=delivery
-    const y = hall ? 449 : 367
+    const y = 449
     if (delivery) truck.position.set(612 + 370 * (1 - clamp(elapsed / 900)) ** 2 -
       900 * clamp((elapsed - 2800) / 1400) ** 2, y)
     crates.forEach((box, i) => {
@@ -243,14 +233,17 @@ export default function Scene(props: SceneProps) {
     const app = new Application()
     let live = true
     let ready = false
-    const dispose = () => app.destroy({ removeView:true },{ children:true,texture:true,textureSource:true })
+    const hall = latest.current.hall
+    const dispose = () => app.destroy({ removeView:true },{ children:true,texture:!!hall,textureSource:!!hall })
     async function init() {
-      await app.init({ width:940,height:600,resolution:1.5,backgroundAlpha:0,antialias:true,
+      await app.init({ width:hall ? 940 : 1672,height:hall ? 600 : 941,resolution:hall ? 1.5 : 1,backgroundAlpha:0,antialias:true,
         preference:['webgl','canvas'],autoStart:false })
       if (!live) return dispose()
       ready=true
       app.ticker.remove(app.render,app)
-      build(app,() => latest.current)
+      if (hall) build(app,() => latest.current)
+      else await kiosk(app, () => latest.current, () => live)
+      if (!live) return
       node.current?.appendChild(app.canvas)
     }
     void init().catch(() => { if (live) setFailed(true) })

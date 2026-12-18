@@ -8,6 +8,7 @@ import { RecoveryPanel } from '../overview/Recovery'
 import { Finance, FinanceButton } from '../overview/Finance'
 import { Development } from '../development/Development'
 import { NetworkPlay } from '../overview/NetworkPlay'
+import { StartScreen, Icon } from '../overview/Kiosk'
 import { Morning } from '../overview/Morning'
 import { SimulationSetup, SimulationProgressScreen, type SimulationCommand } from '../simulation/Simulation'
 import { SimulationReport } from '../simulation/Report'
@@ -54,7 +55,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const [reportOpen, showReport] = useState<boolean>()
   const [fromStop, setFromStop] = useState(false)
   const [records, showRecords] = useState(false)
-  const [page, setPage] = useState<'game' | 'details' | 'reset' | 'help' | 'inspect' | 'hall'>('game')
+  const [page, setPage] = useState<'game' | 'details' | 'reset' | 'inspect' | 'hall'>('game')
   const game = view?.snapshot
   useLayoutEffect(() => {
     if (game?.phase === 'trading' || game?.phase === 'evening') window.scrollTo(0, 0)
@@ -110,21 +111,10 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const warning = <Note title="Прогресс сохранится здесь">
     При очистке данных сайта или удалении профиля можно потерять прохождение.
     Независимой резервной копии нет.</Note>
-  if (!game) return layout(page === 'help' ? 'Хранение игры' : 'Первая игра',
-    <>
-      <div className={s.hero}><span>Стартовая касса</span><strong>10 000 ₽</strong></div>
-      <h2>Начать с ларька</h2>
-      <Row label="Стартовый капитал">10 000 ₽</Row>
-      <Row label="Личный баланс">0 ₽</Row>
-      <Row label="Товар на полке">0 шт.</Row>
-      <Note title="Автосохранение">Подтверждённые операции записываются сразу.</Note>
-    </>, <>
-      <h2>{page === 'help' ? 'Локальное сохранение' : 'Где хранится игра'}</h2>
-      {warning}{storage}
-      <p>{page === 'help' ? 'Чтобы продолжить, откройте игру по тому же адресу в этом профиле браузера. Ручная запись обновляет то же прохождение.' :
-        'Сохранённых игр в этом браузере пока нет.'}</p>
-    </>, button('Начать игру', () => send('create_game')),
-    page === 'help' ? back : button('Как хранится прогресс', () => setPage('help'), true))
+  if (!game) return <StartScreen busy={busy} start={() => send('create_game')}>
+    <p>Подтверждённые операции записываются сразу. Для продолжения откройте игру по тому же адресу в этом профиле браузера.</p>
+    {storage}{warning}
+  </StartScreen>
 
   const run = view.simulation
   const finished = run?.status === 'completed' || run?.status === 'bankrupt' || run?.status === 'refused'
@@ -227,10 +217,16 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     (game.phase === 'trading' && (!view.street.restored || page === 'inspect')))) return network
   if (game.phase === 'morning' && page === 'hall') return <Hall Scene={Scene} back={() => setPage('game')} />
   if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
-    disabled={busy || readOnly} demo={() => setPage('hall')} controls={<>
+    disabled={busy || readOnly} demo={() => setPage('hall')}
+    kiosk={!game.isStore && {
+      finance: <FinanceButton {...finance} icon={<Icon name="cash" />} />,
+      alerts: <>{quota}{aid}</>,
+      goal: development,
+    }}
+    controls={game.isStore ? <>
     <div className={s.strip}>
-      {quota}{access}{journal}<StatisticsButton game={game} />{simulation}{saveButton}{!game.isStore && development}
-    </div>{aid}</>} />
+      {quota}{access}{journal}<StatisticsButton game={game} />{simulation}{saveButton}
+    </div>{aid}</> : <>{journal}<StatisticsButton game={game} />{simulation}{saveButton}</>} />
 
   if (game.phase === 'evening') {
     const nextMorning = <button disabled={busy || readOnly}

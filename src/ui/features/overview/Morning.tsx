@@ -14,6 +14,8 @@ import { Catalog } from './Catalog'
 import { Departments } from './Departments'
 import { Popup } from './Trading'
 import { remaining } from './Recovery'
+import { Icon, KioskBar, StreetScene } from './Kiosk'
+import k from './Kiosk.module.css'
 import styles from './Morning.module.css'
 
 const icons: Partial<Record<ProductId, string>> = {
@@ -46,6 +48,7 @@ interface Props extends Pick<Play, 'Scene' | 'command'> {
   controls: ReactNode
   disabled: boolean
   demo: () => void
+  kiosk?: false | { finance: ReactNode, alerts: ReactNode, goal: ReactNode }
   network?: {
     business: GameSnapshot
     section: 'hall' | 'buy' | 'prices'
@@ -57,7 +60,8 @@ interface Props extends Pick<Play, 'Scene' | 'command'> {
   }
 }
 
-export function Morning({ snapshot, controls, Scene, command, disabled, demo, network }: Props) {
+export function Morning({ snapshot, controls, Scene, command, disabled, demo, network, kiosk }: Props) {
+  const [inventory, showInventory] = useState(false)
   const selected = snapshot.storeId === SECOND
   const dismiss = () => network?.dismiss()
   const [catalog, show] = useState<{ index: number, pricing: boolean }>()
@@ -103,7 +107,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
     onVisitor={() => {}} onShelf={i => {
       if (rules) return
       if (isStore) inspect(i)
-      else if (!disabled) open(i)
+      else showInventory(true)
     }}
     {...run} />
   const skip = run && <button className={styles.skip} onClick={() => skipDelivery(snapshot.storeId)}>Пропустить показ</button>
@@ -126,6 +130,54 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
     </ul>
     {snapshot.recovery && <small>Свой запас + под реализацию</small>}
   </>
+  if (kiosk) {
+    const low = stock.find(item => quantity(item) > 0 && quantity(item) < 5)
+    const supply = () => open()
+    return <main className={k.day}>
+      <KioskBar game={snapshot} stock={() => showInventory(true)} tools={<>
+        {controls}
+        <button onClick={demo}>Демо магазина</button>
+      </>} />
+      <StreetScene>
+        {hall}
+        <button className={k.hint} onClick={() => showInventory(true)}>
+          <Icon name={low?.id ?? 'box'} />
+          <span><span role="heading" aria-level={2}>На полках</span>
+            {!stocked ? 'Пока пусто' : low ? low.name + ' · ' + quantity(low) + ' шт.' : stocked + ' из ' + stock.length + ' видов'}
+          </span>
+        </button>
+      </StreetScene>
+      <div className={k.summary}>{kiosk.goal}</div>
+      <div className={k.alerts}>
+        {kiosk.alerts}
+          {!stocked && cashBalance >= 2000 && cashBalance < 3000 && <button className={styles.secondary}
+            disabled={disabled} onClick={() => {
+              if (snapshot.cart.some(i => i.productId === 'water')) return open()
+              command({ name: 'update_purchase_cart', items: [...snapshot.cart,
+                { productId: 'water', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 2000 }] },
+              result => { if (result.status === 'accepted') open() })
+            }}>{snapshot.cart.some(i => i.productId === 'water') ? 'Вода в корзине · открыть' : 'В корзину · вода за 20 ₽'}</button>}
+        {notice && <button role="status" onClick={() => setNotice('')}>{notice} ×</button>}
+        {run && <button onClick={() => skipDelivery(snapshot.storeId)}>Пропустить показ</button>}
+      </div>
+      <footer className={k.morning}>
+        <button aria-label={stocked ? 'Закупить товары' : 'Закупки'} disabled={disabled} onClick={supply}>
+          <Icon name="buy" />Закупки
+        </button>
+        <button disabled={disabled} onClick={() => open(-1, true)}><Icon name="price" />Цены</button>
+        <button disabled title="Автозакупки в ларьке пока недоступны"><Icon name="auto" />Автозакупки</button>
+        {kiosk.finance}
+        <button className={k.primary} disabled={disabled} onClick={() => stocked ? command({ name: 'start_trading' }) : supply()}>
+          <span aria-hidden="true">▶</span>{stocked ? 'Начать торговлю' : 'Закупить товары'}
+        </button>
+      </footer>
+      {inventory && <Popup title="Остатки" close={() => showInventory(false)}>
+        {shelves}
+        <p>Содержание ларька · {money(dailyMaintenance)} в день</p>
+        <button disabled={disabled} onClick={() => { showInventory(false); supply() }}>Закупить товары</button>
+      </Popup>}
+    </main>
+  }
   return (
     <>
       {!network && <header className={styles.top}>
@@ -136,7 +188,6 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
         {isStore &&
           <Development game={snapshot} disabled={disabled} command={command} Scene={Scene} />}
         <span className={styles.section}>Обзор</span>
-        {!isStore && <button className={styles.demo} onClick={demo}>Демо магазина</button>}
         <span className={styles.day}>День {day} · Утро</span>
       </header>}
       {network?.navigation}
@@ -166,13 +217,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           </div>
           <Goal stocked={stocked} />
           {notice && <small role="status">{notice}</small>}
-          {!stocked && cashBalance >= 2000 && cashBalance < 3000 && <button className={styles.secondary}
-            disabled={disabled} onClick={() => {
-              if (snapshot.cart.some(i => i.productId === 'water')) return open()
-              command({ name: 'update_purchase_cart', items: [...snapshot.cart,
-                { productId: 'water', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 2000 }] },
-              result => { if (result.status === 'accepted') open() })
-            }}>{snapshot.cart.some(i => i.productId === 'water') ? 'Вода в корзине · открыть' : 'В корзину · вода за 20 ₽'}</button>}
+
           <div className={styles.buttons}>
             <button className={stocked ? styles.secondary : styles.action} disabled={disabled} onClick={() => open()}>
               Закупить товары

@@ -9,6 +9,9 @@ import { CheckHistory, Notices } from '../automation/Notices'
 import { clock, money, type Play } from './play'
 import { demoLanes, demoStock } from './demo'
 import { Departments } from './Departments'
+import { Icon, KioskBar, StreetScene } from './Kiosk'
+import k from './Kiosk.module.css'
+import { Popup } from './Popup'
 import s from './Trading.module.css'
 
 const reasons: Record<string, string> = {
@@ -16,21 +19,7 @@ const reasons: Record<string, string> = {
   out_of_stock: 'Нет товара', price_refusal: 'Слишком дорого',
   sold: 'Продано', cancelled: 'Без основного товара', partial: 'Не хватило запаса',
 }
-export function Popup({ title, children, close, cancel = 'Закрыть', busy, primary }: {
-  title: string, children: ReactNode, close: () => void, cancel?: string, busy?: boolean, primary?: ReactNode
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => { ref.current?.showModal() }, [])
-  const dismiss = <button className={s.light} disabled={busy} onClick={close}>{cancel}</button>
-  return <dialog ref={ref} className={s.popup} aria-label={title} onCancel={e => {
-    e.preventDefault()
-    if (!busy) close()
-  }}>
-    <h2>{title}</h2>
-    {children}
-    {primary ? <div className={s.popupActions}>{primary}{dismiss}</div> : dismiss}
-  </dialog>
-}
+export { Popup } from './Popup'
 
 function SpeedBar({ paused, speed, pause, select, disabled, children }: {
   paused: boolean, speed: Speed, pause: () => void, select: (speed: Speed) => void,
@@ -211,30 +200,73 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
     select={speed => command({ name: 'set_game_speed', speed })}>
     <button ref={finishButton} disabled={disabled || !!busy} onClick={finish}>Завершить день</button>
   </SpeedBar>
+  const visits = () => { setSelected(last); setDetail('history') }
   const actions = <div className={s.actions}>
-    <button className={s.light} onClick={() => inspect(-1)}>{game.isStore ? 'Отделы' : 'Остатки'}</button>
-    <button className={s.light} onClick={() => { setSelected(last); setDetail('history') }}>История визитов</button>
+    <button className={s.light} onClick={() => inspect(-1)}>Отделы</button>
+    <button className={s.light} onClick={visits}>История визитов</button>
   </div>
-  return <main className={s.root} data-store={game.isStore} data-network={!!network}>
+  const locked = disabled || !!busy
+  return <main className={game.isStore ? s.root : k.day} data-store={game.isStore} data-network={!!network}>
+    {!game.isStore ? <>
+      <KioskBar game={game} tools={save} stock={() => inspect(-1)} />
+      <StreetScene time={gameTimeMs}>
+        <Scene time={gameTimeMs} speed={speed} paused={isPaused} {...run}
+          stock={stock.map(i => i.quantity + units(i.id))} queue={queue} last={last}
+          onShelf={inspect} onVisitor={visitor} />
+        {current && <button className={k.order} onClick={() => setDetail(current)}
+          aria-label={'Заказ № ' + current.number + ' · ' + wishes(current)}>
+          {current.requests.map(r => <span key={r.productId}>
+            <Icon name={r.productId} />{names[r.productId]} ×{r.requestedQuantity}
+          </span>)}
+        </button>}
+      </StreetScene>
+      <div className={k.summary}>
+        <button className={k.badge} onClick={visits}><Icon name="cash" />Выручка {money(game.revenue)}</button>
+      </div>
+      <div className={k.alerts} role="group" aria-label="Уведомления">
+        {run && <button onClick={() => skipDelivery(game.storeId)}>Пропустить показ</button>}
+        {!run && last && gameTimeMs - last.time < 1550 && <button onClick={() => setDetail(last)}>
+          {last === first ? 'Первый чек · ' + money(last.revenue) : result(last)}
+        </button>}
+      </div>
+      <div className={k.timeline}>
+        <button onClick={visits} aria-description={'В очереди · ' + Math.max(0, queue.length - 1) + ' из 4'}>
+          Визиты {processed} / {planned}
+        </button>
+        <div><Icon name="sun" /><progress aria-label="Торговый день" aria-valuetext={clock(gameTimeMs) + ' из 02:00'}
+          value={gameTimeMs} max={120000} /><i aria-hidden="true" /></div>
+      </div>
+      <footer className={k.trading}>
+        <button disabled={locked} onClick={toggle} aria-label={isPaused ? 'Продолжить' : 'Пауза'}>
+          <span aria-hidden="true">{isPaused ? '▶' : '❚❚'}</span>
+        </button>
+        {([1, 2, 5] as const).map(n => <button key={n} disabled={locked} aria-pressed={speed === n}
+          onClick={() => command({ name: 'set_game_speed', speed: n })}>×{n}</button>)}
+        <button onClick={() => inspect(-1)}><Icon name="box" />Остатки</button>
+        <button onClick={visits} aria-label="История визитов"><Icon name="ticket" />Визиты</button>
+        <button ref={finishButton} className={k.primary} disabled={locked} onClick={finish}>
+          <span aria-hidden="true">▶▶</span>Завершить день
+        </button>
+      </footer>
+    </> : <>
     <header className={s.bar}>
       <div className={s.identity}>
-        <h1>{network?.overview ? 'Сеть' : game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'}</h1>
+        <h1>{network?.overview ? 'Сеть' : game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : 'Магазин'}</h1>
         <span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>
       </div>
       {save}
     </header>
     {network?.navigation}
     {network?.overview ? <>{controls}{network.overview}</> : <div className={s.grid}>
-      <section className={s.scene} aria-label={game.isStore ? 'Зал магазина' : 'Улица у ларька'}>
+      <section className={s.scene} aria-label="Зал магазина">
         <div className={s.top}>
-          <b>{isPaused ? 'На паузе · ×' + speed : busy || (game.isStore ? 'В зале' : 'У прилавка')}</b>
-          {game.isStore ? <span>У полок · {browsing.length} / У касс · {queue.length + secondLane.length}</span> :
-            <span>В очереди · {Math.max(0, queue.length - 1)} из 4</span>}
+          <b>{isPaused ? 'На паузе · ×' + speed : busy || 'В зале'}</b>
+          <span>У полок · {browsing.length} / У касс · {queue.length + secondLane.length}</span>
         </div>
         <div className={s.art}>
           <Scene hall={game.isStore} time={gameTimeMs} speed={speed} paused={isPaused} {...run}
-            stock={game.isStore ? departments.flatMap(d => d.ids.map(id =>
-              stock.find(item => item.id === id)!.quantity + units(id))) : stock.map(i => i.quantity + units(i.id))}
+            stock={departments.flatMap(d => d.ids.map(id =>
+              stock.find(item => item.id === id)!.quantity + units(id)))}
             queue={queue} secondLane={secondLane} browsing={browsing} departures={departures}
             last={last} onShelf={inspect} onVisitor={visitor} />
         </div>
@@ -244,7 +276,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
       </section>
       <aside className={s.panel}>
         <div className={s.cash}>
-          <div>{game.isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(game.cashBalance)}</strong></div>
+          <div>Касса магазина<strong>{money(game.cashBalance)}</strong></div>
           <div>Выручка<strong>{money(game.revenue)}</strong></div>
         </div>
         {controls}
@@ -253,33 +285,25 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
           <strong>{clock(gameTimeMs)} из 02:00</strong><span>Визиты {history.length} из {total}</span>
         </div>
         <progress value={gameTimeMs} max={120000} />
-        {game.isStore ? <>
-          <Notices />
-          <div className={s.lanes}>
-            {lanes.map((lane, index) => {
-              const head = lane[0]
-              return <button key={index} className={s.request} disabled={!head}
-                onClick={() => head && setDetail(head)}>
-                <span>Касса {index + 1}{head && ' · Визит № ' + head.number} · Ждут {Math.max(0, lane.length - 1)}</span>
-                <strong>{head ? wishes(head) : 'Свободна'}</strong>
-              </button>
-            })}
-          </div>
-          {network?.neighbor}
-          <CheckHistory storeId={game.storeId} />
-          <div className={s.browsing}>
-            <strong>В отделах</strong>
-            <div>{browsing.map(guest => <button key={guest.number}
-              onClick={() => setDetail(guest)}>№ {guest.number} · {wishes(guest)}</button>)}</div>
-            {!browsing.length && <small>У полок никого нет</small>}
-          </div>
-        </> : <>
-          <button className={s.request} disabled={!current} onClick={() => current && setDetail(current)}>
-            {current ? <><span>Запрос у прилавка · № {current.number}</span><strong>{wishes(current)}</strong></>
-              : 'Все визиты обработаны'}
-          </button>
-          <section className={s.stock}><h2>Остатки</h2>{shelves}</section>
-        </>}
+        <Notices />
+        <div className={s.lanes}>
+          {lanes.map((lane, index) => {
+            const head = lane[0]
+            return <button key={index} className={s.request} disabled={!head}
+              onClick={() => head && setDetail(head)}>
+              <span>Касса {index + 1}{head && ' · Визит № ' + head.number} · Ждут {Math.max(0, lane.length - 1)}</span>
+              <strong>{head ? wishes(head) : 'Свободна'}</strong>
+            </button>
+          })}
+        </div>
+        {network?.neighbor}
+        <CheckHistory storeId={game.storeId} />
+        <div className={s.browsing}>
+          <strong>В отделах</strong>
+          <div>{browsing.map(guest => <button key={guest.number}
+            onClick={() => setDetail(guest)}>№ {guest.number} · {wishes(guest)}</button>)}</div>
+          {!browsing.length && <small>У полок никого нет</small>}
+        </div>
         {!network && actions}
       </aside>
       <button className={s.last} disabled={!last} onClick={() => last && setDetail(last)}>
@@ -288,6 +312,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
             'Последний визит'}</span><strong>{last ? result(last) : 'Ждём первого покупателя'}</strong>
       </button>
     </div>}
+    </>}
     {detail === 'finish' && <Popup title="Завершить день?" close={close} busy={!!busy}
       cancel={resume ? 'Вернуться к торговле' : 'Остаться на паузе'}>
       <p>На паузе · {processed} из {planned}. Осталось визитов — {planned - processed}.</p>
@@ -308,6 +333,11 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
             <p>Окончательный результат будет известен после расчёта.</p></>}</>}
     </Popup>}
     {detail === 'history' && <Popup title="История визитов" close={close}>
+      {!game.isStore && <div className={s.line}>
+        <strong>У прилавка · {queue.length}</strong>
+        {queue.map(guest => <button key={guest.number} onClick={() => setDetail(guest)}>Заказ № {guest.number}</button>)}
+        {first && <button onClick={() => setDetail(first)}>Посмотреть первый чек →</button>}
+      </div>}
       {!last && <p>Здесь появятся покупки и отказы после первого расчёта.</p>}
       <div className={s.history}>
         <div>{history.map(row => <button key={row.number} aria-pressed={row.number === selected?.number}

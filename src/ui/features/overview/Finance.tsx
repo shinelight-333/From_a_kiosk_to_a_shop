@@ -245,10 +245,10 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
   </section>
 }
 
-export function FinanceButton(props: Props) {
+export function FinanceButton({ icon, ...props }: Props & { icon?: ReactNode }) {
   const [open, show] = useState(false)
   return <>
-    <button className={s.access} onClick={() => show(true)}>Финансы</button>
+    <button className={s.access} onClick={() => show(true)}>{icon}Финансы</button>
     {open && <Popup title="Финансы" close={() => show(false)}><Finance {...props} /></Popup>}
   </>
 }

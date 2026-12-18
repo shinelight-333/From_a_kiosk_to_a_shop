@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
+import { Icon } from '../overview/Kiosk'
+import k from '../overview/Kiosk.module.css'
 import { Network } from './Network'
 import { departments } from '@shared/hall'
 import { money, type Play } from '../overview/play'
@@ -55,6 +57,9 @@ export function Development({ game, disabled, command, Scene }: Props) {
     <JournalLink view="development">Вложено {money(game.invested)} →</JournalLink>
   </div>
 
+  const level = game.paidReceiptCount >= 50 ? 3 : game.paidReceiptCount ? 2 : 1
+  const next = level === 1 ? 'Первая продажа' : level === 2 ? game.paidReceiptCount + ' из 50 чеков' : 'Открыть магазин'
+
   function pay() {
     if (!ready || disabled || sending.current) return
     sending.current = true
@@ -70,8 +75,11 @@ export function Development({ game, disabled, command, Scene }: Props) {
     })
   }
   return <>
-    <button className={s.entry} data-ready={ready} onClick={() => { explain(''); show('goals') }}>
-      Развитие <span>{goalText(game)} →</span>
+    <button className={evening ? s.entry : k.badge} aria-label={evening ? undefined : 'Развитие · Ур. ' + level + ' · ' + next}
+      data-ready={ready} onClick={() => { explain(''); show('goals') }}>
+      {evening ? <>Развитие <span>{goalText(game)} →</span></> : <>
+        <b><Icon name="star" />Ур. {level}</b>{next}<span aria-hidden="true">›</span>
+      </>}
     </button>
     {page && <dialog ref={dialog} className={s.dialog} aria-labelledby="development-heading"
       onCancel={e => { e.preventDefault(); if (!waiting) show(null) }}>
@@ -85,6 +93,7 @@ export function Development({ game, disabled, command, Scene }: Props) {
           <b>Будущий зал · 5 отделов · 2 кассовых места</b>
         </div> : <section>
           <div className={s.path}><b>Ларёк</b><b>Магазин</b><b>Сеть</b></div>
+          {!evening && <p><strong>{next}</strong> · {goalText(game)}</p>}
           {goals(game).map(({ label, value, target, format }) => <div key={label} className={s.goal}
             data-met={value >= target}>
             <div className={s.row}>{label}<b>{format(value)} / {format(target)}</b></div>
