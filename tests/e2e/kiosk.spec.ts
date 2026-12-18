@@ -30,7 +30,7 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
     await expect(page.getByRole('dialog')).toContainText('Оплаченные чеки')
     await page.keyboard.press('Escape')
     await click('Настройки')
-    await expect(button(page, 'Симуляция')).toBeEnabled()
+    await expect(button(page, 'Симуляция')).toHaveCount(0)
     await click('Закрыть')
     await click('Цены')
     await page.getByLabel('Цена · Вода', { exact: true }).fill('33')
@@ -67,17 +67,24 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
     await expect(page.getByRole('dialog')).toContainText('Запрос')
     await click('Закрыть')
     const rect = (await canvas.boundingBox())!
-    await canvas.click({ position: { x: rect.width * .58, y: rect.height * .6 } })
+    await canvas.click({ position: { x: rect.width * .39, y: rect.height * .72 } })
     await expect(page.getByRole('dialog')).toContainText('Запрос')
     await click('Закрыть')
-    await canvas.click({ position: { x: rect.width * .35, y: rect.height * .36 } })
+    await canvas.click({ position: { x: rect.width * .35, y: rect.height * .47 } })
     await expect(page.getByRole('dialog', { name: 'Остатки' })).toContainText('Вода')
     await click('Закрыть')
     await click('История визитов')
     await expect(page.getByRole('dialog')).toContainText('У прилавка')
     await click('Закрыть')
     await click('Продолжить')
-    for (const speed of [2, 1, 5]) {
+    const reward = page.getByRole('status').filter({ hasText: 'Первый покупатель' })
+    await expect(reward).toBeVisible()
+    await expect.poll(async () => reward.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return Math.abs(r.x + r.width/2 - innerWidth/2) < 2 && r.top >= 0 && r.top < innerHeight * .16
+    })).toBe(true)
+    await capture('achievement')
+    for (const speed of [2, 1, 5, 10]) {
       await click('×' + speed)
       await expect(button(page, '×' + speed)).toHaveAttribute('aria-pressed', 'true')
     }
@@ -91,10 +98,12 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
     expect(await button(page, 'Завершить день').boundingBox()).toEqual(bounds)
     await page.reload()
     await page.getByRole('button', { name: /Продолжить торговлю/ }).click()
-    await expect(button(page, '×5')).toHaveAttribute('aria-pressed', 'true')
+    await expect(button(page, '×10')).toHaveAttribute('aria-pressed', 'true')
     await click('Завершить день')
     await click('Подтвердить завершение')
     await expect(page.getByRole('heading', { name: 'Итоги дня' })).toBeVisible()
+    await expect(page.locator('canvas')).toBeVisible()
+    await capture('evening')
     expect(errors).toEqual([])
   })
 }

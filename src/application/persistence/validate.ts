@@ -1,5 +1,5 @@
 import { batchQuantity, recoveryStage } from '@shared/recovery'
-import { validSimulationDays, type SimulationState } from '@shared/economy'
+import { isSpeed, validSimulationDays, type SimulationState } from '@shared/economy'
 import { ruleFields, validDefaults, validSettings } from '@shared/automation'
 import { branches, expansions, numberOf, working, STORE_IDS, MINIMUM, SECOND } from '@shared/network'
 import { sameStats, validStats, WAIT_DAYS } from '@shared/waiting'
@@ -212,7 +212,7 @@ export function validateSave(save: SavedGame) {
   'Предложения поставщиков не совпадают с правилами дня.')
   intact(natural(nextVisit) && nextVisit <= plan.length && (day.day > 1 || day.paidReceiptCount <= nextVisit) &&
     (day.phase !== 'morning' || !nextVisit) && (day.phase === 'evening') === !!closed &&
-    (!closed || nextVisit === plan.length) && [1, 2, 5].includes(day.speed) &&
+    (!closed || nextVisit === plan.length) && isSpeed(day.speed) &&
     (day.phase === 'trading' ? day.gameTimeMs >= (plan[nextVisit - 1]?.serviceTimeMs ?? 0)
       && (day.gameTimeMs < (plan[nextVisit]?.serviceTimeMs ?? 120001) ||
         (store && day.gameTimeMs === plan[nextVisit - 1]?.serviceTimeMs &&

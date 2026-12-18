@@ -1,3 +1,4 @@
+import { Achievement } from '@ui/features/development/Achievement'
 import { useGame } from '@ui/store/morning'
 import { SaveScreens } from '@ui/features/settings/SaveScreens'
 import { lazy, Suspense } from 'react'
@@ -17,5 +18,6 @@ export function App() {
   return <JournalContext.Provider value={journal}>
     <SaveScreens key={key} view={view} pending={pending} error={error} retry={bootstrap}
       history={history} report={report} send={send} command={command} Scene={Scene} />
+    {view?.owner && view.snapshot && <Achievement key={view.sessionId + view.snapshot.gameId} game={view.snapshot} />}
   </JournalContext.Provider>
 }

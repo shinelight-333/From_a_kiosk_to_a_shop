@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Application, CanvasSource, Container, Rectangle, Sprite, Texture } from 'pixi.js'
 import type { Customer, SceneProps } from '@contracts/world'
 import { departments, level } from '@shared/hall'
-import { kiosk } from './kiosk'
-import { oval, type Pen } from './art'
+import { evening } from './kiosk'
+import { PRODUCT_IDS } from '@shared/product'
+import { oval, street, type Pen } from './art'
 import { arm, balloon, body, leg } from './people'
 import { interior, parcel, shelves, van } from './shop'
 
@@ -71,7 +72,8 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n))
 function build(app: Application, latest: () => SceneProps) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const stage = app.stage
-  stage.addChild(new Sprite(picture(940,600,interior)))
+  const hall = !!latest().hall
+  stage.addChild(new Sprite(picture(940,600,hall ? interior : street)))
   const goods = stage.addChild(new Sprite())
   let previous = ''
   const people = new Map<string, ReturnType<typeof actor>>()
@@ -82,28 +84,39 @@ function build(app: Application, latest: () => SceneProps) {
     if (!market.destroyed) market.destroy(true)
   })
   const parcelTexture = picture(56,48,parcel)
-  const crates = [0,1,2].map(() => stage.addChild(new Sprite(parcelTexture)))
-  const truck = stage.addChild(new Sprite(warehouse))
-  const highlight = picture(138,66,c => {
+  const unload = stage.addChild(new Container())
+  const crates = [0,1,2].map(() => unload.addChild(new Sprite(parcelTexture)))
+  const truck = unload.addChild(new Sprite(warehouse))
+  unload.position.set(hall ? -225 : -32, hall ? 56 : 33)
+  unload.scale.set(.86)
+  const highlight = picture(138,44,c => {
     c.beginPath()
-    c.roundRect(2,2,134,62,10)
+    c.roundRect(2,2,134,40,10)
     c.strokeStyle = '#ffdb69'
     c.lineWidth = 4
     c.stroke()
   })
-  const markers = departments.flatMap((department, index) => department.ids.map((id, row) => {
+  const markers = (hall ? departments.flatMap(d => d.ids) : PRODUCT_IDS.slice(0,6)).map((id,i) => {
     const sprite = stage.addChild(new Sprite(highlight))
-    sprite.position.set(104 + index * 149,145 + row * 78)
+    if (hall) sprite.position.set(104 + Math.floor(i/2)*149, 140 + i%2*44)
+    else {
+      const x = 245 + i%2*121
+      sprite.position.set(x, 266 - (x-235)*.121 + Math.floor(i/2)*42)
+      sprite.skew.y = -.12
+      sprite.scale.x = .86
+    }
     return { id, sprite }
-  }))
+  })
   stage.once('destroyed', () => {
     if (!highlight.destroyed) highlight.destroy(true)
     if (!parcelTexture.destroyed) parcelTexture.destroy(true)
   })
   truck.visible = false
-  for (let i=0;i<5;i++) {
+  for (let i=0;i<(hall ? departments.length : 6);i++) {
     const zone = stage.addChild(new Container())
-    zone.hitArea = new Rectangle(99+i*149,104,148,194)
+    const x = 245 + i%2*121
+    zone.hitArea = hall ? new Rectangle(99+i*149,104,148,146) :
+      new Rectangle(x, 268 - (x-235)*.121 + Math.floor(i/2)*42, 119, 42)
     zone.eventMode = 'static'
     zone.cursor = 'pointer'
     zone.on('pointertap',() => latest().onShelf(i))
@@ -129,7 +142,7 @@ function build(app: Application, latest: () => SceneProps) {
     const key = levels.join('.')
     if (key !== previous) {
       if (previous) goods.texture.destroy(true)
-      goods.texture = picture(940,600,c => shelves(c,true,levels))
+      goods.texture = picture(940,600,c => shelves(c,hall,levels))
       previous=key
     }
     const fast = reduced.matches
@@ -150,6 +163,21 @@ function build(app: Application, latest: () => SceneProps) {
       }
       return person
     }
+    if (!hall) {
+      const last = state.last
+      for (const [i,g] of state.queue.entries()) {
+        const slide = fast || !last || g.arrives >= last.time ? 0 : 1-clamp((t-last.time)/550)
+        const enter = fast ? 0 : 1-clamp((t-g.arrives)/750)
+        const x = 370 + (i+slide)*125
+        const person = show('guest'+g.number,g.number,g)
+        person.pose(x+(995-x)*enter, 495-(i+slide)*18, fast?0:t, enter>0 || slide>0, .93, i%2*62)
+      }
+      if (!fast && last && t-last.time < 1350) {
+        const p = clamp((t-last.time)/1350)
+        const leaving = show('exit'+last.number,last.number,undefined,last.outcome)
+        leaving.pose(370-425*p,495+48*Math.sin(p*Math.PI),t,true,.93,0)
+      }
+    }
     const shelfX = (index: number) => 173 + 149 * index
     const departmentX = (g: Customer) => shelfX(g.route?.departments.at(-1) ??
       departments.findIndex(dept => dept.ids.some(id => id === g.requests[0]?.productId)))
@@ -161,47 +189,51 @@ function build(app: Application, latest: () => SceneProps) {
       // Покупатели идут по проходу перед прилавками и останавливаются напротив отделов.
       const aisle = clamp((progress - .27) / .73) * stops.length
       const index = Math.min(stops.length - 1, Math.floor(aisle))
-      const from = index ? shelfX(stops[index - 1]!) : 83
-      const to = shelfX(stops[index]!)
+      const offset = (guest.number%3-1)*32
+      const from = index ? shelfX(stops[index - 1]!) + offset : 108
+      const to = shelfX(stops[index]!) + offset
       const move = clamp((aisle - index) / .69)
-      const x = progress < .27 ? 30 + 53 * clamp(progress / .27) : from + (to - from) * move
-      const y = 590 - 42 * clamp(progress / .27) + (guest.number % 3) * 13
+      const x = progress < .27 ? 108 : from + (to - from) * move
+      const y = 487 - 184 * clamp(progress / .27) + (guest.number % 3) * 15
       const shopper = show('aisle' + guest.number, guest.number, guest)
-      shopper.pose(x, y, fast ? 0 : t, !fast && move < 1, .65, guest.number % 2 * 65, progress >= .27 && from < to)
+      shopper.pose(x, y, fast ? 0 : t, !fast && move < 1, .51, guest.number % 2 * 35, progress >= .27 && from < to)
       shopper.group.alpha = clamp(progress * 14)
     }
-    for (const [lane,guests] of [state.queue,state.secondLane ?? []].entries()) {
+    for (const [lane,guests] of (hall ? [state.queue,state.secondLane ?? []] : []).entries()) {
       guests.forEach((g,i) => {
         const progress = fast ? 1 : clamp((t-g.arrives)/950)
         const recent = g.route ? state.departures?.findLast(row => row.route?.lane === lane)?.time :
           guests.at(-1)!.arrives
         const slide = fast || !recent || recent<0 || g.arrives>=recent ? 0 : 1-clamp((t-recent)/580)
         const slot = i + slide
-        const target = 175 + lane*420 + slot*72
-        const origin = departmentX(g)
-        const x = target + (origin-target)*(1-progress)
-        const y = 548+(g.number % 3)*13 + (slot*9 - 34 - (g.number % 3)*13)*progress
+        const target = 246 + lane*373 + slot*63
+        const origin = departmentX(g) + (g.number%3-1)*32
+        // Сначала проходим вдоль полок, затем поворачиваем к свободному месту у кассы.
+        const turn = clamp((progress-.58)/.42)
+        const x = origin + (target-origin)*clamp(progress/.58)
+        const y = (303+(g.number%3)*15)*(1-turn) + (445-slot*11)*turn
         const person = show('guest'+g.number,g.number,g)
-        person.pose(x,y,fast?0:t,progress<1 || slide>0,.71,i%2*51,progress<1 && origin<target)
-        person.group.alpha=clamp(progress*6)
+        person.pose(x,y,fast?0:t,progress<1 || slide>0,.54,i%2*59,progress<.58 && origin<target)
+        person.group.alpha=1
       })
     }
     for (const row of state.departures ?? []) {
       if (!row.route || fast || t < row.time || t >= row.time + 1800) continue
       const progress = (t - row.time) / 1800
-      const start = 175 + row.route.lane * 420
+      const start = 246 + row.route.lane * 373
       const leaving = show('exit' + row.number, row.number, undefined, row.outcome)
       leaving.pose(start + (810 - start) * clamp((progress - .2) / .7),
-        514 + 49 * clamp(progress / .2) + 35 * clamp((progress - .9) / .1), t, true, .64, 0, true)
+        445 + 46 * clamp(progress / .2) + 34 * clamp((progress - .9) / .1), t, true, .53, 0, true)
       leaving.group.alpha = clamp((1 - progress) * 7)
     }
     for (const [key,person] of people) if (!used.has(key)) {
       person.dispose()
       people.delete(key)
     }
+    if (delivery) stage.setChildIndex(unload,stage.children.length-1)
     truck.visible=delivery
     const y = 449
-    if (delivery) truck.position.set(612 + 370 * (1 - clamp(elapsed / 900)) ** 2 -
+    if (delivery) truck.position.set(612 + 800 * (1 - clamp(elapsed / 900)) ** 2 -
       900 * clamp((elapsed - 2800) / 1400) ** 2, y)
     crates.forEach((box, i) => {
       const progress = (elapsed - 950 - 440 * i) / 550
@@ -230,26 +262,35 @@ export default function Scene(props: SceneProps) {
   const [failed,setFailed] = useState(false)
   useEffect(() => { latest.current = props },[props])
   useEffect(() => {
+    const parent = node.current!
+    if (props.evening) {
+      const canvas = document.createElement('canvas')
+      const scale = Math.max(2, Math.min(4, window.devicePixelRatio * parent.clientWidth / 940))
+      canvas.width = Math.round(940 * scale)
+      canvas.height = Math.round(600 * scale)
+      const context = canvas.getContext('2d')!
+      context.scale(scale,scale)
+      evening(context)
+      parent.appendChild(canvas)
+      return () => canvas.remove()
+    }
     const app = new Application()
     let live = true
     let ready = false
-    const hall = latest.current.hall
-    const dispose = () => app.destroy({ removeView:true },{ children:true,texture:!!hall,textureSource:!!hall })
+    const dispose = () => app.destroy({ removeView:true },{ children:true,texture:true,textureSource:true })
     async function init() {
-      await app.init({ width:hall ? 940 : 1672,height:hall ? 600 : 941,resolution:hall ? 1.5 : 1,backgroundAlpha:0,antialias:true,
+      await app.init({ width:940,height:600,resolution:2,backgroundAlpha:0,antialias:true,
         preference:['webgl','canvas'],autoStart:false })
       if (!live) return dispose()
       ready=true
       app.ticker.remove(app.render,app)
-      if (hall) build(app,() => latest.current)
-      else await kiosk(app, () => latest.current, () => live)
-      if (!live) return
+      build(app,() => latest.current)
       node.current?.appendChild(app.canvas)
     }
     void init().catch(() => { if (live) setFailed(true) })
     return () => { live=false; if (ready) dispose() }
-  },[])
-  return <div ref={node} style={props.hall ? { background: "url(/art/shop.png) center / 100% 100%" } : undefined} role="img" aria-label={props.hall ? 'Зал магазина с двумя кассами' : 'Витрина ларька'}>
+  },[props.evening,props.hall])
+  return <div ref={node} role="img" aria-label={props.evening ? 'Ларёк вечером' : props.hall ? 'Зал магазина с двумя кассами' : 'Витрина ларька'}>
     {failed && <p role="alert">Графика недоступна. Данные и управление остаются на экране.</p>}
   </div>
 }

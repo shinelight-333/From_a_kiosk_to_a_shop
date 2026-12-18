@@ -2,7 +2,12 @@ import type { ProductId } from './product'
 import type { RuleEdit, RuleSettings } from './automation'
 
 export type Phase = 'morning' | 'trading' | 'evening'
-export type Speed = 1 | 2 | 5
+export const speeds = [1, 2, 5, 10] as const
+export type Speed = typeof speeds[number]
+export function isSpeed(value: unknown): value is Speed {
+  return speeds.some(speed => speed === value)
+}
+
 export function validSimulationDays(days: unknown): days is number {
   return typeof days === 'number' && Number.isSafeInteger(days) && days >= 1 && days <= 365
 }

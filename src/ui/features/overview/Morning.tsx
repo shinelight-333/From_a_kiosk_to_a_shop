@@ -172,7 +172,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
   }
   const browse = () => inspect(-1)
   return <main className={k.day + ' ' + s.shop}>
-    <KioskBar game={snapshot} stock={browse} tools={<>
+    <KioskBar game={snapshot} navigation={network?.navigation} stock={browse} tools={<>
       {network ? network.tools : controls}
       <WaitingButton game={network?.business ?? snapshot} initial={snapshot.storeId} command={command} disabled={disabled} />
       <button onClick={() => open()}>Закупить товары</button>
@@ -191,17 +191,17 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           </button>)}
           <small>Содержание · {money(dailyMaintenance)} в день</small>
           {network?.neighbor}
+          {notice && <button className={s.all} role="status" onClick={() => setNotice('')}>{notice} ×</button>}
+          {!rules && <Notices storeId={snapshot.storeId} />}
         </div>
         <button className={s.buy} onClick={() => open()} disabled={disabled}><Icon name="buy" />{stocked || network ? 'Закупить товары' : 'Выбрать товары'}</button>
       </section>}>
       {hall}
     </Store>
     <div className={s.status}>
-      {network ? network.navigation : kiosk?.goal}
+      {kiosk?.goal}
       {network ? controls : kiosk?.alerts}
-      {notice && <button role="status" onClick={() => setNotice('')}>{notice} ×</button>}
       {run && <button onClick={() => skipDelivery(snapshot.storeId)}>Пропустить показ</button>}
-      {!rules && <Notices />}
     </div>
     <footer className={k.morning + ' ' + s.dock}>
       <button onClick={browse}><Icon name="box" />Отделы</button>

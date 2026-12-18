@@ -151,3 +151,6 @@
   .dialog[data-bulk=true] .picker { padding:.32em .6em }
   .dialog[data-bulk=true] .body>small { font-size:.8em }
 }
+
+.remaining { width:100%; background:#123b32; padding:.7em; margin:.3em 0; border-radius:.7em }
+.remaining:hover { background:#235c45 }

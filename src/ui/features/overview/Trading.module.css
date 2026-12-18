@@ -82,7 +82,7 @@ button.last:enabled:hover { background:#fafff3 }
   .actions { order:1; font-size:.95rem }
   .actions button { padding:.85rem .3rem; background:white }
   .actions button:first-child { display:block }
-  .controls { display:grid; grid-template-columns:1fr repeat(3,16%); gap:.5rem; padding:.65rem; font-size:1rem }
+  .controls { display:grid; grid-template-columns:1fr repeat(4,14%); gap:.5rem; padding:.65rem; font-size:1rem }
   .controls button,.controls button.toggle { min-width:0; padding:.83rem .25rem; border-radius:.85rem }
   .controls button:last-child { grid-column:1/-1; width:100% }
   .popup { padding:1rem; font-size:.91rem }
@@ -165,7 +165,7 @@ button.last:enabled:hover { background:#fafff3 }
 }
 .panel .controls {
   display:grid;
-  grid-template-columns:1.9fr repeat(3,1fr) 2fr;
+  grid-template-columns:1.9fr repeat(4,1fr) 2fr;
   gap:.3rem;
   align-items:stretch;
   padding:0;
@@ -212,7 +212,7 @@ button.last:enabled:hover { background:#fafff3 }
   .root[data-network=true] .bar h1 { font-size:.88rem }
   .root[data-network=true] .identity span { font-size:.77rem }
   .root[data-network=true] .bar>button { padding:.65rem .4rem; font-size:.77rem }
-  .root:is([data-store=true], [data-network=true]) .controls { grid-template-columns:1.9fr repeat(3,1fr) 2fr; gap:.3rem; align-items:stretch }
+  .root:is([data-store=true], [data-network=true]) .controls { grid-template-columns:1.9fr repeat(4,1fr) 2fr; gap:.3rem; align-items:stretch }
   .root:is([data-store=true], [data-network=true]) .controls button { grid-column:auto; font-size:.87rem; padding:.43rem .1rem; line-height:1.12 }
   .root[data-network=true] .grid { gap:.35rem; padding-block:.4rem }
   .root[data-network=true] .scene { min-height:min(63vw,32svh) }

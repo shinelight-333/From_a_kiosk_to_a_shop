@@ -163,3 +163,25 @@
 .victory b { display:block; font-size:1.15em; margin-top:.16em }
 .victory button { display:block; margin:1em auto 0; width:100%; padding:.85em; font-weight:900; background:#ffdf7b; color:#143b28; border-radius:.9em }
 .victory button:last-child { background:none; color:inherit; margin-top:.25em }
+
+.achievement {
+  position:fixed; inset:max(env(safe-area-inset-top),12px) 0 auto; margin:0 auto;
+  width:fit-content; max-width:94vw; padding:.7rem 1.25rem .7rem .75rem;
+  color:#ffe49e; background:#123b32; border:2px solid #f4c966; border-radius:1.15rem;
+  box-shadow:0 6px 20px #14281e4d; pointer-events:none; z-index:20;
+  font:700 clamp(13px,1.1vw,17px)/1.25 "Segoe UI",sans-serif;
+}
+@media(max-aspect-ratio:1/1),(max-width:760px) {
+  .achievement { top:calc(clamp(64px,10dvh,94px) + 2.8vw); padding:.48rem .8rem }
+}
+.achievement:popover-open { display:flex; gap:.9em; align-items:center }
+.achievement i { background:#ffdf86; color:#935117; font:normal 2em/1.6 "Segoe UI",sans-serif; border-radius:50%; width:1.6em; flex:none; text-align:center }
+.achievement strong { display:block; font-size:1.4em; color:white; margin:.1em 0 }
+.achievement span { color:#d5ecce; font-weight:500 }
+@media(prefers-reduced-motion:no-preference) {
+  .achievement { animation:reward 3.3s ease both }
+}
+@keyframes reward {
+  0%,100% { opacity:0; transform:translateY(-110%) }
+  9%,90% { opacity:1; transform:none }
+}

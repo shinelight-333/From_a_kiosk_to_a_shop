@@ -65,9 +65,12 @@ export function BulkRules({ game, initialStoreId, close, command, disabled, indi
   const all = game.stock.map(i => i.id)
   const rules = game.automationRules ?? []
   const [stores, setStores] = useState(initialStoreId === 'network' ? ids : [initialStoreId])
-  const [products, setProducts] = useState<ProductId[]>(all)
+  // После расширения предлагаем новые позиции, не меняя отключённые вручную правила.
+  const unconfigured = game.isStore && stores.length === 1
+    ? all.filter(id => !rules.some(rule => rule.storeId === stores[0] && rule.productId === id)) : []
+  const [products, setProducts] = useState<ProductId[]>(unconfigured.length ? unconfigured : all)
   const [scope, setScope] = useState<RuleEdit['scope']>('common')
-  const [action, setAction] = useState<RuleEdit['action']>(rules.length ? 'save' : 'enable')
+  const [action, setAction] = useState<RuleEdit['action']>(rules.length && !unconfigured.length ? 'save' : 'enable')
   const [checked, mark] = useState<RuleField[]>(rules.length || game.isStore ? [] : [...ruleFields])
   const [review, show] = useState<number>()
   const [busy, lock] = useState(false)
@@ -80,6 +83,8 @@ export function BulkRules({ game, initialStoreId, close, command, disabled, indi
   const [supplier, supply] = useState(base.supplierId)
   const [fallback, choose] = useState(base.wholesaleFallback)
   const enabled = rules.filter(r => stores.includes(r.storeId) && products.includes(r.productId) && r.enabled).length
+  const remaining = all.filter(id => stores.some(storeId =>
+    !rules.some(rule => rule.storeId === storeId && rule.productId === id && rule.enabled)))
   const editing = review === undefined
   const stale = !editing && review !== game.revision
   const patch: Partial<RuleValues> = {}
@@ -189,6 +194,14 @@ export function BulkRules({ game, initialStoreId, close, command, disabled, indi
         {!first && <div className={b.line}>
           <b>Выбрано · {selection}</b>Включено · {enabled}
         </div>}
+        {game.isStore && scope === 'common' && stores.length > 0 && <>
+          {unconfigured.length > 0 && <p>Без правил · {unconfigured.map(id => names[id]).join(', ')}</p>}
+          {remaining.length > 0 && !checked.length && <button className={b.remaining} disabled={disabled} onClick={() => {
+            setProducts(remaining)
+            setAction('enable')
+            show(game.revision)
+          }}>Включить остальные товары</button>}
+        </>}
         {scope !== 'common' && <>
           <select aria-label="Исключения" value={scope} onChange={e => setScope(e.target.value as RuleEdit['scope'])}>
             <option value="exception">Защитить отмеченные поля</option>

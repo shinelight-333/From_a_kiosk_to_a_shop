@@ -34,16 +34,16 @@ export function StartScreen({ start, busy, children }: { start: () => void, busy
   </main>
 }
 
-export function KioskBar({ game, tools, stock }: { game: GameSnapshot, tools: ReactNode, stock: () => void }) {
+export function KioskBar({ game, tools, stock, navigation }: { navigation?: ReactNode, game: GameSnapshot, tools: ReactNode, stock: () => void }) {
   const [settings, show] = useState(false)
   const evening = game.phase === 'evening'
   const network = evening ? game.second : undefined
   const amount = money(game.cashBalance + (network ? branches(game).reduce((n, p) => n + p.cashBalance, 0) : 0))
   return <header className={k.bar}>
-    <button className={k.point} data-shop={game.isStore} onClick={stock}><Icon name="kiosk" />
+    {navigation ?? <button className={k.point} data-shop={game.isStore} onClick={stock}><Icon name="kiosk" />
       {network ? 'Сеть' : game.isStore ? 'Магазин № ' + (numberOf(game.storeId)) : 'Ларёк'}
       <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 7l7 7 7-7" /></svg>
-    </button>
+    </button>}
     <span data-long={game.day > 9}>{evening ? '☾' : <Icon name="sun" />} День {game.day} · {evening ? 'Вечер' : game.phase === 'morning' ? 'Утро' : game.isPaused ? 'Пауза' : 'Торговля'}</span>
     <strong data-long={amount.length > 10}><Icon name="coin" />{amount}</strong>
     <button className={k.gear} aria-label="Настройки" onClick={() => show(true)}>

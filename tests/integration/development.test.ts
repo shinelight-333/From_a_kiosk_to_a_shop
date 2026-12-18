@@ -1011,7 +1011,7 @@ it('П83, П93–П94. Повторный отдел пропускается, �
   expect(run(bread, 'bread').revenue).toBe(0)
 })
 
-it('П96, П192, П194. Очереди, все визиты и суммы совпадают при ×1, ×2, ×5 и закрытии', () => {
+it('П96, П192, П194. Очереди, все визиты и суммы совпадают при ×1, ×2, ×5, ×10 и закрытии', () => {
   for (const count of [100, 140]) {
     const plan = planVisits(n => count === 100 ? 0 : n - 1, n => n - 1, true)
     expect(plan).toHaveLength(count)
@@ -1021,7 +1021,7 @@ it('П96, П192, П194. Очереди, все визиты и суммы сов
       expect(route!.departments).toEqual([...new Set(route!.departments)])
       expect(route!.checkout).toBeLessThan(serviceTimeMs)
     }
-    function run(speed: 0 | 1 | 2 | 5) {
+    function run(speed: 0 | 1 | 2 | 5 | 10) {
       const game = openShop(plan, { cheese: 15, tea: 6, milk: 3 })
       if (speed) {
         const clock = new TradingClock()
@@ -1043,7 +1043,7 @@ it('П96, П192, П194. Очереди, все визиты и суммы сов
       return { entries, state: game.snapshot() }
     }
     const expected = run(0)
-    for (const speed of [1, 2, 5] as const) expect(run(speed)).toEqual(expected)
+    for (const speed of [1, 2, 5, 10] as const) expect(run(speed)).toEqual(expected)
   }
 })
 
@@ -1224,7 +1224,7 @@ it('П111–П112. 100 отказов и 140 покупок, четыре оче
     })))
   }
   const plan = [...line(100, false), ...line(140, true)].sort((a, b) => a.serviceTimeMs - b.serviceTimeMs)
-  function simulate(speed: 0 | 1 | 2 | 5) {
+  function simulate(speed: 0 | 1 | 2 | 5 | 10) {
     const game = restoreKiosk(paid.progress(), { history: [...history], commands: [] })
     game.command('next', { name: 'next_morning' }, { plan, random: [], offers: firstDayOffers(paid.snapshot().stock) })
     game.command('water', { name: 'purchase_products', storeId: SECOND, items: [{ productId: 'water',
@@ -1259,7 +1259,7 @@ it('П111–П112. 100 отказов и 140 покупок, четыре оче
     return { entries, state: game.snapshot() }
   }
   const expected = simulate(0)
-  for (const speed of [1, 2, 5] as const) expect(simulate(speed)).toEqual(expected)
+  for (const speed of [1, 2, 5, 10] as const) expect(simulate(speed)).toEqual(expected)
 })
 
 it('П113. Общая скидка, раздельные минимумы, ценники, журнал и остатки', () => {
@@ -1654,7 +1654,7 @@ it('20.7. П134. Спрос, цели, закупки и кассы двух т�
   expect(simulate(5)).toEqual(simulate(1))
 })
 
-it('21.7. П134, П185, П207. Шесть дней одним запуском совпадают с ×1, ×2 и ×5 по каждому магазину и дню', async () => {
+it('21.7. П134, П185, П207. Шесть дней одним запуском совпадают с ×1, ×2, ×5 и ×10 по каждому магазину и дню', async () => {
   const { game, simulate, visits, dailyResult } = sixDaysOfDemand()
   const days: ReturnType<typeof simulate> = []
   const result = await simulatePeriod(game, 'cmd_six', { name: 'start_simulation', days: 6, confirmed: true,
@@ -2559,7 +2559,7 @@ it('Р9. История отказов и чеков, загрузка, сбро
   expect(() => validateSave(validated)).toThrow(/касс/)
 })
 
-it('Р9. Пять магазинов, ×1, ×2, ×5, завершение, симуляция и пауза после визита дают одинаковый итог', async () => {
+it('Р9. Пять магазинов, ×1, ×2, ×5, ×10, завершение, симуляция и пауза после визита дают одинаковый итог', async () => {
   const base = fiveStores()
   tradeDay(base)
   const plan = STORE_IDS.flatMap(storeId => withRoutes(Array.from({ length: 8 }, (_, i) => ({
@@ -2585,7 +2585,7 @@ it('Р9. Пять магазинов, ×1, ×2, ×5, завершение, си�
   expect(expected.report.visitors).toBe(40)
   expect(expected.report.receipts).toBe(40)
   expect(expected.report.verified).toBe(true)
-  for (const speed of [1, 2, 5] as const) {
+  for (const speed of [1, 2, 5, 10] as const) {
     const game = clone()
     game.command('go', { name: 'start_trading' })
     game.command('speed', { name: 'set_game_speed', speed })

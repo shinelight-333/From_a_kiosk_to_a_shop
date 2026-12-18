@@ -1,9 +1,18 @@
-.evening.evening { background:#192536 url('/art/evening.png') center / cover }
+.evening.evening { background:linear-gradient(#192b4a,#665978 48%,#de9973 75%,#4a6260) }
+.night {
+  position:absolute; inset:calc(var(--bar) + var(--edge)) calc(clamp(420px,40vw,40rem) + var(--edge)) 0 0;
+  display:grid; place-items:center; container-type:size; pointer-events:none;
+}
+.night>[role=img] { width:min(100cqw,156.6667cqh) }
+.night:before {
+  content:""; position:absolute; width:min(9vw,10dvh); aspect-ratio:1; top:5%; right:14%;
+  box-shadow:inset -.36em -.18em #fff0ba; border-radius:50%; font-size:min(9vw,10dvh); transform:rotate(22deg)
+}
 .receipt {
   position:absolute; top:calc(var(--bar) + var(--edge) * 2); bottom:var(--edge); right:var(--edge);
   width:clamp(420px,40vw,40rem); padding:clamp(18px,2.4dvh,36px) 2vw;
   display:flex; flex-direction:column; gap:1.2dvh; color:#1e2b21; font-size:clamp(16px,min(2.45dvh,1.68vw),26px);
-  background:linear-gradient(100deg,#ffefce,#fffbef 22%,#fff5df);
+  background:#fffdf7;
   mask:linear-gradient(black,black) center / 100% calc(100% - 17px) no-repeat,
     conic-gradient(from 135deg at top,black 90deg,transparent 0) top / 18px 10px repeat-x,
     conic-gradient(from -45deg at bottom,black 90deg,transparent 0) bottom / 18px 10px repeat-x;
@@ -24,15 +33,15 @@
 .goal>button:hover { color:white }
 .goal progress { accent-color:#28733e; height:.86em; width:100% }
 .links,.receipt footer { display:flex; gap:.45em }
-.links button,.visits button { background:#f6e5c4; color:var(--ink); font-size:.86em; padding:.65em; border-radius:.65em; flex:1 }
+.links button,.visits button { background:#e3efe2; color:var(--ink); font-size:.86em; padding:.65em; border-radius:.65em; flex:1 }
 .visits { display:grid; gap:.6em; padding-top:.5em }
 .scroll p,.scroll>section:not(.goal) { font-size:.85em }
 .receipt footer button { display:flex; align-items:center; justify-content:center; gap:.42em; flex:1; padding:.67em .5em;
-  background:linear-gradient(#f4422e,#ce2d18); border-radius:.72em; box-shadow:0 3px #8f2112; font-weight:900; line-height:1.14 }
-.receipt footer button:first-child { background:linear-gradient(#155236,#093028); box-shadow:0 3px #06251e }
+  background:#bd3717; border-radius:.72em; box-shadow:0 3px #8f2112; font-weight:900; line-height:1.14 }
+.receipt footer button:first-child { background:#123b32; box-shadow:0 3px #06251e }
 .receipt footer button:hover { filter:brightness(1.13) }
 @media(max-aspect-ratio:1/1),(max-width:760px) {
-  .evening.evening { background:#202348 url('/art/evening.png') 16% var(--bar) / auto 42dvh no-repeat }
+  .night { inset:calc(var(--bar) + var(--edge)) 0 auto; height:max(0px,calc(min(34dvh,100dvh - 442px) - var(--bar) - var(--edge))); overflow:hidden }
   .receipt { inset: max(calc(var(--bar) + var(--edge) * 2), min(34dvh,calc(100dvh - 442px))) var(--edge) var(--edge);
     width:auto; font-size:clamp(14px,min(4.13vw,2.2dvh),21px); padding:1.12em .85em; gap:.58em }
   .receipt h1 { font-size:1.55em }

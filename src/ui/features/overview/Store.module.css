@@ -1,21 +1,17 @@
 .shop.shop {
-  background:#664625 url('/art/shop.png') center / cover;
+  background:#f5f4e9;
   --space:calc(var(--bar) + var(--edge) * 2);
-}
-.shop:before {
-  content:""; position:absolute; inset:0; z-index:-1;
-  background:#40200f88; backdrop-filter:blur(16px);
 }
 .layout {
   position:absolute; inset:var(--space) var(--edge) calc(var(--foot) + var(--edge) * 2);
   display:grid; grid-template-columns:minmax(0,1fr) clamp(340px,33vw,35rem);
   gap:var(--edge); grid-template-rows:100%;
 }
-.scene { position:relative; border-radius:1.2rem; overflow:hidden; background:#764c2a }
-.scene>[role=img], .scene canvas { width:100%; height:100% }
+.scene { position:relative; border-radius:1.2rem; overflow:hidden; background:#c7e6c1; display:grid; place-items:center }
+.frame { position:relative; width:min(100cqw,156.6667cqh); aspect-ratio:94/60; container-type:inline-size }
 .scene p { background:#fff3dc; padding:1rem }
 .scene .zone {
-  position:absolute; top:17%; width:15.8%; height:33%; background:transparent;
+  position:absolute; top:17%; width:15.8%; height:24.6%; background:transparent;
   border-radius:6%; padding:0;
 }
 .scene .zone:hover,.scene .zone[aria-pressed=true] {
@@ -25,18 +21,17 @@
   position:absolute; top:calc(var(--space) + .25rem); left:calc(var(--edge) * 1.5);
   max-width:59%; max-height:40dvh; display:flex; flex-wrap:wrap; gap:.3em; overflow:auto;
 }
+.status { pointer-events:none }
+.status>* { pointer-events:auto }
 .status:empty { display:none }
-.status>button,.status>div,.status>section { background:#fff4d8; color:var(--ink); padding:.45rem .8rem; border-radius:.8rem }
-.status nav { display:flex; padding:.2rem; gap:.2rem; border-radius:.65rem }
-.status nav button { width:auto!important; padding:.4rem }
-.status nav strong { display:none }
+.status>button,.status>div,.status>section { background:#fffdf7; color:var(--ink); padding:.45rem .8rem; border-radius:.8rem }
 .shop .dock { grid-template-columns:20fr 25fr 20fr 35fr }
 .shop .dock>button { font-size:clamp(15px,1.66vw,28px) }
 .shop .dock>button:last-child { font-size:clamp(16px,1.95vw,32px) }
 .layout[data-trading=true] .scene { margin-bottom:8dvh }
 .panel {
   display:flex; flex-direction:column; gap:.68em; min-height:0; min-width:0;
-  background:linear-gradient(115deg,#fff9e9,#ffefd1); border-radius:1.2rem;
+  background:#fffdf7; border-radius:1.2rem;
   padding:clamp(12px,1.3vw,25px); box-shadow:0 3px 6px #331e1255;
   color:#182f21; font-size:clamp(16px,1.35vw,23px);
 }
@@ -45,13 +40,13 @@
 .panel header button { margin-left:auto; background:none; color:inherit; font-size:1.6em; padding:0 .25em }
 .panel header i { width:2.1em }
 .tabs {
-  display:flex; border-radius:.7em; background:#fff8e6; border:1px solid #dcbf94; padding:2px;
+  display:flex; border-radius:.7em; background:#edf3e9; border:1px solid #dce5d8; padding:2px;
 }
 .tabs button { flex:auto; padding:.8em .2em; border-radius:.6em; background:transparent; color:inherit; font-size:.84em }
-.tabs button[aria-pressed=true] { background:linear-gradient(#ffe194,#f9c954); box-shadow:0 1px 3px #92532440 }
-.tabs button:hover,.filter:hover,.row:hover,.category:hover,.all:hover,.lane:enabled:hover { background:#ffdf94 }
+.tabs button[aria-pressed=true] { background:#123b32; color:white }
+.tabs button:not([aria-pressed=true]):hover,.filter:hover,.row:hover,.category:hover,.all:hover,.lane:enabled:hover { background:#ffdf94 }
 .items { overflow:auto; min-height:0; flex:1; overscroll-behavior:contain }
-.items article,.category,.filter,.all,.lane { background:#fff9e9; border:1px solid #ddc39f; border-radius:.75em; margin-bottom:.45em }
+.items article,.category,.filter,.all,.lane { background:#edf3e9; border:1px solid #dce5d8; border-radius:.75em; margin-bottom:.45em }
 .row,.category,.all,.lane,.filter { color:inherit; width:100%; padding:.6em; text-align:left; min-height:44px }
 .row { background:none; flex-wrap:wrap; border-radius:.72em; line-height:1.25 }
 .row span:first-of-type,.category span { margin-left:auto }
@@ -85,7 +80,6 @@
   .shop .dock i { width:min(8vw,5dvh) }
   .status { max-width:96%; font-size:.81rem; max-height:28dvh }
   .status>button { font-size:1em; padding:.42em .72em }
-  .status nav button { padding:.3em .6em }
   .shop .panel .buy { padding:.38em }
 }
 @media (max-height:700px) and (orientation:portrait) {
@@ -103,10 +97,10 @@
 .scene { container-type:size }
 .zone span { display:none }
 .scene .zone[aria-pressed=true]:before {
-  content:""; position:absolute; top:1.6%; left:4%; right:4%; height:18%; border-radius:6px; background:#0b5334;
+  content:""; position:absolute; top:1.6%; left:4%; right:4%; height:23%; border-radius:6px; background:#0b5334;
 }
 .scene .zone[aria-pressed=true] span {
-  position:absolute; inset:0 3% auto; display:grid; height:21%; align-items:center;
+  position:absolute; inset:0 3% auto; display:grid; height:24%; align-items:center;
   font:800 2cqw/1 "Segoe UI",sans-serif; color:#fff5cb;
 }
 .scene .zone:nth-last-child(1) span { font-size:1.6cqw }
@@ -117,8 +111,8 @@
 @media(max-width:600px) {
   .scene .zone span,.scene .zone[aria-pressed=true] span,.scene .zone:nth-last-child(1) span {
     display:grid; align-items:center; position:absolute; inset:0 0 auto; height:28%;
-    background:linear-gradient(#975022,#652e12); border-radius:4px;
-    color:#fff9de; font:800 2.45cqw/1 "Segoe UI",sans-serif; border:1px solid #d38c47;
+    background:#306550; border-radius:4px;
+    color:#fff9de; font:800 2.45cqw/1 "Segoe UI",sans-serif; border:1px solid #33745b;
   }
   .scene .zone[aria-pressed=true] span { background:#105639; border-color:#ffdf68 }
   .scene .zone:last-child span { font-size:2.22cqw }

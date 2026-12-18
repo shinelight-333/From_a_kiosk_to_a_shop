@@ -7,12 +7,12 @@ import { FinanceButton, type FinanceProps } from './Finance'
 import { Personal } from './Personal'
 import { Statistics } from './SalesStatistics'
 import { Popup } from './Popup'
-import { money } from './play'
+import { money, type Play } from './play'
 import k from './Kiosk.module.css'
 import s from './Evening.module.css'
 import shop from './Store.module.css'
 
-interface Props extends FinanceProps {
+interface Props extends FinanceProps, Pick<Play, 'Scene'> {
   development: ReactNode
   tools: ReactNode
   notices: ReactNode
@@ -20,7 +20,7 @@ interface Props extends FinanceProps {
   network: ReactNode
 }
 
-export function Evening({ development, tools, notices, next, network, ...props }: Props) {
+export function Evening({ development, tools, notices, next, network, Scene, ...props }: Props) {
   const { game, report, history, disabled, command } = props
   const { day } = game
   const [data, receive] = useState<PeriodReport>()
@@ -33,6 +33,9 @@ export function Evening({ development, tools, notices, next, network, ...props }
   const loss = r && r.operatingProfit < 0
   const profit = loss ? 'Убыток' : 'Прибыль'
   return <main className={k.day + ' ' + s.evening}>
+    <div className={s.night}>
+      <Scene evening paused time={0} speed={1} stock={[]} queue={[]} onVisitor={() => {}} onShelf={() => {}} />
+    </div>
     <KioskBar game={game} tools={<>{tools}<FinanceButton {...props} /></>}
       stock={() => show(network ? 'Сеть' : 'Расчёт прибыли')} />
     <article className={s.receipt}>

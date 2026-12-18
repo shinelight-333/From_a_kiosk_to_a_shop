@@ -1,7 +1,7 @@
 import { isStoreId } from '@shared/network'
 import type { Levels } from '@shared/levels'
 import { decisions, levels, modes, sources, titles, views, type JournalRequest } from '@shared/journal'
-import { validSimulationDays } from '@shared/economy'
+import { isSpeed, validSimulationDays } from '@shared/economy'
 import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationRequest, SimulationStop, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
@@ -164,7 +164,7 @@ function action(value: unknown): value is PlayerAction {
       return fields(value, 'storeId', 'amount', 'confirmRisk') && isMoney(value.amount)
         && (!('confirmRisk' in value) || typeof value.confirmRisk === 'boolean')
     case 'set_game_speed':
-      return fields(value, 'speed') && (value.speed === 1 || value.speed === 2 || value.speed === 5)
+      return fields(value, 'speed') && isSpeed(value.speed)
     case 'set_consignment_price':
       return fields(value, 'storeId', 'productId', 'price') && product(value.productId) && isMoney(value.price)
     case 'accept_consignment': return fields(value, 'storeId')

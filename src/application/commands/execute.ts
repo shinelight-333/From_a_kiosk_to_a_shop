@@ -5,7 +5,7 @@ import { batchFor, businessStopped } from '@shared/recovery'
 import { inherited, protectedFields, ruleFields, validRuleInput, type AutomationRule } from '@shared/automation'
 import { deliver, editRules, evaluateRule } from './automation'
 import { expandNetwork, openSecond, transferMoney } from './network'
-import type { PlayerAction, Visit } from '@shared/economy'
+import { isSpeed, type PlayerAction, type Visit } from '@shared/economy'
 import { kopecks } from '@shared/money'
 import { changePrice, position, Refusal } from '@domain/inventory/stock'
 import { purchase, validateCart } from '@domain/purchasing/purchase'
@@ -236,7 +236,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       day.isPaused = action.name === 'pause_trading'
       break
     case 'set_game_speed':
-      if (![1, 2, 5].includes(action.speed)) throw new Refusal('invalid_speed')
+      if (!isSpeed(action.speed)) throw new Refusal('invalid_speed')
       day.speed = action.speed
       break
     case 'finish_trading':

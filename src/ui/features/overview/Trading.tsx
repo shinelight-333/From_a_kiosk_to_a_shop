@@ -3,7 +3,7 @@ import { labelOf } from '@shared/network'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { AccountRow, Customer, Outcome, Street } from '@contracts/world'
-import type { Speed } from '@shared/economy'
+import { speeds, type Speed } from '@shared/economy'
 import { departments, names, labels, level } from '@shared/hall'
 import { JournalLink } from '../journal/Journal'
 import { skipDelivery, useGame } from '../../store/morning'
@@ -31,7 +31,7 @@ function SpeedBar({ paused, speed, pause, select, disabled, children }: {
 }) {
   return <footer className={s.controls}>
     <button className={s.toggle} disabled={disabled} onClick={pause}>{paused ? 'Продолжить' : 'Пауза'}</button>
-    {([1, 2, 5] as const).map(n => <button key={n} disabled={disabled} aria-pressed={speed === n}
+    {speeds.map(n => <button key={n} disabled={disabled} aria-pressed={speed === n}
       onClick={() => select(n)}>×{n}</button>)}
     {children}
   </footer>
@@ -256,7 +256,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
         <button disabled={locked} onClick={toggle} aria-label={isPaused ? 'Продолжить' : 'Пауза'}>
           <span aria-hidden="true">{isPaused ? '▶' : '❚❚'}</span>
         </button>
-        {([1, 2, 5] as const).map(n => <button key={n} disabled={locked} aria-pressed={speed === n}
+        {speeds.map(n => <button key={n} disabled={locked} aria-pressed={speed === n}
           onClick={() => command({ name: 'set_game_speed', speed: n })}>×{n}</button>)}
         <button onClick={() => inspect(-1)}><Icon name="box" />Остатки</button>
         <button onClick={visits} aria-label="История визитов"><Icon name="ticket" />Визиты</button>
@@ -275,7 +275,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
     {network?.navigation}
     {controls}{network.overview}
     </> : <>
-      <KioskBar game={game} tools={<>{save}{network?.navigation}<CheckHistory storeId={game.storeId} /></>} stock={() => inspect(-1)} />
+      <KioskBar game={game} navigation={network?.navigation} tools={<>{save}<CheckHistory storeId={game.storeId} /></>} stock={() => inspect(-1)} />
       <Store trading focus={detail === 'stock' ? department : undefined} inspect={inspect}
         panel={detail === 'stock' ?
           <Departments key={department} game={game} history={history} focus={department} trading={{ command, disabled: locked }} close={close} /> :
@@ -289,7 +289,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
                   <b>{head ? '№ ' + head.number + ' · ' + wishes(head) : 'Свободна'}</b>
                 </button>
               })}
-              <Notices />
+              <Notices storeId={game.storeId} />
               {network?.neighbor}
               <h3>У полок · {browsing.length}</h3>
               {browsing.map(guest => <button className={shop.category} key={guest.number}
@@ -304,7 +304,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
           last={last} onShelf={inspect} onVisitor={visitor} />
       </Store>
       <div className={shop.status}>
-        {network?.navigation ?? goal}
+        {goal}
         {run && <button onClick={() => skipDelivery(game.storeId)}>Пропустить показ</button>}
       </div>
       <div className={k.timeline + ' ' + shop.clock}>
@@ -313,7 +313,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
       </div>
       <footer className={k.trading}>
         <button disabled={locked} onClick={toggle} aria-label={isPaused ? 'Продолжить' : 'Пауза'}>{isPaused ? '▶' : '❚❚'}</button>
-        {([1, 2, 5] as const).map(n => <button key={n} disabled={locked} aria-pressed={speed === n}
+        {speeds.map(n => <button key={n} disabled={locked} aria-pressed={speed === n}
           onClick={() => command({ name: 'set_game_speed', speed: n })}>×{n}</button>)}
         <button onClick={() => inspect(-1)}><Icon name="box" />Отделы</button>
         <button onClick={visits} aria-label="История визитов"><Icon name="ticket" />Визиты</button>
