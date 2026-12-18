@@ -13,7 +13,7 @@ import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from '../automation/Notices'
 import { Rules } from '../automation/Rules'
 import { StatisticsButton } from './SalesStatistics'
-import { NetworkMap } from './NetworkMap'
+import { NetworkMap, Storefront } from './NetworkMap'
 import { Morning } from './Morning'
 import { Trading, Popup } from './Trading'
 import { Transfer } from './Transfer'
@@ -31,17 +31,6 @@ type Props = Omit<Play, 'report'> & {
   controls: ReactNode
   tools: ReactNode
   finance: ReactNode
-}
-
-function storefront(blue: boolean) {
-  return <svg viewBox="0 0 42 38" width="38" aria-hidden="true">
-    <rect x="4" y="7" width="34" height="30" rx="4" fill="#f3d09d" />
-    <rect x="8" y="18" width="12" height="11" rx="2" fill="#add7c8" />
-    <path d="M24 37V18h9v19" fill="#1c493f" />
-    <path d="M1 4h40v7H1z" fill="#fffdf3" />
-    <path d="M1 1h40v4H1z M1 5h8v6a4 4 0 0 1-8 0z M17 5h8v6a4 4 0 0 1-8 0z M33 5h8v6a4 4 0 0 1-8 0z"
-      fill={blue ? '#166e65' : '#be401c'} />
-  </svg>
 }
 
 function Stat({ label, value }: { label: string, value: ReactNode }) {
@@ -145,7 +134,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
         <h2>Магазины · {points.length}</h2>
         {points.map((p, i) => <div key={p.id} className={s.storeRow}>
           <button onClick={() => go(p.id, 'hall')} aria-label={'Перейти · ' + p.title}>
-            {storefront(!!i)} № {i + 1}<b>{money(p.snapshot.cashBalance)} ›</b>
+            <Storefront index={i} /> № {i + 1}<b>{money(p.snapshot.cashBalance)} ›</b>
           </button>
           <button data-ok={p.status === 'Всё в порядке'} onClick={() => show({ index: i, page:
             p.status === 'Мало денег' ? 'finance' : 'stock' })}>
@@ -178,7 +167,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
         const open = () => show({ index: i, page: 'sections' })
         return <article key={i} className={s.card} aria-label={point.title}>
           <div className={s.head}>
-            <button onClick={open} aria-label={'Разделы · ' + point.title}>{storefront(!!i)}{point.title} ›</button>
+            <button onClick={open} aria-label={'Разделы · ' + point.title}><Storefront index={i} />{point.title} ›</button>
             <strong><span>Касса · </span>{money(point.snapshot.cashBalance)}</strong>
           </div>
           <div className={s.availability}>В наличии <b>{point.stocked} из 10</b></div>

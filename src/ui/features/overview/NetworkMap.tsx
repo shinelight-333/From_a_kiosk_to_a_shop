@@ -76,8 +76,21 @@ function Street({ compact }: { compact: boolean }) {
   </svg>
 }
 
+const awningColors = ['#e54329', '#237e72', '#d88723', '#397b9a', '#8855a6']
+
+export function Storefront({ index }: { index: number }) {
+  return <svg viewBox="0 0 42 38" width="38" aria-hidden="true">
+    <rect x="4" y="7" width="34" height="30" rx="4" fill="#f3d09d" />
+    <rect x="8" y="18" width="12" height="11" rx="2" fill="#add7c8" />
+    <path d="M24 37V18h9v19" fill="#1c493f" />
+    <path d="M1 4h40v7H1z" fill="#fff6db" />
+    <path d="M1 1h40v4H1z M1 5h8v6a4 4 0 0 1-8 0z M17 5h8v6a4 4 0 0 1-8 0z M33 5h8v6a4 4 0 0 1-8 0z"
+      fill={awningColors[index]} />
+  </svg>
+}
+
 export function Shop({ index }: { index: number }) {
-  const stripe = ['#e54329','#237e72','#d88723','#397b9a','#bd5450'][index]
+  const stripe = awningColors[index]
   return <svg viewBox="0 0 220 170" aria-hidden="true" fill="none" stroke="none">
     <ellipse cx="110" cy="157" rx="108" ry="12" fill="#20453d" opacity=".2" />
     <path d="M16 62h177v88L58 162l-42-17z" fill="#8b5132" />
