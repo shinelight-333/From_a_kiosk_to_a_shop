@@ -10,16 +10,16 @@
 Скриншоты интерфейса
 
 • Стартовый экран (1366×768): 
-<img width="1366" height="768" alt="1366-start" src="https://github.com/user-attachments/assets/05383c87-bffd-4e2c-9f24-57eb21e49738" />
+<img width="1366" height="768" alt="01-start-1366" src="https://github.com/user-attachments/assets/f9510b64-ad8e-4c1b-aa81-5237acb642cb" />
 
 • Карта торговой сети (1440×900):
-<img width="1440" height="900" alt="1440-map" src="https://github.com/user-attachments/assets/92ba50bc-2c45-4d98-aecb-bfddd7ca9cb0" />
+<img width="1440" height="900" alt="02-network-1440" src="https://github.com/user-attachments/assets/160b0548-6d28-477a-8739-55f1ebeb29fd" />
 
 • Итоги недельной симуляции: 
-<img width="1440" height="900" alt="week" src="https://github.com/user-attachments/assets/a1722ac9-bd0e-482d-a949-ebfddbc8d7a7" />
+<img width="1440" height="900" alt="03-week-1440" src="https://github.com/user-attachments/assets/58860e3f-cf1f-4a7e-bef3-1813b1e130e1" />
 
 • Адаптивный интерфейс на мобильном экране (390px): 
-<img width="390" height="844" alt="390-filter" src="https://github.com/user-attachments/assets/76f0eea4-a35c-496d-9c92-9234c0fd93d0" />
+<img width="390" height="844" alt="05-network-390" src="https://github.com/user-attachments/assets/84716d80-f983-460f-bec2-7233a6174539" />
 
 
 Быстрый старт
