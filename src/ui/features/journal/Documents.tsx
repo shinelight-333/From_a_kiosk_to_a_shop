@@ -1,3 +1,4 @@
+import { Icon } from '../overview/Kiosk'
 import { numberOf } from '@shared/network'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -18,7 +19,7 @@ export function Sheet({ title, children, close, wide = false }: {
   }, [])
   return createPortal(<dialog ref={ref} className={s.sheet} data-wide={wide} aria-label={title}
     onCancel={e => { e.preventDefault(); e.stopPropagation(); close() }}>
-    <header><h2>{title}</h2><button onClick={close}>← Назад</button></header>
+    <header><h2><Icon name="ticket" />{title}</h2><button onClick={close}>← Назад</button></header>
     {children}
   </dialog>, document.body)
 }

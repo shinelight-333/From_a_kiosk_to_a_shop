@@ -1,5 +1,6 @@
-.open { padding: .65rem .9rem; color: var(--ink); background: #e2efe2; border-radius: .75rem; }
-.open:hover { background: #cfdfcd; }
+.open { padding: .65rem .9rem; color: var(--ink); background: var(--mint); border-radius: .75rem; }
+.open i { vertical-align:middle }
+.open:hover { background: var(--hover); }
 .body { padding: .2rem clamp(.8rem, 3vw, 1.6rem) .9rem; }
 .filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
 .filters label { display: grid; gap: .3rem; font-weight: 600; }
@@ -9,7 +10,7 @@
 .table caption { text-align: left; font-weight: bold; margin-bottom: .6rem; }
 .table th, .table td { text-align: right; padding: .55rem .25rem; border-bottom: 1px solid #dfe6dc; }
 .table th:first-child { text-align: left; }
-.table thead { background: #edf3ea; }
+.table thead { background: var(--soft); }
 .table [data-short=true] { color: #983b17; font-weight: bold; }
 .help { font-size: .9rem; color: var(--muted); }
 @media (max-width: 30rem) {
@@ -19,6 +20,6 @@
 
 .range { display:flex; flex-wrap:wrap; gap:.3rem; margin-top:.8rem }
 .range button { padding:.62em .52em; background:#f2e8cd; color:var(--ink); font-size:.91em; border-radius:.6em }
-.range button[aria-pressed=true] { background:#12513a; color:white }
+.range button[aria-pressed=true] { background:var(--ink); color:white }
 .table .product { background:none; color:var(--ink); text-align:left; padding:.3em 0; text-decoration:underline }
 .table .product:hover { color:#9b341c }

@@ -125,7 +125,7 @@ function DayRecords({ history, day, number, operation, storeId }: Pick<Play, 'hi
 export function History({ history, day, number, operation, close, storeId, first = 1 }: Pick<Play, 'history'> &
   { day: number, first?: number, storeId?: string, number?: number, operation?: number, close: () => void }) {
   const [date, choose] = useState(day)
-  return <Popup title="Поставки и визиты" close={close}>
+  return <Popup icon={<Icon name="ticket" />} title="Поставки и визиты" close={close}>
     <div className={s.line}>
       <button disabled={date === first} onClick={() => choose(date - 1)}>← Раньше</button>
       <strong>День {date}</strong>
@@ -329,7 +329,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
         command({ name: 'finish_trading' }, () => setBusy(''))
       }}>{busy || 'Подтвердить завершение'}</button>
     </Popup>}
-    {detail === 'stock' && !game.isStore && <Popup title="Остатки" close={close}>
+    {detail === 'stock' && !game.isStore && <Popup icon={<Icon name="box" />} title="Остатки" close={close}>
       {shelves}{!!game.automationRules?.length && <><CheckHistory storeId={game.storeId} /><Notices /></>}
     </Popup>}
     {detail && typeof detail === 'object' && <Popup title={'Визит № ' + detail.number} close={close}>
@@ -339,7 +339,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
             {detail.route?.choice && <ChoiceInfo choice={detail.route.choice} />}
             <p>Окончательный результат будет известен после расчёта.</p></>}</>}
     </Popup>}
-    {detail === 'history' && <Popup title="История визитов" close={close}>
+    {detail === 'history' && <Popup icon={<Icon name="ticket" />} title="История визитов" close={close}>
       {!game.isStore && <div className={s.line}>
         <strong>У прилавка · {queue.length}</strong>
         {queue.map(guest => <button key={guest.number} onClick={() => setDetail(guest)}>Заказ № {guest.number}</button>)}

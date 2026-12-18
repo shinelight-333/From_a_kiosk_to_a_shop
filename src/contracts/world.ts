@@ -64,6 +64,7 @@ export interface SceneProps {
   last?: Outcome | undefined
   hall?: boolean
   evening?: boolean
+  preview?: boolean
   secondLane?: Customer[]
   browsing?: Customer[]
   delivery?: number

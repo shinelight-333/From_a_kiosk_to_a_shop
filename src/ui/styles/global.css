@@ -2,11 +2,20 @@
   --ink: #123b32;
   --muted: #4a665e;
   --paper: #fffdf7;
-  --line: #dce5d8;
+  --line: #cddfce;
+  --meadow: #c7e6c1;
+  --mint: #e1f1dc;
+  --soft: #eff6eb;
+  --hover: #cee8cb;
+  --shade: #08251ea8;
+  --shadow: 0 3px 6px #143c291a;
+  --radius: clamp(14px, 2.1vmin, 24px);
+  --gutter: clamp(7px, 1.9vmin, 22px);
+  --heavy: "Segoe UI", system-ui, sans-serif;
   --accent: #bd3717;
   font: 100%/1.35 "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
-  background: var(--paper);
+  background: var(--meadow);
   font-variant-numeric: tabular-nums;
 }
 
@@ -23,7 +32,10 @@ button {
   cursor: pointer;
 }
 button:hover { background: #a43015; }
-button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 3px white; }
+input, select, progress { accent-color: var(--ink); }
+dialog { box-shadow: 0 10px 36px #08251e38; }
+dialog::backdrop { background: var(--shade); }
 svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .startup { min-height: 100svh; display: grid; place-content: center; text-align: center; }
 button:disabled { opacity: .6; cursor: default; }

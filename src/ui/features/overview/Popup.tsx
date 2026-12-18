@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import s from './Trading.module.css'
 
-export function Popup({ title, children, close, cancel = 'Закрыть', busy, primary }: {
-  title: string, children: ReactNode, close: () => void, cancel?: string, busy?: boolean, primary?: ReactNode
+export function Popup({ title, icon, children, close, cancel = 'Закрыть', busy, primary }: {
+  title: string, icon?: ReactNode, children: ReactNode, close: () => void, cancel?: string, busy?: boolean, primary?: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => { ref.current?.showModal() }, [])
@@ -11,8 +11,8 @@ export function Popup({ title, children, close, cancel = 'Закрыть', busy,
     e.preventDefault()
     if (!busy) close()
   }}>
-    <h2>{title}</h2>
-    {children}
+    <h2>{icon}{title}</h2>
+    {primary ? children : <div className={s.popupBody}>{children}</div>}
     {primary ? <div className={s.popupActions}>{primary}{dismiss}</div> : dismiss}
   </dialog>
 }

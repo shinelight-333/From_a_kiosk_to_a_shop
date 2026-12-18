@@ -1,5 +1,4 @@
 .shop.shop {
-  background:#f5f4e9;
   --space:calc(var(--bar) + var(--edge) * 2);
 }
 .layout {
@@ -7,7 +6,7 @@
   display:grid; grid-template-columns:minmax(0,1fr) clamp(340px,33vw,35rem);
   gap:var(--edge); grid-template-rows:100%;
 }
-.scene { position:relative; border-radius:1.2rem; overflow:hidden; background:#c7e6c1; display:grid; place-items:center }
+.scene { position:relative; border-radius:1.2rem; overflow:hidden; background:var(--meadow); display:grid; place-items:center }
 .frame { position:relative; width:min(100cqw,156.6667cqh); aspect-ratio:94/60; container-type:inline-size }
 .scene p { background:#fff3dc; padding:1rem }
 .scene .zone {
@@ -24,33 +23,33 @@
 .status { pointer-events:none }
 .status>* { pointer-events:auto }
 .status:empty { display:none }
-.status>button,.status>div,.status>section { background:#fffdf7; color:var(--ink); padding:.45rem .8rem; border-radius:.8rem }
+.status>button,.status>div,.status>section { background:var(--paper); color:var(--ink); padding:.45rem .8rem; border-radius:.8rem }
 .shop .dock { grid-template-columns:20fr 25fr 20fr 35fr }
 .shop .dock>button { font-size:clamp(15px,1.66vw,28px) }
 .shop .dock>button:last-child { font-size:clamp(16px,1.95vw,32px) }
 .layout[data-trading=true] .scene { margin-bottom:8dvh }
 .panel {
   display:flex; flex-direction:column; gap:.68em; min-height:0; min-width:0;
-  background:#fffdf7; border-radius:1.2rem;
-  padding:clamp(12px,1.3vw,25px); box-shadow:0 3px 6px #331e1255;
-  color:#182f21; font-size:clamp(16px,1.35vw,23px);
+  background:var(--paper); border-radius:1.2rem;
+  padding:clamp(12px,1.3vw,25px); box-shadow:var(--shadow);
+  color:var(--ink); font-size:clamp(16px,1.35vw,23px);
 }
 .panel header,.row,.category,.filter,.buy { display:flex; align-items:center; gap:.5em }
 .panel header h2 { font:900 1.32em/1.1 "Segoe UI",sans-serif }
 .panel header button { margin-left:auto; background:none; color:inherit; font-size:1.6em; padding:0 .25em }
 .panel header i { width:2.1em }
 .tabs {
-  display:flex; border-radius:.7em; background:#edf3e9; border:1px solid #dce5d8; padding:2px;
+  display:flex; border-radius:.7em; background:var(--soft); border:1px solid var(--line); padding:2px;
 }
 .tabs button { flex:auto; padding:.8em .2em; border-radius:.6em; background:transparent; color:inherit; font-size:.84em }
-.tabs button[aria-pressed=true] { background:#123b32; color:white }
-.tabs button:not([aria-pressed=true]):hover,.filter:hover,.row:hover,.category:hover,.all:hover,.lane:enabled:hover { background:#ffdf94 }
+.tabs button[aria-pressed=true] { background:var(--ink); color:white }
+.tabs button:not([aria-pressed=true]):hover,.filter:hover,.row:hover,.category:hover,.all:hover,.lane:enabled:hover { background:var(--hover) }
 .items { overflow:auto; min-height:0; flex:1; overscroll-behavior:contain }
-.items article,.category,.filter,.all,.lane { background:#edf3e9; border:1px solid #dce5d8; border-radius:.75em; margin-bottom:.45em }
+.items article,.category,.filter,.all,.lane { background:var(--soft); border:1px solid var(--line); border-radius:.75em; margin-bottom:.45em }
 .row,.category,.all,.lane,.filter { color:inherit; width:100%; padding:.6em; text-align:left; min-height:44px }
 .row { background:none; flex-wrap:wrap; border-radius:.72em; line-height:1.25 }
 .row span:first-of-type,.category span { margin-left:auto }
-.row[aria-expanded=true] { background:#ffda80 }
+.row[aria-expanded=true] { background:var(--meadow) }
 .row small { width:100%; color:#993315; font-size:.81em }
 .filter { cursor:pointer; font-weight:600; justify-content:space-between; font-size:.9em }
 .filter input { accent-color:#166641; width:1.45em; height:1.45em; margin:0 }
@@ -62,7 +61,7 @@
 .info button,.info input { padding:.65em; border-radius:.55em; max-width:100% }
 .info button { color:#fff; background:#126045; margin:.15em 0 }
 .info [role=alert] { color:#93270f; font-weight:bold }
-.buy { justify-content:center; background:#0a5338; font-size:1.06em; padding:.56em; border-radius:.65em }
+.buy { justify-content:center; background:var(--ink); font-size:1.06em; padding:.56em; border-radius:.65em }
 .buy:hover,.info button:hover { background:#19704e }
 @media (max-aspect-ratio:1/1), (max-width:760px) {
   .shop { --foot:clamp(77px,11dvh,117px) }

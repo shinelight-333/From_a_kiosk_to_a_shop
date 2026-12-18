@@ -1,5 +1,6 @@
-.root { display:flex; flex-direction:column; min-height:100svh; background:#f5f4e9 }
+.root { display:flex; flex-direction:column; min-height:100svh; background:var(--meadow) }
 .bar,.time,.line,.controls,.top,.cash,.actions { display:flex; align-items:center; justify-content:space-between; gap:.75rem }
+.root>.bar { margin:var(--gutter); border-radius:var(--radius) }
 .bar { background:var(--ink); color:white; font-weight:700; padding:1rem 3vw; font-size:1.15rem; flex-wrap:wrap }
 .bar h1 { font-size:1.65rem }
 .bar>span { margin-right:auto }
@@ -7,7 +8,7 @@
 .grid { flex:1; display:grid; grid-template-columns:minmax(0,1fr) clamp(26rem,35%,36rem);
   grid-template-rows:1fr auto; gap:1.1rem; padding:1.3rem 2.2vw }
 .scene,.panel,.last { border-radius:1.5rem; overflow:hidden }
-.scene { display:flex; flex-direction:column; background:#c7e6c1; position:relative; justify-content:center }
+.scene { display:flex; flex-direction:column; background:var(--meadow); position:relative; justify-content:center }
 .top { position:absolute; inset:1.25rem 1.4rem auto; font-size:1.1rem }
 .art { width:100%; max-width:99svh; margin:auto; aspect-ratio:94/60 }
 .goal { position:absolute; bottom:.7rem; left:1.35rem; font-weight:600 }
@@ -36,21 +37,33 @@
 .line span { font-size:.92em; margin-left:auto }
 .line b:last-child { text-align:right; min-width:4rem }
 .actions button:first-child { display:none }
-.light,.controls button:not(:last-child),.history button { color:var(--ink); background:#e3efe2 }
-.light:hover,.controls button:not(:last-child):hover { background:#c7e5cd }
+.light,.controls button:not(:last-child),.history button { color:var(--ink); background:var(--mint) }
+.light:hover,.controls button:not(:last-child):hover { background:var(--hover) }
 .light { width:100% }
 .last { text-align:left; color:var(--ink); padding:1rem 1.5rem }
 .last:disabled { opacity:1 }
 button.last:enabled:hover { background:#fafff3 }
+.root>.controls { background:var(--ink); margin:var(--gutter); border-radius:var(--radius); border:none }
 .controls { background:var(--paper); padding:1rem 2.2vw; font-size:1.1rem; border-top:1px solid var(--line) }
 .controls button { min-width:4rem }
 .controls button.toggle { min-width:10rem }
 .controls button[aria-pressed=true],.history button[aria-pressed=true] { background:var(--ink); color:white }
+.root>.controls button[aria-pressed=true] { background:var(--meadow); color:var(--ink); box-shadow:inset 0 0 0 3px #68ac75 }
 .controls button:last-child { margin-left:auto; padding-inline:2rem }
-.popup { border:none; border-radius:1.5rem; color:var(--ink); font-weight:400; background:var(--paper); width:min(94vw,40rem); padding:1.5rem }
-.popup::backdrop { background:#08251ed1 }
-.popup>button { width:100%; margin-top:.8rem }
-.popup[open]:has(> .popupActions) { display:flex; flex-direction:column; max-height:94svh; overflow:hidden }
+.popup { border:none; border-radius:1.5rem; color:var(--ink); font-weight:400; background:var(--paper); width:min(94vw,40rem); padding:clamp(.8rem,2vw,1.4rem) }
+.popup>h2:first-child {
+  display:flex; align-items:center; gap:.45em; flex:none;
+  background:var(--ink); color:var(--paper); padding:.55em .75em; border-radius:var(--radius);
+  font:700 clamp(1.25rem,3vw,1.65rem)/1.15 var(--heavy); margin:0 0 .55em;
+}
+.popupBody { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:4px; margin:-4px }
+.popupBody>button,.popup>button { width:100%; margin-top:.8rem }
+.popup>button.light:last-child {
+  flex:none; background:var(--ink); color:var(--paper);
+}
+.popup>button.light:last-child:hover { background:#23574b }
+.popup>h2:first-child i { width:1.65em; height:auto; aspect-ratio:1 }
+.popup[open] { display:flex; flex-direction:column; max-height:94svh; overflow:hidden }
 .popupActions { display:grid; flex:none; gap:.45rem; margin-top:.65rem }
 .popupActions button { min-height:44px; padding:.7rem; overflow-wrap:anywhere }
 @media (max-height:44rem) {
@@ -89,7 +102,7 @@ button.last:enabled:hover { background:#fafff3 }
   .history { grid-template-columns:1fr; gap:0 }
   .history>div { max-height:23svh }
 }
-.recovery { padding:1rem; border-radius:1rem; background:#eef4ea; font-size:1rem; margin:.6rem auto; width:min(100%,48rem) }
+.recovery { padding:1rem; border-radius:1rem; background:var(--soft); font-size:1rem; margin:.6rem auto; width:min(100%,48rem) }
 .recovery progress { width:100%; accent-color:#16704c }
 .recovery details,.visit details { margin:.6rem 0 }
 .recovery summary,.visit summary { cursor:pointer; font-weight:700; color:#116446; padding:.5rem 0 }
@@ -120,9 +133,9 @@ button.last:enabled:hover { background:#fafff3 }
 .browsing div { display:grid; gap:.3rem; max-height:21svh; overflow:auto }
 @media (min-width:54.01rem) {
   .root[data-store=true] .art { max-width:min(100%, 89svh) }
-  .root[data-store=true] .goal { background:#c7e6c1; padding:.25rem .55rem; border-radius:.6rem }
+  .root[data-store=true] .goal { background:var(--meadow); padding:.25rem .55rem; border-radius:.6rem }
 }
-.browsing button { background:#edf2e8; color:var(--ink); text-align:left; font-size:.9rem; padding:.7rem }
+.browsing button { background:var(--soft); color:var(--ink); text-align:left; font-size:.9rem; padding:.7rem }
 .browsing button:hover { background:#dbe9d8 }
 .root[data-store=true] .actions button { display:block; padding:.8rem .35rem }
 @media (max-width:54rem) {

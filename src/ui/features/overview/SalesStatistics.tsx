@@ -6,6 +6,7 @@ import { FIRST, numberOf, working, labelOf } from '@shared/network'
 import type { ProductId } from '@shared/product'
 import { JournalContext, JournalLink } from '../journal/Journal'
 import { Sheet } from '../journal/Documents'
+import { Icon } from './Kiosk'
 import s from './SalesStatistics.module.css'
 
 interface Props {
@@ -17,7 +18,7 @@ export function StatisticsButton(props: Props) {
   const [open, show] = useState(false)
   return <>
     <button className={s.open} type="button" aria-haspopup="dialog" onClick={() => show(true)}>
-      {props.productId ? 'Статистика товара' : 'Продажи и дефицит'}
+      <Icon name={props.productId ?? 'cash'} /> {props.productId ? 'Статистика товара' : 'Продажи и дефицит'}
     </button>
     {open && <Sheet title="Продажи и дефицит" close={() => show(false)}>
       <div className={s.body}><Statistics {...props} /></div>

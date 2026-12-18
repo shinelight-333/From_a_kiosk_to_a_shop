@@ -76,7 +76,7 @@ function Street({ compact }: { compact: boolean }) {
   </svg>
 }
 
-function Shop({ index }: { index: number }) {
+export function Shop({ index }: { index: number }) {
   const stripe = ['#e54329','#237e72','#d88723','#397b9a','#bd5450'][index]
   return <svg viewBox="0 0 220 170" aria-hidden="true" fill="none" stroke="none">
     <ellipse cx="110" cy="157" rx="108" ry="12" fill="#20453d" opacity=".2" />

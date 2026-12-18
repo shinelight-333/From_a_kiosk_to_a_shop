@@ -5,7 +5,10 @@
   align-items: center;
   gap: 1rem;
 }
+.bar strong { display:flex; align-items:center; gap:.45em }
 .bar {
+  margin: var(--gutter);
+  border-radius: var(--radius);
   color: white;
   background: var(--ink);
   padding: 0 clamp(1.25rem, 3.35vw, 4rem);
@@ -14,8 +17,11 @@
 }
 .bar span { font-size: .82em; font-weight: 700; }
 .main {
-  width: min(100%, 100rem);
-  margin: 0 auto;
+  width: min(calc(100% - 2 * var(--gutter)), 100rem);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  margin: 0 auto var(--gutter);
   padding: 0 clamp(1.25rem, 3.35vw, 4rem);
   flex: 1;
   display: flex;
@@ -34,20 +40,22 @@
 .wrap button:disabled, .strip button:disabled { cursor: progress; opacity: .8; }
 .badge, .secondary, .link {
   color: var(--ink);
-  background: #eef4ea;
+  background: var(--soft);
 }
 .badge { padding: .85em 1.2em; text-align: center; font-weight: bold; border-radius: 1rem; font-size: .88em; }
-button.badge { background: #e0f0e2; min-width: 13em; }
+button.badge { background: var(--mint); min-width: 13em; }
+.badge i { display:none }
+:global(dialog) .badge i { display:inline-block }
 .link { align-self: flex-start; background: transparent; padding-left: 0; text-decoration: underline; }
-.secondary:hover, button.badge:hover { background: #d7e9d8; }
+.secondary:hover, button.badge:hover { background: var(--hover); }
 .link:hover { color: var(--accent); background: transparent; }
 .body { display: grid; grid-template-columns: minmax(0, 41fr) minmax(0, 56fr); gap: 3.5%; padding: 1.65rem 0; }
 .body h2 { font-size: 1.2em; }
 .body p { color: var(--muted); font-size: .94em; margin: .85em 0; }
 .card, .info { display: flex; flex-direction: column; gap: .6em; min-width: 0; }
-.card { background: #eef4ea; border-radius: 1.5rem; padding: 1.1em; }
+.card { background: var(--soft); border-radius: 1.5rem; padding: 1.1em; }
 .info { padding: .65em 0; }
-.hero, .note { background: #e0f0e2; padding: 1em; border-radius: 1rem; }
+.hero, .note { background: var(--mint); padding: 1em; border-radius: 1rem; }
 .hero { margin-bottom: .65em; color: var(--muted); }
 .hero strong { display: block; font-size: 2em; margin-top: .18em; color: var(--ink); }
 .note { margin: .4em 0; font-size: .94em; line-height: 1.4; }

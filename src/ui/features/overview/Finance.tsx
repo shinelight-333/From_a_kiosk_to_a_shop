@@ -1,3 +1,4 @@
+import { Icon } from './Kiosk'
 import { WaitingButton } from './Waiting'
 import { numberOf, working } from '@shared/network'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -267,6 +268,6 @@ export function FinanceButton({ icon, ...props }: FinanceProps & { icon?: ReactN
   const [open, show] = useState(false)
   return <>
     <button className={s.access} onClick={() => show(true)}>{icon}Финансы</button>
-    {open && <Popup title="Финансы" close={() => show(false)}><Finance {...props} /></Popup>}
+    {open && <Popup icon={<Icon name="cash" />} title="Финансы" close={() => show(false)}><Finance {...props} /></Popup>}
   </>
 }

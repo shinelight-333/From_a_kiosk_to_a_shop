@@ -1,3 +1,4 @@
+import { Icon } from './Kiosk'
 import { WaitingButton } from './Waiting'
 import { batchFor } from '@shared/recovery'
 import { useState, type ReactNode } from 'react'
@@ -261,7 +262,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
   }
 
   const navigation = <>
-    {morning && <header className={s.bar}><h1>{overview ? 'Сеть' : current.title}</h1>
+    {morning && <header className={s.bar}><h1><Icon name="kiosk" />{overview ? 'Сеть' : current.title}</h1>
       <span>День {game.day} · Утро</span>{tools}</header>}
     {nav}
   </>

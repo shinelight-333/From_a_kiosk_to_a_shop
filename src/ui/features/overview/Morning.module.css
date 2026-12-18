@@ -87,14 +87,7 @@
 .stock li { min-height: clamp(3.3rem, 6.2svh, 5rem); }
 .stock li + li { border-top: 1px solid var(--line); }
 .stock li > span { margin-left: auto; color: var(--muted); font-size: .95em; }
-.stock svg {
-  color: #a94917;
-  width: 2.9rem;
-  flex-shrink: 0;
-  background: #f7e6da;
-  padding: .58rem;
-  border-radius: .9rem;
-}
+.stock li i { width:2.4rem }
 @media (min-width:50.01rem) {
   .screen[data-store=true] .stock {
     display:grid;
@@ -108,15 +101,11 @@
     padding:.5rem;
     border:0;
     border-radius:.85rem;
-    background:#eff3ea;
+    background:var(--soft);
     font-size:.84em;
   }
-  .screen[data-store=true] .stock svg { width:1.55rem; padding:0; background:transparent; }
   .screen[data-store=true] .units { display:none; }
 }
-.stock [data-product="water"] { color: #217598; fill: currentColor; background: #dff3fa; }
-.stock [data-product="milk"] { color: #37725f; background: #e3efe3; }
-.stock [data-product="juice"], .stock [data-product="bread"] { background: #ffebcf; }
 .action { margin-top: .65rem; font-size: 1.15em; position: relative; padding: 1.2rem 2.8rem; }
 .action span { position: absolute; right: 1rem; top: 50%; transform: translateY(-53%); font-size: 1.5em; }
 
@@ -163,9 +152,9 @@
   .heading { margin: .75rem 0; }
   .heading h2 { font-size: 1.3rem; }
   .stock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
-  .stock li { padding: .5rem .65rem; gap: .45rem; border-radius: .85rem; background: #eff3ea; }
+  .stock li { padding: .5rem .65rem; gap: .45rem; border-radius: .85rem; background: var(--soft); }
   .stock li + li { border: none; }
-  .stock li svg[data-product] { width: 1.45rem; padding: 0; background: transparent; }
+  .stock li i { width:1.55rem }
   .action { width: 100%; }
 }
 
@@ -173,8 +162,8 @@
   .panel { padding: .85rem; font-size: .85rem; }
   .stock li { padding: .4rem; gap: .28rem; }
 }
-.demo, .secondary { background: #e4efdf; color: var(--ink); padding: .8rem 1rem; }
-.demo:hover, .secondary:hover { background: #cee6cf; }
+.demo, .secondary { background: var(--mint); color: var(--ink); padding: .8rem 1rem; }
+.demo:hover, .secondary:hover { background: var(--hover); }
 .demo { font-size: .9rem; }
 .panel small { text-align: center; margin-bottom: .6rem; }
 @media (max-width: 50rem) {

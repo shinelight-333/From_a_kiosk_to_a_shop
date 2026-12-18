@@ -2,14 +2,14 @@ import { useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import { branches, numberOf } from '@shared/network'
-import { money } from './play'
+import { money, type Play } from './play'
 import { Popup } from './Popup'
 import k from './Kiosk.module.css'
 
 const symbols = ['kiosk', 'coin', 'sun', 'star', 'buy', 'price', 'auto', 'cash', 'box', 'ticket'] as const
 export function Icon({ name }: { name: typeof symbols[number] | ProductId }) {
   if (name === 'tea' || name === 'chocolate' || name === 'cheese' || name === 'yogurt') {
-    return <i aria-hidden="true" className={k.extra}>{({ tea: '🍵', chocolate: '🍫', cheese: '🧀', yogurt: '🥣' })[name]}</i>
+    return <i aria-hidden="true" className={k.extra} data-item={name} />
   }
   const index = [...symbols, ...PRODUCT_IDS].indexOf(name)
   return <i aria-hidden="true" className={k.icon} style={{
@@ -17,10 +17,13 @@ export function Icon({ name }: { name: typeof symbols[number] | ProductId }) {
   }} />
 }
 
-export function StartScreen({ start, busy, children }: { start: () => void, busy: boolean, children: ReactNode }) {
+export function StartScreen({ Scene, start, busy, children }: Pick<Play, 'Scene'> & { start: () => void, busy: boolean, children: ReactNode }) {
   const [help, show] = useState(false)
   return <main className={k.start}>
     <h1>От ларька<br />до торговой<br />сети</h1>
+    <div className={k.startArt} aria-hidden="true">
+      <Scene preview stock={[]} queue={[]} time={0} paused speed={1} onShelf={() => {}} onVisitor={() => {}} />
+    </div>
     <div className={k.launch}>
       <strong><Icon name="coin" />В кассе 10 000 ₽</strong>
       <button className={k.primary} disabled={busy} onClick={start}>
@@ -30,7 +33,7 @@ export function StartScreen({ start, busy, children }: { start: () => void, busy
         Автосохранение в этом браузере <b aria-hidden="true">i</b>
       </button>
     </div>
-    {help && <Popup title="Хранение игры" close={() => show(false)} cancel="К игре">{children}</Popup>}
+    {help && <Popup icon={<Icon name="kiosk" />} title="Хранение игры" close={() => show(false)} cancel="К игре">{children}</Popup>}
   </main>
 }
 

@@ -7,6 +7,7 @@ import type { ProductId } from '@shared/product'
 import { readAmount, type PeriodReport } from '@shared/finance'
 import { money, type Play } from './play'
 import { Popup } from './Popup'
+import { Icon } from './Kiosk'
 import s from './Trading.module.css'
 
 interface Props extends Pick<Play, 'command'> {
@@ -36,7 +37,7 @@ export function Price({ game, id, command, disabled, batch = false }: Props & { 
   const profit = quantity * price - total
   const bound = price < min ? min : price > max ? max : null
   return <section>
-    {!batch && <strong>{product.name} · {quantity} шт. · {product.unit}</strong>}
+    {!batch && <strong><Icon name={product.id} />{product.name} · {quantity} шт. · {product.unit}</strong>}
     <div className={s.line}>
       <label>{batch ? product.name : 'Цена'} · ₽ <input aria-label={'Цена · ' + product.name} className={s.price} inputMode="decimal" value={value}
         disabled={disabled || busy} onChange={e => { edit(e.target.value); warn(0) }} /></label>

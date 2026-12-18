@@ -1,7 +1,7 @@
 .launch,.transfer>button,.amount button,.success button,.compare .launch {
-  padding:.78rem 1rem; width:100%; border:0; border-radius:.85rem; background:#e9f2e7; color:var(--ink); font-weight:700
+  padding:.78rem 1rem; width:100%; border:0; border-radius:.85rem; background:var(--mint); color:var(--ink); font-weight:700
 }
-.launch:hover,.transfer>button:hover,.amount button:hover,.success button:hover,.compare .launch:hover { background:#d3e6cf }
+.launch:hover,.transfer>button:hover,.amount button:hover,.success button:hover,.compare .launch:hover { background:var(--hover) }
 .transfer {
   display:grid; grid-auto-rows:max-content; gap:.68rem; margin:.85rem -.4rem 0; padding:.4rem;
   font-size:1rem; min-height:0; overflow-y:auto; overscroll-behavior:contain
@@ -12,11 +12,11 @@
 .transfer .amount input { border:2px solid #185345; color:var(--ink); background:white; flex:1; min-width:0; padding:.72rem; border-radius:.8rem; font:bold 1.15rem/1.3 "Segoe UI",sans-serif }
 .amount button { width:auto }
 .preview { display:grid; gap:.55rem; grid-template-columns:repeat(2,minmax(0,1fr)) }
-.preview div,.profit,.success,.explain { padding:1rem; border-radius:1rem; background:#dff0e1 }
-.preview div+div { background:#eef4eb }
+.preview div,.profit,.success,.explain { padding:1rem; border-radius:1rem; background:var(--mint) }
+.preview div+div { background:var(--soft) }
 .preview strong,.profit strong { display:block; font-size:1.55rem; margin-top:.4rem; overflow-wrap:anywhere }
 .success strong { display:block; margin-bottom:.7rem }
-button.submit { color:white; background:#bb3918 }
+button.submit { color:white; background:var(--accent) }
 button.submit:hover { background:#9f2e12 }
 .compare { display:grid; gap:1.35rem 3%; grid-template-columns:minmax(0, 1.65fr) minmax(0,1fr); margin:1rem auto; font-size:1rem }
 .compare table { width:100%; border-collapse:collapse; text-align:right; table-layout:fixed }
@@ -24,16 +24,16 @@ button.submit:hover { background:#9f2e12 }
 .compare th:first-child { width:33%; text-align:left }
 .compare thead th { padding-block:.7rem }
 .compare tbody th { font-weight:400 }
-.compare tbody tr[data-highlight=true] { background:#dff0e1 }
+.compare tbody tr[data-highlight=true] { background:var(--mint) }
 .compare tr[data-highlight=true] th,.compare tr[data-highlight=true] .cell,.compare td:last-child .cell { color:#096343; font-weight:700 }
 .compare table button.cell { display:block; text-align:right; width:100%; padding:.55rem 0; border:0; background:none; color:inherit; font:inherit; border-radius:.3rem; overflow-wrap:anywhere }
-.compare table button.cell:hover { text-decoration:underline; background:#e9f2e7 }
+.compare table button.cell:hover { text-decoration:underline; background:var(--mint) }
 .compare small { display:block; margin-top:.65rem }
 .compare aside { display:flex; flex-direction:column; gap:.8rem }
 .compare aside .line { border-bottom:1px solid #d6e3d8; padding:.6rem 0 }
 .compare .profit strong { font-size:2rem }
 .compare p { line-height:1.4; margin:.4rem 0 }
-.compare .explain { background:#eef4eb }
+.compare .explain { background:var(--soft) }
 .compare details { grid-column:1/-1 }
 .compare .launch { background:var(--ink); color:white }
 .compare .launch:hover { background:#1b5b4b }
@@ -67,7 +67,7 @@ button.submit:hover { background:#9f2e12 }
 .compare h3 { margin:.3rem 0 }
 .compare table button.formula { text-align:left; font:inherit; border:0; border-radius:0; padding:.35rem 0; color:inherit; background:none }
 .compare table button.formula:hover { text-decoration:underline }
-.compare .calculation { width:auto; padding:.55rem; background:#eef4eb }
+.compare .calculation { width:auto; padding:.55rem; background:var(--soft) }
 .calculation div { display:flex; gap:.3rem; justify-content:space-between; margin:.25rem 0 }
 @media (max-width:40rem) {
   .compare,.compare details { scroll-margin-top:3.75rem }
@@ -77,4 +77,4 @@ button.submit:hover { background:#9f2e12 }
 
 .compare>div,.compare>details { min-width:0; overflow-x:auto }
 .compare table:has(th:nth-child(5)) { min-width:48rem }
-.transfer select { width:100%; padding:.55em; background:#fff8e4; color:var(--ink); border-radius:.6em }
+.transfer select { width:100%; padding:.55em; background:var(--paper); color:var(--ink); border-radius:.6em }

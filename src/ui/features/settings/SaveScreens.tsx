@@ -71,12 +71,12 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const back = button('К игре', () => setPage('game'), true)
   const saveButton = <button className={s.badge} disabled={busy} aria-label={state + ' · Сведения о сохранении'} onClick={() => {
     setPage(page === 'details' ? 'game' : 'details')
-  }}><span role="status">{state}</span>  ›</button>
+  }}><Icon name="box" /><span role="status">{state}</span>  ›</button>
 
   function layout(title: string, left: ReactNode, right: ReactNode, primary: ReactNode, secondary?: ReactNode) {
     return <div className={s.wrap}>
       <header className={s.bar}>
-        <strong>{game ? (game.second ? 'Сеть' : game.isStore ? 'Магазин' : 'Ларёк') : 'От ларька до торговой сети'}</strong>
+        <strong><Icon name="kiosk" />{game ? (game.second ? 'Сеть' : game.isStore ? 'Магазин' : 'Ларёк') : 'От ларька до торговой сети'}</strong>
         {game && <span>День {game.day} · {phases[game.phase]}</span>}
       </header>
       <main className={s.main}>
@@ -112,7 +112,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const warning = <Note title="Прогресс сохранится здесь">
     При очистке данных сайта или удалении профиля можно потерять прохождение.
     Независимой резервной копии нет.</Note>
-  if (!game) return <StartScreen busy={busy} start={() => send('create_game')}>
+  if (!game) return <StartScreen Scene={Scene} busy={busy} start={() => send('create_game')}>
     <p>Подтверждённые операции записываются сразу. Для продолжения откройте игру по тому же адресу в этом профиле браузера.</p>
     {storage}{warning}
   </StartScreen>
@@ -137,7 +137,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   </div>
 
   const journal = <>
-    <button className={s.link} onClick={() => showRecords(true)}>Поставки и визиты</button>
+    <button className={s.link} onClick={() => showRecords(true)}><Icon name="ticket" />Поставки и визиты</button>
     {records && <History history={history} day={game.day} close={() => showRecords(false)} />}
   </>
   const cash = <Row label={game.second ? 'Кассы сети' : game.isStore ? 'Касса магазина' : 'Касса ларька'}>{money(game.cashBalance + branches(game).reduce((n, p) => n + p.cashBalance, 0))}</Row>

@@ -263,14 +263,17 @@ export default function Scene(props: SceneProps) {
   useEffect(() => { latest.current = props },[props])
   useEffect(() => {
     const parent = node.current!
-    if (props.evening) {
+    if (props.evening || props.preview) {
       const canvas = document.createElement('canvas')
       const scale = Math.max(2, Math.min(4, window.devicePixelRatio * parent.clientWidth / 940))
       canvas.width = Math.round(940 * scale)
       canvas.height = Math.round(600 * scale)
       const context = canvas.getContext('2d')!
       context.scale(scale,scale)
-      evening(context)
+      if (props.preview) {
+        street(context)
+        shelves(context, false, [4, 4, 4, 4, 4, 4])
+      } else evening(context)
       parent.appendChild(canvas)
       return () => canvas.remove()
     }
@@ -289,7 +292,7 @@ export default function Scene(props: SceneProps) {
     }
     void init().catch(() => { if (live) setFailed(true) })
     return () => { live=false; if (ready) dispose() }
-  },[props.evening,props.hall])
+  },[props.evening,props.hall,props.preview])
   return <div ref={node} role="img" aria-label={props.evening ? 'Ларёк вечером' : props.hall ? 'Зал магазина с двумя кассами' : 'Витрина ларька'}>
     {failed && <p role="alert">Графика недоступна. Данные и управление остаются на экране.</p>}
   </div>

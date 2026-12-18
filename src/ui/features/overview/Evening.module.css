@@ -11,34 +11,30 @@
 .receipt {
   position:absolute; top:calc(var(--bar) + var(--edge) * 2); bottom:var(--edge); right:var(--edge);
   width:clamp(420px,40vw,40rem); padding:clamp(18px,2.4dvh,36px) 2vw;
-  display:flex; flex-direction:column; gap:1.2dvh; color:#1e2b21; font-size:clamp(16px,min(2.45dvh,1.68vw),26px);
-  background:#fffdf7;
-  mask:linear-gradient(black,black) center / 100% calc(100% - 17px) no-repeat,
-    conic-gradient(from 135deg at top,black 90deg,transparent 0) top / 18px 10px repeat-x,
-    conic-gradient(from -45deg at bottom,black 90deg,transparent 0) bottom / 18px 10px repeat-x;
+  display:flex; flex-direction:column; gap:1.2dvh; color:var(--ink); font-size:clamp(16px,min(2.45dvh,1.68vw),26px);
+  background:var(--paper);
+  border-radius:var(--radius); box-shadow:var(--shadow);
 }
-.receipt h1 { font:900 1.65em/1.12 var(--heavy); text-align:center }
-.receipt h1:before,.receipt h1:after { content:'❧'; padding:0 .45em; color:#7e8345 }
-.receipt h1:after { display:inline-block; transform:scaleX(-1) }
+.receipt h1 { display:flex; align-items:center; justify-content:center; gap:.35em; font:700 1.45em/1.12 var(--heavy) }
 .scroll { min-height:0; flex:1; overflow:auto; overscroll-behavior:contain }
 .result,.line { display:flex; align-items:center; width:100%; color:inherit; background:none; padding:.46em 0; border-radius:.4em }
 .result { justify-content:center; gap:1em; font-weight:800; text-align:left }
 .result>i { width:3.7em }
 .result b { display:block; font:900 2em/1.12 var(--heavy); color:#12602d; overflow-wrap:anywhere }
 .result[data-loss=true] b { color:#b8391f }
-.line i { flex:1; border-bottom:2px dotted #b09369; margin:0 .38em; align-self:end; margin-bottom:.28em }
-.result:hover,.line:hover,.links button:hover,.visits button:hover { background:#ffe3a2 }
-.goal { display:grid; border-block:2px dashed #c9ad84; padding:.54em 0; margin:.4em 0 }
+.line i { flex:1; border-bottom:2px dotted #9bb9a6; margin:0 .38em; align-self:end; margin-bottom:.28em }
+.result:hover,.line:hover,.links button:hover,.visits button:hover { background:var(--hover) }
+.goal { display:grid; border-block:2px dashed var(--line); padding:.54em 0; margin:.4em 0 }
 .goal>button,.goal>div { background:none; font-size:.85em; padding:.45em .2em; gap:.3em }
 .goal>button:hover { color:white }
 .goal progress { accent-color:#28733e; height:.86em; width:100% }
 .links,.receipt footer { display:flex; gap:.45em }
-.links button,.visits button { background:#e3efe2; color:var(--ink); font-size:.86em; padding:.65em; border-radius:.65em; flex:1 }
+.links button,.visits button { background:var(--mint); color:var(--ink); font-size:.86em; padding:.65em; border-radius:.65em; flex:1 }
 .visits { display:grid; gap:.6em; padding-top:.5em }
 .scroll p,.scroll>section:not(.goal) { font-size:.85em }
 .receipt footer button { display:flex; align-items:center; justify-content:center; gap:.42em; flex:1; padding:.67em .5em;
-  background:#bd3717; border-radius:.72em; box-shadow:0 3px #8f2112; font-weight:900; line-height:1.14 }
-.receipt footer button:first-child { background:#123b32; box-shadow:0 3px #06251e }
+  background:var(--accent); border-radius:.72em; font-weight:700; line-height:1.14 }
+.receipt footer button:first-child { background:var(--ink) }
 .receipt footer button:hover { filter:brightness(1.13) }
 @media(max-aspect-ratio:1/1),(max-width:760px) {
   .night { inset:calc(var(--bar) + var(--edge)) 0 auto; height:max(0px,calc(min(34dvh,100dvh - 442px) - var(--bar) - var(--edge))); overflow:hidden }
@@ -59,8 +55,8 @@
   .receipt nav button { padding:.6em }
 }
 
-.goal>button:not([data-ready=true]):hover { color:var(--ink); background:#ffe5a7 }
-.goal>button[data-ready=true] { color:white; background:#12513a; padding:.75em }
+.goal>button:not([data-ready=true]):hover { color:var(--ink); background:var(--hover) }
+.goal>button[data-ready=true] { color:white; background:var(--ink); padding:.75em }
 @media(min-width:1000px) and (min-height:750px) {
   .receipt { gap:1.7dvh }
   .result { padding:1.05em 0 }

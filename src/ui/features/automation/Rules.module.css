@@ -10,7 +10,6 @@
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
 }
-.dialog::backdrop { background: #08251ed1; }
 .body { padding: clamp(1rem, 3vw, 2.25rem); }
 .dialog header, .title, .product {
   display: flex;
@@ -21,8 +20,8 @@
 }
 .dialog header { padding: 1rem 3.5%; background: var(--ink); color: white; }
 .title { padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
-.title button, .list button { background: #edf3ea; color: var(--ink); padding: .8rem 1rem; }
-.title button:hover, .list button:hover { background: #dcebd8; }
+.title button, .list button { background: var(--soft); color: var(--ink); padding: .8rem 1rem; }
+.title button:hover, .list button:hover { background: var(--hover); }
 .product { margin: 1.2rem 0; }
 .product strong, .list small, .summary small { font-size: .9em; color: var(--muted); }
 .product h3, .summary h3 { margin: 0; }
@@ -37,7 +36,7 @@
   width: 100%;
   font: inherit;
   font-weight: 600;
-  background: #eef3eb;
+  background: var(--soft);
   color: var(--ink);
   border: 1px solid transparent;
   padding: .7rem .55rem;
@@ -45,17 +44,17 @@
 }
 .dialog [aria-invalid=true] { border-color: var(--accent); }
 .dialog [role=alert] { color: var(--accent); grid-column: 1 / -1; }
-.summary, .saved { background: #edf3ea; border-radius: 1rem; padding: 1.25rem; }
+.summary, .saved { background: var(--soft); border-radius: 1rem; padding: 1.25rem; }
 .summary p { margin: .8rem 0; }
 .summary > strong + small { display: block; margin-top: .65rem; }
-.total { background: #dfeee0; padding: 1rem; border-radius: .9rem; margin: .9rem 0; }
+.total { background: var(--mint); padding: 1rem; border-radius: .9rem; margin: .9rem 0; }
 .total strong { display: block; font-size: 1.6rem; margin-top: .35rem; }
 .line { display: flex; flex-wrap: wrap; gap: .3rem .6rem; justify-content: space-between; padding: .5rem 0; }
 .conditions h3 { margin-top: 0; }
 .conditions .line { border-bottom: 1px solid var(--line); padding-block: .9rem; }
 .actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1.3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
-.secondary { background: #edf3ea; color: var(--ink); margin-right: auto; }
-.secondary:hover { background: #dcebd8; }
+.secondary { background: var(--soft); color: var(--ink); margin-right: auto; }
+.secondary:hover { background: var(--hover); }
 /* При подтверждении прокручивается только расчёт между товаром и кнопками. */
 .dialog[open][data-review=true] {
   --gutter: clamp(1rem, 3vw, 2rem);
@@ -94,7 +93,7 @@
 .reviewActions button { min-height: 3rem; }
 .notices { min-width: 0; margin-block: .55rem; font-size: .94rem; overflow-wrap: anywhere; }
 .notices summary { cursor: pointer; font-weight: 600; padding-block: .6rem; }
-.message { background: #dfefdf; border-left: .3rem solid #34835e; padding: .8rem 1rem; border-radius: .75rem; }
+.message { background: var(--mint); border-left: .3rem solid #34835e; padding: .8rem 1rem; border-radius: .75rem; }
 .message[data-warning=true] { background: #ffecd2; border-color: #ba601e; }
 .message p { margin: .35rem 0; }
 .message div { display: flex; gap: .45rem; flex-wrap: wrap; margin-top: .55rem; }
@@ -102,8 +101,8 @@
 .message + .message { margin-top: .4rem; }
 .history { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .7rem; }
 .scope { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .4rem; margin: .9rem 0; }
-.scope button { color: var(--ink); background: #edf3ea; padding: .8rem .35rem; }
-.scope button:hover { background: #dcebd8; }
+.scope button { color: var(--ink); background: var(--soft); padding: .8rem .35rem; }
+.scope button:hover { background: var(--hover); }
 .scope button[aria-pressed=true] { color: white; background: var(--ink); }
 .scope small { display: block; font-weight: 500; margin-top: .2rem; }
 .resume { background: #ffecd2; border-radius: 1rem; margin: .8rem auto; padding: 1rem; max-width: 62rem; }
@@ -130,8 +129,8 @@
   color: var(--ink);
   background: var(--paper);
 }
-.alternatives button:hover { background: #edf3ea; }
-.alternatives button[aria-pressed=true] { border-color: var(--ink); background: #dfeee0; }
+.alternatives button:hover { background: var(--soft); }
+.alternatives button[aria-pressed=true] { border-color: var(--ink); background: var(--mint); }
 .alternatives button[aria-pressed=true] strong::before { content: '✓ '; }
 @media (max-width: 50rem) {
   .dialog { font-size: .93rem; }

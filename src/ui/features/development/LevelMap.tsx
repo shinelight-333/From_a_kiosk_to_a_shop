@@ -1,3 +1,5 @@
+import { Shop } from '../overview/NetworkMap'
+import { Icon } from '../overview/Kiosk'
 import { useRef } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { levels, DISCOUNT_PROFIT, LOCAL_RECEIPTS } from '@shared/levels'
@@ -61,7 +63,8 @@ export function LevelMap({ game }: { game: GameSnapshot }) {
     <div className={s.map}>
       <div className={s.landmarks}>
         {['Ларёк', 'Магазин', 'Сеть'].map((title, i) => <b key={title} aria-current={i === stage ? 'step' : undefined}>
-          <i />{i < stage && '✓ '}{title}
+          <span>{i === 0 ? <Icon name="kiosk" /> : <Shop index={0} />}{i === 2 && <Shop index={1} />}</span>
+          {i < stage && '✓ '}{title}
         </b>)}
       </div>
       <div className={s.reward}>

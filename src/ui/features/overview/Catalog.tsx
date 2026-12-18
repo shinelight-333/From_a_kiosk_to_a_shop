@@ -8,6 +8,7 @@ import { lossCovered, roundedUnitCost } from '@shared/replenishment'
 import { money, type Play } from './play'
 import { JournalLink } from '../journal/Journal'
 import { Price, remaining } from './Recovery'
+import { Icon } from './Kiosk'
 import s from './Catalog.module.css'
 
 type Item = GameSnapshot['stock'][number]
@@ -115,7 +116,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
   const blocked = !writable || !!invalid || !cart.length || total > cashBalance
   return <main className={s.root}>
     <header><button onClick={close} disabled={busy}>← Обзор</button>
-      <strong>{game.second ? labelOf(game.storeId) : game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}{game.second && ' · ' + money(cashBalance)}</strong>
+      <strong><Icon name="kiosk" />{game.second ? labelOf(game.storeId) : game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}{game.second && ' · ' + money(cashBalance)}</strong>
       <button disabled={busy} onClick={() => { setPrices(!prices); onPricing?.(!prices); review(false); confirmRisk('') }}>
         {prices ? 'Закупка' : 'Цены'}</button>
     </header>
@@ -124,7 +125,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
         {!prices && game.discountFrom && game.discountFrom <= game.day &&
           <small>Ур. 6 · Скидка 3% уже в ценах обоих поставщиков. На рынке — после оптовой скидки.</small>}
         <div className={s.tools}>
-          <h1>{prices ? 'Розничные цены' : 'Закупка товаров'}</h1>
+          <h1><Icon name={prices ? "price" : "buy"} />{prices ? 'Розничные цены' : 'Закупка товаров'}</h1>
           <input type="search" aria-label="Найти товар" placeholder="Найти товар" value={filters.search}
             onChange={e => patch({ search: e.target.value })} />
           <button onClick={() => setFilters(initial)}>Сбросить</button>
@@ -169,7 +170,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
               change({ ...drafts, [id]: { value, ...(supplier ? { supplier } : {}) } })
             }
             return <article className={s.product} key={id}>
-              <div><strong>{item.name}</strong><small>{labels[level(units(item))]} · {units(item)} шт.</small>
+              <div><strong><Icon name={id} />{item.name}</strong><small>{labels[level(units(item))]} · {units(item)} шт.</small>
                 <small>Розница {money(item.retailPrice)}</small></div>
               {ids.map(key => {
                 const o = offer(item, key)
@@ -201,7 +202,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
         </>}
       </section>
       {!prices && <aside>
-        <h2>Ваш заказ</h2>
+        <h2><Icon name="box" />Ваш заказ</h2>
         <p>В кассе <b>{money(cashBalance)}</b></p>
         {ids.map(key => {
           const lines = cart.filter(i => i.supplierId === key)

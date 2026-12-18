@@ -39,7 +39,7 @@ export function Evening({ development, tools, notices, next, network, Scene, ...
     <KioskBar game={game} tools={<>{tools}<FinanceButton {...props} /></>}
       stock={() => show(network ? 'Сеть' : 'Расчёт прибыли')} />
     <article className={s.receipt}>
-      <h1>Итоги дня</h1>
+      <h1><Icon name="ticket" />Итоги дня</h1>
       <nav className={shop.tabs} aria-label="Вечерний отчёт">
         {['Сводка','Товары','Визиты'].map(name => <button key={name}
           aria-pressed={tab === name} onClick={() => select(name)}>{name}</button>)}
@@ -77,7 +77,7 @@ export function Evening({ development, tools, notices, next, network, Scene, ...
         {next}
       </footer>
     </article>
-    {modal === 'Сеть' ? <Popup title="Сеть" close={close}>{network}</Popup> :
+    {modal === 'Сеть' ? <Popup icon={<Icon name="kiosk" />} title="Сеть" close={close}>{network}</Popup> :
       modal === 'Личные деньги' && r ? <Personal game={game} disabled={disabled || r.verified === false}
         history={history} command={command} withdrawals={r.withdrawals} close={close} /> :
       modal && r && <Popup title={modal} close={close}>

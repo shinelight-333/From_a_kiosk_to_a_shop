@@ -3,12 +3,12 @@
 .finance .line b { text-align:right }
 .finance .line+.line { border-top:1px solid #d5e2d4 }
 .finance h3 { margin:.85rem 0 .45rem }
-.hero,.preview { border-radius:1rem; padding:1rem 1.2rem; background:#deefdf; margin:.6rem 0 }
+.hero,.preview { border-radius:1rem; padding:1rem 1.2rem; background:var(--mint); margin:.6rem 0 }
 .hero strong { display:block; font-size:1.9em; margin-top:.3rem }
 .hero[data-loss=true],.finance [role=alert] { color:#8c2b11; background:#ffeddc }
 .finance [role=alert] { padding:.85rem; border-radius:.8rem }
-.finance>button,.finance button.wide,.finance .flex>button,.finance details button,.finance select,.finance input,.access { background:#e9f1e5; color:var(--ink); border:0; padding:.78rem; font:inherit; font-weight:650; border-radius:.8rem; cursor:pointer }
-.finance>button:hover,.finance .flex>button:hover,.finance details button:hover,.access:hover { background:#d0e6cf; color:var(--ink) }
+.finance>button,.finance button.wide,.finance .flex>button,.finance details button,.finance select,.finance input,.access { background:var(--mint); color:var(--ink); border:0; padding:.78rem; font:inherit; font-weight:650; border-radius:.8rem; cursor:pointer }
+.finance>button:hover,.finance .flex>button:hover,.finance details button:hover,.access:hover { background:var(--hover); color:var(--ink) }
 .finance button:disabled { opacity:.55 }
 .finance select { max-width:60%; font-size:.92em }
 .finance input { background:white; border:1px solid #a4baa8; width:8em; cursor:text }
@@ -16,15 +16,15 @@
 .flex input { width:4.5rem }
 .flex button { flex:auto; font-size:.93em }
 .finance button.wide,.finance button.pay { width:100%; margin:.7rem 0 0; background:white; border:1px solid var(--line) }
-.finance button.wide:hover { background:#d6ead6 }
+.finance button.wide:hover { background:var(--hover) }
 .finance button.pay { color:white; background:var(--accent); margin:.5rem 0 }
 .finance button.pay:hover { background:#a43015 }
 .finance summary { font-weight:700; padding:.82rem 0; cursor:pointer }
 .finance details { border-top:1px solid var(--line); margin:.35rem 0 }
 .finance progress { accent-color:#166844; display:block; width:100%; margin:.4rem 0 }
-.finance details section { padding:.65rem; background:#f0f4eb; margin:.55rem 0; border-radius:.85rem }
+.finance details section { padding:.65rem; background:var(--soft); margin:.55rem 0; border-radius:.85rem }
 .finance small { color:var(--muted) }
-.access { background:#e1eee0; font-size:.92rem }
+.access { background:var(--mint); font-size:.92rem }
 @media(max-width:47rem) {
   .finance { font-size:.94rem }
   .finance .line { padding:.37rem 0 }
@@ -32,15 +32,17 @@
   .hero strong { font-size:1.35em; margin:0 }
   .finance>button,.finance button.wide,.finance select { padding:.72rem .52rem }
   .access { font-size:.83rem; padding:.7rem .45rem }
+  .finance .line button>i { display:none }
   .finance .flex button { font-size:.85rem }
 }
 .networkTools { display:flex; align-items:center; gap:.4rem; margin:.5rem 0; flex-wrap:wrap }
-.networkTools>button { flex:1 1 9rem; font-size:.9rem; background:#e4efe2; color:var(--ink); padding:.75rem; border-radius:.85rem }
-.networkTools>button:hover { background:#cee5cd; color:var(--ink) }
+.networkTools>button { flex:1 1 9rem; font-size:.9rem; background:var(--mint); color:var(--ink); padding:.75rem; border-radius:.85rem }
+.networkTools>button:hover { background:var(--hover); color:var(--ink) }
 .networkTools>button:first-child { color:white; background:var(--ink) }
-dialog:has(> .finance .networkTools) { width:min(96vw,76rem) }
+dialog:has(.finance .networkTools) { width:min(96vw,76rem) }
 
-.tabs { display:grid; grid-template-columns:1fr 1fr 1.4fr 1fr; gap:2px; margin:.8em 0; padding:3px; border:1px solid #e1ca9f; border-radius:.8rem; background:#fff4db }
+.tabs { display:grid; grid-template-columns:1fr 1fr 1.4fr 1fr; gap:2px; margin:.8em 0; padding:3px; border:1px solid var(--line); border-radius:.8rem; background:var(--soft) }
 .finance .tabs button { background:none; color:var(--ink); font-size:.87em; padding:.65em .1em; border-radius:.65rem; line-height:1.15; text-align:center; text-decoration:none }
-.finance .tabs button:hover, .finance .tabs button[aria-pressed=true] { background:#ffda80 }
+.finance .tabs button:hover { background:var(--hover) }
+.finance .tabs button[aria-pressed=true] { background:var(--ink); color:white }
 @media(max-width:420px) { .finance .tabs button { font-size:.8em } .finance select { max-width:50% } }

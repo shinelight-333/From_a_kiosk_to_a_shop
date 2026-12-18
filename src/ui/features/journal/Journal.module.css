@@ -1,32 +1,31 @@
 .sheet {
   width:min(94vw,48rem); max-width:none; max-height:94dvh; padding:0; border:0;
-  color:var(--ink); background:linear-gradient(120deg,#fffaed,#fff4db); border-radius:1.35rem; overscroll-behavior:contain;
+  color:var(--ink); background:var(--paper); border-radius:1.35rem; overscroll-behavior:contain;
   font-size:1rem; line-height:1.38; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
 }
 .sheet[data-wide=true] { width:min(96vw,80rem); height:94dvh }
-.sheet::backdrop { background:#06251fc7 }
 .sheet header,.line,.tools,.pager,.chips,.filters div,.filters form {
   display:flex; gap:.55rem; align-items:center; flex-wrap:wrap
 }
 .sheet header,.line,.pager { justify-content:space-between }
 .sheet header {
-  position:sticky; top:0; background:#103d33; color:white; padding:.9rem 1.6rem; z-index:1
+  position:sticky; top:0; background:var(--ink); color:white; padding:.9rem 1.6rem; z-index:1
 }
-.sheet h2 { font-size:1.32rem }
+.sheet h2 { font-size:1.32rem; display:flex; align-items:center; gap:.35em }
 .sheet h3 { font-size:1.05rem; margin:.9rem 0 .45rem }
 .sheet p { margin:.6rem 0 }
 .sheet small { display:block; font-size:.86em; color:var(--muted); font-weight:400 }
 .sheet button,.sheet select,.sheet input,button.link {
-  color:var(--ink); background:#e9f1e5; border:1px solid transparent; padding:.62rem .92rem;
+  color:var(--ink); background:var(--mint); border:1px solid transparent; padding:.62rem .92rem;
   font:inherit; font-weight:650; border-radius:.8rem; min-height:2.75rem; cursor:pointer
 }
 button.link { padding:.48rem .7rem; font-size:.93rem }
-.sheet button:hover,button.link:hover { color:var(--ink); background:#d4e9d4 }
+.sheet button:hover,button.link:hover { color:var(--ink); background:var(--hover) }
 .sheet button:disabled { opacity:.5; cursor:default }
 .sheet button.main { background:var(--accent); color:white }
 .sheet button.main:hover { background:#9d3014 }
-.sheet button[aria-pressed=true],.sheet button[aria-expanded=true] { color:white; background:#175b45 }
-.sheet header button { background:#24584c; color:white }
+.sheet button[aria-pressed=true],.sheet button[aria-expanded=true] { color:white; background:var(--ink) }
+.sheet header button { background:var(--mint); color:var(--ink) }
 .sheet input,.sheet select { background:white; border-color:#a1bba8; max-width:100% }
 .sheet input { font-weight:400; cursor:text; min-width:0 }
 .body { padding:1.1rem 1.65rem 1.6rem }
@@ -36,12 +35,12 @@ button.link { padding:.48rem .7rem; font-size:.93rem }
 .line b { text-align:right }
 .line+.line { border-top:1px solid var(--line) }
 .chips:not(:empty) { margin:.65rem 0 }
-.filters,.block,.highlight,.warning { padding:1rem; border-radius:1rem; margin:.65rem 0; background:#eff4eb }
+.filters,.block,.highlight,.warning { padding:1rem; border-radius:1rem; margin:.65rem 0; background:var(--soft) }
 .filters div,.filters form { margin:.55rem 0 }
 .filters button,.chips button { font-size:.92em; padding:.45rem .7rem; background:white; border-color:#b3cab7 }
 .filters input { width:5rem }
 .filters h3:first-child { margin:0 }
-.highlight,.totals { background:#dfefdf }
+.highlight,.totals { background:var(--mint) }
 .warning,.sheet [role=alert],.check[data-error=true] { color:#8f2b0d; background:#ffeddc }
 .sheet summary { cursor:pointer; padding:.5rem 0; font-weight:700 }
 .totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:1rem; padding:1rem; border-radius:1rem; margin:.7rem 0 }
