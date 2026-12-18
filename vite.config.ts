@@ -11,7 +11,7 @@ const alias = Object.fromEntries(
 )
 
 export default defineConfig({
-  base: '/From_a_kiosk_to_a_shop/'
+  base: '/From_a_kiosk_to_a_shop/',
   plugins: [react()],
   resolve: { alias },
   worker: { format: 'es' },
