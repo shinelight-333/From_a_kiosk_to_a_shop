@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { SaveView } from '@contracts/save'
 import type { CommandResult, SimulationAction, SimulationProgress } from '@shared/economy'
+import { Icon } from '../overview/Kiosk'
 import { clock, money } from '../overview/play'
 import { Popup } from '../overview/Trading'
 import { RunJournal } from '../journal/Journal'
@@ -12,6 +13,20 @@ import s from './Simulation.module.css'
 
 export type SimulationCommand = (action: SimulationAction, done: (result: CommandResult) => void) => void
 type Props = { game: GameSnapshot, command: SimulationCommand, close: () => void }
+
+function Hourglass() {
+  return <svg className={s.hourglass} aria-hidden="true" viewBox="0 0 24 24" stroke="#542f17" strokeWidth="1.25">
+    <path d="M5 4h14v2c0 3-3 5-5 6 2 1 5 3 5 6v2H5v-2c0-3 3-5 5-6-2-1-5-3-5-6z" fill="#dcf8ef" />
+    <path d="M7 7h10l-5 5zM7 19l5-4 5 4z" fill="#f3a322" stroke="none" />
+    <path d="M12 11v5" stroke="#f3a322" />
+    <rect x="3" y="1" width="18" height="3.5" rx="1" fill="#ffca55" />
+    <rect x="3" y="19.5" width="18" height="3.5" rx="1" fill="#e99a2c" />
+  </svg>
+}
+
+export function SimulationButton({ open, disabled }: { open: () => void, disabled: boolean }) {
+  return <button className={s.launch} disabled={disabled} onClick={open}><Hourglass />Симуляция</button>
+}
 
 export function SimulationProgressScreen({ game, run, command, close, openReport }: Props & {
   run: SimulationProgress, openReport: () => void
@@ -104,12 +119,12 @@ export function Screen({ game, day, phase = game.phase, title, badge, summary, c
   }, [title])
   return <div className={layout.wrap}>
     <header className={layout.bar}>
-      <strong>{game.second ? 'Сеть' : game.isStore ? 'Магазин' : 'Ларёк'}</strong>
+      <strong><Icon name="kiosk" />{game.second ? 'Сеть' : game.isStore ? 'Магазин' : 'Ларёк'}</strong>
       <span>День {day} · {phase === 'morning' ? 'Утро' : phase === 'evening' ? 'Вечер' : 'День'}</span>
     </header>
     <main className={layout.main}>
       <div className={layout.title}>
-        <h1 ref={heading} tabIndex={-1}>{title}</h1>{badge}
+        <h1 className={s.title} ref={heading} tabIndex={-1}><Hourglass />{title}</h1>{badge}
       </div>
       <div className={s.body}>
         <aside className={s.summary}>{summary}</aside>

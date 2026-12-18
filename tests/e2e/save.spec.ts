@@ -293,10 +293,16 @@ test('21.5. Выбор срока, предупреждения, подтвер�
   await expect(page.getByText('Симуляция завершена')).toBeVisible()
   await click('К вечернему отчёту')
   await screen(page, 'evening21-5')
+  await click('Настройки')
   await click('Симуляция')
   await expect(page.getByText('Дни 2–31', { exact: true })).toBeVisible()
   await expect(page.getByText('Начнём со следующего утра.')).toBeVisible()
   await recoveryScreen(page, 'after-evening', page.getByText('Дни 2–31', { exact: true }), 'Проверить условия запуска')
+  await click('1')
+  await click('Проверить условия запуска')
+  await click('Запустить на 1 день')
+  await expect(page.getByRole('heading', { name: 'Итог симуляции' })).toBeVisible()
+  expect((await ask(page, 'get_game_snapshot')).payload).toMatchObject({ day: 2, phase: 'evening' })
 })
 
 test('21.5. Остановка, загрузка из IndexedDB и продолжение исходного периода', async ({ page }) => {

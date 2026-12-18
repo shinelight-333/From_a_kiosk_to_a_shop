@@ -37,5 +37,11 @@ for (const count of [2, 5]) {
     await select.selectOption('network')
     await launch.click()
     await expect(button(page, 'Пауза')).toBeVisible()
+    await expect(button(page, 'Симуляция')).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: info.outputPath('trading.png') })
+    await button(page, 'Симуляция').click()
+    await expect(page.getByRole('heading', { name: 'Запуск с дневной паузы' })).toBeVisible()
+    await button(page, 'Отмена').click()
+    await expect(button(page, 'Продолжить')).toBeEnabled()
   })
 }

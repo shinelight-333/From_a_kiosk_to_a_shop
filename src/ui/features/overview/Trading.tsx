@@ -265,14 +265,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
         </button>
       </footer>
     </> : network?.overview ? <>
-    <header className={s.bar}>
-      <div className={s.identity}>
-        <h1>Сеть</h1>
-        <span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>
-      </div>
-      {save}
-    </header>
-    {network?.navigation}
+    {network.navigation}
     {controls}{network.overview}
     </> : <>
       <KioskBar game={game} navigation={network?.navigation} tools={<>{save}<CheckHistory storeId={game.storeId} /></>} stock={() => inspect(-1)} />

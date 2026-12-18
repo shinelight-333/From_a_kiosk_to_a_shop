@@ -1,3 +1,9 @@
+.launch,.title { display:flex; align-items:center; gap:.4em }
+.launch { justify-content:center; background:var(--mint); color:var(--ink); min-height:44px; padding:.7em 1em }
+.launch:enabled:hover { background:var(--hover); color:var(--ink) }
+.hourglass { width:1.55em; height:1.55em; flex:none }
+.title .hourglass { width:1.25em; height:1.25em }
+.title:focus { outline:none; box-shadow:none }
 .body {
   display:grid; grid-template-columns:minmax(0,41fr) minmax(0,56fr); gap:3.5%;
   padding:clamp(1rem,3vh,2rem) 0; font-size:.94em;
@@ -7,10 +13,11 @@
 .content h2 { font-size:1.28em }
 .summary { background:var(--soft); border-radius:1.5rem; padding:1.2em; gap:.6rem }
 .hero,.warning,.note,.progress,.space { border-radius:1rem; padding:.9em 1em; overflow-wrap:anywhere }
-.hero,.warning { background:#fceada }
-.hero strong,.warning>strong,.note>strong { display:block; color:#a43513; margin-bottom:.16em }
+.hero { background:var(--ink); color:var(--paper) }
+.warning { background:#fceada }
+.warning>strong,.note>strong { display:block; color:#a43513; margin-bottom:.16em }
 .warning button { display:block; margin-top:.5rem }
-.hero strong { font-size:2em; margin:.18em 0 0 }
+.hero strong { display:block; color:var(--paper); font-size:2em; margin:.18em 0 0 }
 .note { background:var(--mint) }
 .note>strong { color:#116446 }
 .note,.warning { font-size:.96em; margin-top:auto }
@@ -19,13 +26,13 @@
 .row { padding:.35em 0; color:var(--muted) }
 .row strong { text-align:right; color:var(--ink) }
 .presets { display:grid; gap:.5rem; grid-template-columns:repeat(4,1fr) }
-.presets button,.field span { background:var(--soft); color:var(--ink); padding:.8rem .35rem; min-height:48px }
+.presets button,.field span { background:var(--mint); color:var(--ink); padding:.8rem .35rem; min-height:48px }
 .presets button:not([aria-pressed=true]):hover { background:var(--hover) }
 .presets [aria-pressed=true],.progress,.actions .stop { background:var(--ink); color:white }
 .actions .stop:hover { background:#205a4e }
 .field,.content small { color:var(--muted) }
 .field span { margin-top:.45rem; border-radius:.9rem; padding:0 1rem 0 0 }
-.field input { font:inherit; font-weight:700; color:inherit; border:0; border-radius:.9rem; background:transparent;
+.field input { font:inherit; font-weight:700; color:inherit; border:1px solid var(--line); border-radius:.9rem; background:var(--paper);
   min-width:0; width:45%; padding:.85rem 1rem }
 .field input:focus { outline:3px solid #116446 }
 .field input[aria-invalid=true] { outline:2px solid var(--accent) }
@@ -65,6 +72,7 @@
   .content h2 { font-size:1.15rem }
   .summary { display:none }
   .mobile { display:block }
+  .content>.mobile { background:var(--soft); border-radius:1rem; padding:.5em .9em }
   .row { padding:.33em 0 }
   .field input { font-size:1rem }
   .actions { padding-bottom:max(.45rem,env(safe-area-inset-bottom)) }

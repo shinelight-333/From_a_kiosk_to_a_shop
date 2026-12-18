@@ -13,7 +13,7 @@ import { Development } from '../development/Development'
 import { NetworkPlay } from '../overview/NetworkPlay'
 import { StartScreen, Icon } from '../overview/Kiosk'
 import { Morning } from '../overview/Morning'
-import { SimulationProgressScreen, type SimulationCommand } from '../simulation/Simulation'
+import { SimulationButton, SimulationProgressScreen, SimulationSetup, type SimulationCommand } from '../simulation/Simulation'
 import { SimulationReport } from '../simulation/Report'
 import s from './SaveScreens.module.css'
 
@@ -54,7 +54,8 @@ const failures: Record<string, string> = {
 }
 
 export function SaveScreens({ view, pending, error, retry, send, Scene, command, history, report }: Props) {
-  const [reportOpen, showReport] = useState<boolean>()
+  const [setup, setSetup] = useState(false)
+  const [reportChoice, setReportChoice] = useState<{ id: string, status: string, open: boolean }>()
   const [fromStop, setFromStop] = useState(false)
   const [records, showRecords] = useState(false)
   const [page, setPage] = useState<'game' | 'details' | 'reset' | 'inspect' | 'hall'>('game')
@@ -118,6 +119,10 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   </StartScreen>
 
   const run = view.simulation
+  const showReport = (open: boolean) => {
+    if (run) setReportChoice({ id: run.id, status: run.status, open })
+  }
+  const reportOpen = run && reportChoice?.id === run.id && reportChoice.status === run.status ? reportChoice.open : undefined
   const finished = run?.status === 'completed' || run?.status === 'bankrupt' || run?.status === 'refused'
   if (run && run.revision === game.revision && (finished || run.status === 'paused') &&
     (reportOpen ?? (finished && !readOnly && !view.needsAudit))) {
@@ -180,6 +185,19 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
       openReport={() => showReport(true)}
       close={() => setPage('inspect')} />
   }
+  const canSimulate = !readOnly && !game.bankrupt
+  if (setup && canSimulate && (game.phase !== 'trading' || game.isPaused)) {
+    return <SimulationSetup game={game} view={view} command={command} close={() => setSetup(false)}
+      badge={<span className={s.badge} role="status">{state}</span>} />
+  }
+  function openSimulation() {
+    if (game?.phase === 'trading' && !game.isPaused) {
+      command({ name: 'pause_trading' }, result => {
+        if (result.status === 'accepted') setSetup(true)
+      })
+    } else setSetup(true)
+  }
+  const simulation = canSimulate && <SimulationButton disabled={busy} open={openSimulation} />
   const result = run && finished &&
     <div role="status" className={s.note}><strong>{run.status === 'completed' ? 'Симуляция завершена' :
       run.status === 'bankrupt' ? 'Симуляция остановлена из-за банкротства' : 'Запуск отклонён'}</strong>
@@ -205,7 +223,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     {access}<JournalLink start={game.day}>Журнал →</JournalLink>{journal}
   </>, restart)
   const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
-    Scene={Scene} disabled={busy || readOnly} remember={send} finance={<FinanceButton {...finance} icon={<Icon name="cash" />} />} tools={<>{game.phase !== 'evening' && development}{access}{saveButton}</>}
+    Scene={Scene} disabled={busy || readOnly} remember={send} finance={<FinanceButton {...finance} icon={<Icon name="cash" />} />} tools={<>{game.phase !== 'evening' && development}{access}{simulation}{saveButton}</>}
     controls={<>{quota}{aid}</>} />
   const trophy = !readOnly && game.victory && <Victory gameId={game.gameId} result={game.victory}
     restart={() => { setFromStop(true); setPage('reset') }} />
@@ -219,18 +237,18 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
       alerts: <>{quota}{aid}</>,
       goal: development,
     }}
-    controls={<>{journal}<StatisticsButton game={game} />{saveButton}</>} />
+    controls={<>{journal}<StatisticsButton game={game} />{simulation}{saveButton}</>} />
 
   if (game.phase === 'evening') {
     const nextMorning = <button disabled={busy || readOnly}
       onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>
     return <><Evening Scene={Scene} {...finance} development={development} network={network}
-      tools={<>{journal}{saveButton}</>} next={game.bankrupt ? restart : nextMorning}
+      tools={<>{journal}{simulation}{saveButton}</>} next={game.bankrupt ? restart : nextMorning}
       notices={<>{quota}{aid}{!!game.automationRules?.length && <><Notices /><CheckHistory /></>}</>} />{trophy}</>
   }
 
   if (!view.street.restored || page === 'inspect') return <Trading goal={development} history={history} Scene={Scene} command={command}
-    game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={<>{access}{saveButton}</>} />
+    game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={<>{access}{simulation}{saveButton}</>} />
 
   return layout('Продолжение', <>
     <div className={s.clock}>
@@ -243,5 +261,5 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   </>, <>{cash}<Note title={game.isStore ? 'Магазин на паузе' : 'Ларёк на паузе'}>
     За время отсутствия игра не продвинулась. До продолжения можно посмотреть запасы.</Note></>,
   button('Продолжить торговлю · ×' + game.speed, () => command({ name: 'resume_trading' })),
-  <>{button('Посмотреть состояние', () => setPage('inspect'), true)}</>)
+  <>{simulation}{button('Посмотреть состояние', () => setPage('inspect'), true)}</>)
 }
