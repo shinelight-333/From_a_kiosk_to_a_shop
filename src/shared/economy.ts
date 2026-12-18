@@ -1,5 +1,5 @@
 import type { ProductId } from './product'
-import type { RuleSettings } from './automation'
+import type { RuleEdit, RuleSettings } from './automation'
 
 export type Phase = 'morning' | 'trading' | 'evening'
 export type Speed = 1 | 2 | 5
@@ -78,6 +78,7 @@ export interface CartItem {
 
 // Суммы на входе проверяются до проведения команды. Все цены в копейках.
 export type PlayerAction =
+  | { name: 'edit_automation_rules', edit: RuleEdit, expectedRevision: number }
   | { name: 'disable_automation_rule', storeId: string, ruleId: string }
   | { name: 'delete_automation_rule', storeId: string, ruleId: string }
   | { name: 'enable_automation_rule', storeId: string, settings: RuleSettings, expectedRevision: number }

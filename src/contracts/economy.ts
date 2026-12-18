@@ -3,10 +3,11 @@ import { validSimulationDays } from '@shared/economy'
 import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationRequest, SimulationStop, Speed, SupplierId } from '@shared/economy'
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
-import { validRuleInput, type AutomationRule } from '@shared/automation'
+import { validEdit, validRuleInput, type AutomationRule, type RuleDefaults } from '@shared/automation'
 import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
 
 export interface GameSnapshot {
+  ruleDefaults?: RuleDefaults
   automationRules?: AutomationRule[]
   gameId: string
   storeId: string
@@ -116,6 +117,8 @@ function action(value: unknown): value is PlayerAction {
   if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
   if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
   switch (value.name) {
+    case 'edit_automation_rules':
+      return fields(value, 'edit', 'expectedRevision') && validEdit(value.edit) && positive(value.expectedRevision)
     case 'delete_automation_rule':
     case 'disable_automation_rule':
       return fields(value, 'storeId', 'ruleId') && id(value.storeId) && id(value.ruleId)

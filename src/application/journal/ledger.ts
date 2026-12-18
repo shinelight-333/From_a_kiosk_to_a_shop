@@ -1,5 +1,5 @@
 import { businessStopped, type RecoveryStage } from '@shared/recovery'
-import type { AutomationRule } from '@shared/automation'
+import type { AutomationRule, RuleDefaults } from '@shared/automation'
 import type { modes } from '@shared/journal'
 import type { Forecast } from '@shared/replenishment'
 import type { BatchItem, CartItem, Phase, Recovery, Speed } from '@shared/economy'
@@ -87,6 +87,7 @@ export interface Branch {
 }
 
 export interface Day extends Accounts {
+  ruleDefaults?: RuleDefaults
   automationRules?: AutomationRule[]
   pendingRuleChecks?: PendingRuleCheck[]
   second?: Branch

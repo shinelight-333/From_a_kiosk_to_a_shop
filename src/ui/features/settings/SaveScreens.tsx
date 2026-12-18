@@ -199,7 +199,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     {!game.bankrupt && result}
     <RecoveryPanel game={game} report={report} command={command} disabled={busy || readOnly} />
     {game.bankrupt && result}
-    {game.isStore && <PausedRules game={game} command={command} disabled={busy || readOnly} />}
+    <PausedRules game={game} command={command} disabled={busy || readOnly} />
   </>
   const restart = !readOnly && button('Новая игра', () => { setFromStop(true); setPage('reset') }, true)
   if (game.bankrupt && (game.phase === 'morning' || game.isStore)) return layout('Банкротство', aid, <>
@@ -235,7 +235,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     return layout('Итоги дня', <>
       {aid}
       <StatisticsButton game={game} />
-      {game.isStore && <><Notices /><CheckHistory /></>}
+      {!!game.automationRules?.length && <><Notices /><CheckHistory /></>}
       {network}{network && <h2>Финансы сети</h2>}
       <Finance {...finance} nextMorning={single && nextMorning} />
       <div className={s.today}><span>Сегодня · Обработано визитов</span>

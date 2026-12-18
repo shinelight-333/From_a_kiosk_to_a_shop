@@ -172,7 +172,8 @@ export async function load(db: Dexie, gameId: string, version: 2 | 3 = SAVE_VERS
   const automationRules: AutomationRule[] = (await rows(db, 'automationRules', gameId).toArray())
     .map(({ id, storeId, productId, supplierId, threshold, initialTarget, maximumTarget, cashReserve,
         wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash, lastEvaluationId,
-        copiedFrom, pausedByRecovery }) => ({
+        copiedFrom, pausedByRecovery, exceptions }) => ({
+      ...(exceptions !== undefined ? { exceptions } : {}),
       id, storeId, productId, supplierId, threshold, initialTarget, cashReserve,
       wholesaleFallback, mode, enabled, createdDay, updatedDay,
       ...(maximumTarget !== undefined ? { maximumTarget } : {}),
@@ -238,6 +239,7 @@ export async function load(db: Dexie, gameId: string, version: 2 | 3 = SAVE_VERS
     ...(activity ? { activity } : {}),
     ...(needsAudit ? { needsAudit } : {}),
     day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
+      ...(game.business.ruleDefaults !== undefined ? { ruleDefaults: game.business.ruleDefaults } : {}),
       ...(automationRules.length ? { automationRules } : {}),
       ...(pendingRuleChecks.length ? { pendingRuleChecks } : {}),
       ...(expansion ? { storeOpeningDay } : {}), ...(second ? { second } : {}),

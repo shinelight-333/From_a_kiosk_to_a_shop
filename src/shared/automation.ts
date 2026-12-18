@@ -24,6 +24,7 @@ export interface AutomationRule extends RuleSettings {
   id: string
   storeId: string
   enabled: boolean
+  exceptions?: RuleField[]
   copiedFrom?: string
   pausedByRecovery?: string
   lastEvaluationId?: string
@@ -61,4 +62,63 @@ export function validRuleInput(value: unknown): value is RuleSettings {
   return validSettings(value) && (value.mode === undefined || value.mode === 'fixed') && Object.keys(value).every(key => [
     'productId', 'supplierId', 'threshold', 'initialTarget', 'cashReserve', 'wholesaleFallback', 'mode',
   ].includes(key))
+}
+
+export const ruleFields = ['threshold', 'initialTarget', 'cashReserve', 'supplierId', 'wholesaleFallback'] as const
+export type RuleField = typeof ruleFields[number]
+export type RuleValues = Pick<RuleSettings, RuleField>
+export type RuleDefaults = Partial<Record<string, RuleValues>>
+export const startingRule: RuleValues = {
+  threshold: 5, initialTarget: 20, cashReserve: 100000, supplierId: 'city_warehouse', wholesaleFallback: 'skip',
+}
+
+export function inherited(defaults: RuleDefaults | undefined, store: string): RuleValues {
+  return defaults?.[store] ?? defaults?.network ?? startingRule
+}
+
+// У старых правил нет отметок отдельных полей. Сохраняем отличия от общих значений.
+export function protectedFields(rule: AutomationRule): RuleField[] {
+  return rule.exceptions ?? ruleFields.filter(field => rule[field] !== startingRule[field])
+}
+
+export interface RuleEdit {
+  stores: string[]
+  products: ProductId[]
+  patch: Partial<RuleValues>
+  action: 'save' | 'enable' | 'disable'
+  scope: 'common' | 'exception' | 'reset'
+}
+
+function validPatch(patch: Partial<RuleValues>) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return false
+  return Object.entries(patch).every(([key, value]) => {
+    switch (key) {
+      case 'threshold': return Number.isSafeInteger(value) && Number(value) > 0
+      case 'initialTarget': return Number.isSafeInteger(value) && Number(value) > 1
+      case 'cashReserve': return isMoney(value) && value >= 0
+      case 'supplierId': return value === 'city_warehouse' || value === 'wholesale_market'
+      case 'wholesaleFallback': return typeof value === 'string' && Object.hasOwn(fallbacks, value)
+      default: return false
+    }
+  })
+}
+
+export function validEdit(value: unknown): value is RuleEdit {
+  if (!value || typeof value !== 'object') return false
+  const edit = value as RuleEdit
+  const { stores, products, patch, action, scope } = edit
+  return Object.keys(edit).length === 5 && Array.isArray(stores) && stores.length > 0 && stores.length <= 5 &&
+    new Set(stores).size === stores.length && Array.from(stores).every(id => typeof id === 'string' && /^store_00[1-5]$/.test(id)) &&
+    Array.isArray(products) && products.length > 0 && products.length <= PRODUCT_IDS.length &&
+    new Set(products).size === products.length && Array.from(products).every(id => PRODUCT_IDS.includes(id)) &&
+    (scope === 'common' || scope === 'exception' || scope === 'reset') &&
+    (action === 'save' || action === 'enable' || action === 'disable') && validPatch(patch) &&
+    (action !== 'disable' || (scope === 'common' && !Object.keys(patch).length)) &&
+    (scope === 'common' || Object.keys(patch).length > 0)
+}
+
+export function validDefaults(defaults: RuleDefaults, ids: string[]) {
+  return !!defaults && typeof defaults === 'object' && !Array.isArray(defaults) &&
+    Object.entries(defaults).every(([id, row]) => (id === 'network' || ids.includes(id)) && !!row &&
+      validPatch(row) && Object.keys(row).length === ruleFields.length && validSettings({ ...row, productId: 'water' }))
 }

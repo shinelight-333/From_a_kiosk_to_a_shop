@@ -165,12 +165,13 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
           <Icon name="buy" />Закупки
         </button>
         <button disabled={disabled} onClick={() => open(-1, true)}><Icon name="price" />Цены</button>
-        <button disabled title="Автозакупки в ларьке пока недоступны"><Icon name="auto" />Автозакупки</button>
+        <button disabled={disabled} onClick={() => configure('list')}><Icon name="auto" />Автозакупки</button>
         {kiosk.finance}
         <button className={k.primary} disabled={disabled} onClick={() => stocked ? command({ name: 'start_trading' }) : supply()}>
           <span aria-hidden="true">▶</span>{stocked ? 'Начать торговлю' : 'Закупить товары'}
         </button>
       </footer>
+      {rules && <Rules game={snapshot} command={command} disabled={disabled} initial={rules} close={() => configure(undefined)} />}
       {inventory && <Popup title="Остатки" close={() => showInventory(false)}>
         {shelves}
         <p>Содержание ларька · {money(dailyMaintenance)} в день</p>

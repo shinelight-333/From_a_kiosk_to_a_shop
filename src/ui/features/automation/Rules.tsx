@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
-import { fallbacks, validSettings, type AutomationRule, type RuleSettings } from '@shared/automation'
+import { fallbacks, inherited, validSettings, type AutomationRule, type RuleSettings } from '@shared/automation'
 import { forecast, riskFacts, type Forecast } from '@shared/replenishment'
 import { readAmount } from '@shared/finance'
 import { FIRST, SECOND } from '@shared/network'
@@ -8,6 +8,7 @@ import { batchFor } from '@shared/recovery'
 import type { ProductId } from '@shared/product'
 import { remaining } from '../overview/Recovery'
 import { JournalLink } from '../journal/Journal'
+import { BulkRules } from './BulkRules'
 import { CheckHistory, Notices } from './Notices'
 import { StatisticsButton } from '../overview/SalesStatistics'
 import { money, type Play } from '../overview/play'
@@ -46,7 +47,7 @@ export function PausedRules({ game, command, disabled }: Pick<Props, 'game' | 'c
         'Утром можно выбрать, какие правила включить.'} Без вашего подтверждения заказов по этим правилам не будет.</p>
       {(game.second ? [FIRST, SECOND] : [FIRST]).map((id, i) => {
         const rules = paused.filter(r => r.storeId === id)
-        const title = 'Магазин № ' + (i + 1) + ' · Приостановлено ' + rules.length
+        const title = (game.isStore ? 'Магазин № ' + (i + 1) : 'Ларёк') + ' · Приостановлено ' + rules.length
         if (!rules.length) return <p key={id}>{title}</p>
         return <details key={id} open={morning && !game.recovery}>
           <summary>{title}</summary>
@@ -66,7 +67,14 @@ export function PausedRules({ game, command, disabled }: Pick<Props, 'game' | 'c
   </>
 }
 
-export function Rules({ game: business, disabled, command, initial, close, arrival, initialStoreId = business.storeId }: Props) {
+export function Rules(props: Props) {
+  const [individual, select] = useState(props.initial !== 'list')
+  if (!individual) return <BulkRules {...props} initialStoreId={props.initialStoreId ?? props.game.storeId}
+    individual={() => select(true)} />
+  return <IndividualRules {...props} />
+}
+
+function IndividualRules({ game: business, disabled, command, initial, close, arrival, initialStoreId = business.storeId }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [scope, changeScope] = useState(initialStoreId)
   const game = pointForRules(business, scope)
@@ -94,7 +102,7 @@ export function Rules({ game: business, disabled, command, initial, close, arriv
   return <dialog ref={dialog} className={s.dialog} aria-label="Автозакупки" data-review={review !== undefined}
     onCancel={e => { e.preventDefault(); back() }}>
     <header>
-      <strong>{all ? 'Сеть' : 'Магазин № ' + (game.storeId === SECOND ? 2 : 1)}</strong>
+      <strong>{!game.isStore ? 'Ларёк' : all ? 'Сеть' : 'Магазин № ' + (game.storeId === SECOND ? 2 : 1)}</strong>
       <span>День {game.day} · Утро</span>
     </header>
     <section className={s.body}>
@@ -118,7 +126,7 @@ export function Rules({ game: business, disabled, command, initial, close, arriv
       </div>}
       {review === undefined && scope === initialStoreId && arrival && <div className={s.arrival}>{arrival}</div>}
       {removing && previous && product && <section>
-        <h3>Удалить правило для товара «{product.name}» в магазине № {game.storeId === SECOND ? 2 : 1}?</h3>
+        <h3>Удалить правило для товара «{product.name}» {game.isStore ? 'в магазине № ' + (game.storeId === SECOND ? 2 : 1) : 'в ларьке'}?</h3>
         <p>Настройки будут удалены. Расчёты, оплаченные поставки, деньги и запасы сохранятся.</p>
         {failed && <p role="alert">Не удалось изменить правило. Проверьте его состояние.</p>}
         <div className={s.actions}>
@@ -269,11 +277,12 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
   product: GameSnapshot['stock'][number], rule: AutomationRule | undefined,
   lock: (busy: boolean) => void, revision: number | undefined, review: () => void, done: (message: string) => void
 }) {
-  const [limit, setLimit] = useState(rule ? String(rule.threshold) : '')
-  const [target, setTarget] = useState(rule ? String(rule.initialTarget) : '')
-  const [supplier, setSupplier] = useState<RuleSettings['supplierId']>(rule?.supplierId ?? 'city_warehouse')
-  const [fallback, setFallback] = useState<keyof typeof fallbacks>(rule?.wholesaleFallback ?? 'skip')
-  const [reserve, setReserve] = useState(rule ? reserveText(rule.cashReserve) : '')
+  const defaults = rule ?? inherited(game.ruleDefaults, game.storeId)
+  const [limit, setLimit] = useState(String(defaults.threshold))
+  const [target, setTarget] = useState(String(defaults.initialTarget))
+  const [supplier, setSupplier] = useState<RuleSettings['supplierId']>(defaults.supplierId)
+  const [fallback, setFallback] = useState<keyof typeof fallbacks>(defaults.wholesaleFallback)
+  const [reserve, setReserve] = useState(reserveText(defaults.cashReserve))
   const [submitted, submit] = useState(false)
   const [failure, fail] = useState(false)
   const pending = useRef(false)
@@ -326,7 +335,7 @@ function Editor({ game, product, rule, command, disabled, lock, revision, review
           {supplier === 'wholesale_market' && <div className={s.line}>Если нужно 1–{min - 1} шт. <b>{fallbacks[fallback]}</b></div>}
           {children}
         </section>
-        <small>Утром и в течение дня магазин проверит запас и сможет повторить заказ без подтверждения. Отключить правило можно в отделе товара.</small>
+        <small>Утром и в течение дня запас проверяется автоматически. Отключить правило можно в остатках или отделе товара.</small>
       </div>
       <div className={s.reviewActions}>
         {stale && <p role="alert">Данные изменились. Вернитесь к настройкам и проверьте новый расчёт.</p>}

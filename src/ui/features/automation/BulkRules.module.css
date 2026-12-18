@@ -1,0 +1,153 @@
+.dialog {
+  --gold:#c89e61;
+  --green:#10563b;
+  --heavy:"Segoe UI Black","Segoe UI",sans-serif;
+  color:#10362a;
+  border:2px solid #caac7b;
+  border-radius:clamp(18px,2.4vw,36px);
+  padding:clamp(12px,1.8vw,28px);
+  background:linear-gradient(115deg,#fff9e9,#fff4df 76%,#f9e9cc);
+  box-shadow:inset 0 0 0 3px #fffbee,0 6px 12px #27190870;
+  width:min(94vw,48rem);
+  max-width:100%;
+  max-height:94dvh;
+  font:600 clamp(16px,1.42vw,22px)/1.28 "Segoe UI",sans-serif;
+  overflow:hidden;
+}
+.dialog[data-kiosk=true] {
+  margin:calc(var(--bar) + 2 * var(--edge)) var(--edge) auto auto;
+  width:min(62vw,46rem);
+  max-height:calc(100dvh - var(--bar) - 3 * var(--edge));
+}
+.dialog[open] { display:flex; flex-direction:column; gap:.55em }
+.dialog::backdrop { background:#102f25a3 }
+.dialog[data-kiosk=true]::backdrop { background:linear-gradient(transparent 8%,#40270014 30%,#23110438) }
+.head, .tabs, .line, .field, .field fieldset, .total>div, .picker>summary, .picker>summary>span {
+  display:flex;
+  align-items:center;
+  gap:.5em;
+}
+.head { font:900 1.47em/1.05 var(--heavy) }
+.head>i { width:2.1em }
+.head h2 { font-size:1.26em; letter-spacing:-.02em }
+.dialog :is(button,input,select,summary):focus-visible {
+  outline:3px solid #125a48; outline-offset:-2px;
+}
+.head button, .tabs button, .groups button, .line button {
+  background:transparent;
+  color:var(--green);
+  padding:.42em .6em;
+  min-height:40px;
+  border-radius:.6em;
+  font-size:.88em;
+}
+.head button {
+  background:#fff9e9; margin-left:auto; color:#211d12;
+  border:2px solid #e6cc9f; box-shadow:0 2px #cda977;
+  padding:0; width:1.55em; height:1.55em; min-width:38px; font-size:1em;
+}
+.tabs { gap:3px; border-bottom:1px solid #d5bd98; padding-bottom:.4em }
+.tabs button { flex:auto; white-space:nowrap; padding:.35em .2em }
+.tabs button[aria-pressed=true], .tabs button:hover, .groups button:hover, .line button:hover { background:#deedbd }
+.body { flex:auto; min-height:0; overflow:auto; overscroll-behavior:contain; padding:2px .2em 3px; scrollbar-width:thin }
+.body>small { display:block; margin:.55em 0; color:#555639; font-weight:500 }
+.body p, .bottom p { margin:.4em 0; font-size:.86em }
+.body h3 { margin:.35em 0; font-size:1em }
+.body [role=alert], .bottom p { color:#8e341d }
+.picker, .total {
+  border-radius:.8em; padding:.5em .9em;
+  background:linear-gradient(120deg,#e1efc6,#dbeab2);
+  border:1px solid #aec685;
+  box-shadow:inset 0 1px 3px #ffffffae,0 2px #92864b54;
+  font:900 1.06em/1.3 var(--heavy);
+}
+.picker { margin-bottom:.45em }
+.picker>summary { cursor:pointer; list-style:none; min-height:1.65em; flex-wrap:wrap }
+.picker>summary:after { content:""; border:solid currentColor; border-width:0 3px 3px 0; width:.42em; height:.42em; transform:rotate(45deg); margin:-.24em .2em 0 auto }
+.picker[open]>summary:after { transform:rotate(225deg); margin-top:.3em }
+.picker>summary>span { gap:.15em; margin-left:auto }
+.picker span>i { display:block; width:2em }
+.picker [data-selected=false] { opacity:.28; filter:grayscale(1) }
+.picker label { display:inline-flex; align-items:center; gap:.35em; min-height:42px; font-size:.85em; margin-right:1em }
+.groups { display:flex; gap:.3em; flex-wrap:wrap; margin:.6em 0 }
+.groups button, .picker>button { color:var(--green); background:#fff8e9; font:700 .77em "Segoe UI",sans-serif; padding:.48em .65em; min-height:36px }
+.products { display:grid; grid-template-columns:repeat(3,1fr) }
+.line, .total>div, .field { justify-content:space-between }
+.line { font-size:.9em; margin:.3em 0 }
+.line button { padding:.28em 0; font-size:1em }
+.field { min-height:3.05em; padding:.26em 0; border-bottom:1px solid #dcc59e; font-weight:800; color:#231d11 }
+.field label { display:flex; align-items:center; gap:.45em; flex:1; cursor:pointer }
+.dialog input[type=checkbox] { margin:0; flex:none; width:1.2em; height:1.2em; accent-color:#16753d; cursor:pointer; font:inherit }
+.field fieldset, .body>select {
+  padding:3px; margin:0; min-width:0; width:50%; gap:.15em; background:#fff9eb;
+  border:2px solid #d5b887; border-radius:.62em; box-shadow:0 2px #e6d5b8;
+}
+.field fieldset:disabled { opacity:.55; filter:grayscale(.8) }
+.field button {
+  font:900 1.2em/1 var(--heavy); padding:0; width:1.95em; flex:none; height:1.5em;
+  min-height:34px; background:linear-gradient(#287347,#0a492f); border-radius:.37em;
+}
+.field input:not([type=checkbox]), .field select, .body>select {
+  min-width:0; width:100%; min-height:34px; padding:0 .14em;
+  font:900 .96em/1.1 var(--heavy); text-align:center; color:inherit; border:none; background:transparent;
+}
+.field select { font-size:.88em }
+.field fieldset b { padding-right:.8em }
+.body>select { background:#fffbef; border:1px solid #ba945d; min-height:42px }
+.bottom { flex:none; display:grid; gap:.6em; padding-bottom:4px }
+.total { padding:.48em .9em }
+.primary {
+  font:900 1.22em/1.15 var(--heavy); padding:.68em .4em; border-radius:.68em;
+  background:linear-gradient(#f24230,#d92b19);
+  box-shadow:inset 0 2px 1px #ff8e72,0 4px #a71c0c; text-shadow:0 1px #972006;
+}
+.primary:hover, .field button:hover { filter:brightness(1.09) }
+.item { padding:.6em .2em; font-size:.92em; border-top:1px solid #dac399 }
+.item summary { cursor:pointer }
+.history { display:grid; gap:.65em; padding-bottom:.75em }
+@media (max-width:780px), (max-aspect-ratio:1/1) {
+  .dialog, .dialog[data-kiosk=true] { width:96vw; margin:auto; font-size:clamp(15px,4.1vw,19px) }
+  .dialog[data-kiosk=true] { margin:calc(var(--bar) + 2 * var(--edge)) auto auto }
+  .head { font-size:1.22em }
+  .head h2 { font-size:1.18em }
+  .tabs button { font-size:.83em }
+  .picker>summary>span { order:1; width:100%; justify-content:space-between }
+  .picker span>i { width:2.25em }
+  .products { grid-template-columns:1fr 1fr }
+  .field { gap:.28em; font-size:.96em }
+  .field fieldset { width:54% }
+  .field button { width:1.75em }
+  .field select { font:700 .92em "Segoe UI",sans-serif }
+  .line { font-size:.85em }
+  .picker label { margin:0 }
+  .item { font-size:.97em }
+}
+@media (max-height:700px) {
+  .dialog, .dialog[data-kiosk=true] { padding:10px; gap:.32em; font-size:15px }
+  .field { min-height:44px; padding:.12em 0 }
+  .picker { padding:.3em .65em; margin-bottom:3px }
+  .bottom { gap:.45em }
+  .head>i { width:1.9em }
+  .tabs { padding-bottom:.15em }
+  .tabs button { min-height:34px }
+  .dialog[data-kiosk=true] { margin-top:calc(var(--bar) + 2 * var(--edge)) }
+}
+@media (max-height:440px) {
+  .dialog[open] { display:block; overflow:auto }
+  .dialog[data-kiosk=true] { margin:auto; max-height:97dvh }
+}
+
+.field fieldset>small { padding-right:.3em }
+.field>small { color:#716749; padding-right:.4em; font-weight:600 }
+.dialog[data-bulk=true] .field { min-height:2.55em; padding:.15em 0 }
+.dialog[data-bulk=true] .line { margin:.18em 0 }
+.dialog[data-bulk=true] .line button { min-height:32px }
+@media (min-width:781px) {
+  .dialog[data-bulk=true] { font-size:clamp(16px,1.9dvh,20px); padding:1.04em }
+  .dialog[data-bulk=true] .picker { padding:.34em .8em }
+}
+@media (max-width:780px) {
+  .dialog[data-bulk=true] .picker>summary>span { display:none }
+  .dialog[data-bulk=true] .picker { padding:.32em .6em }
+  .dialog[data-bulk=true] .body>small { font-size:.8em }
+}

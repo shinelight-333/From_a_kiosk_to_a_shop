@@ -1,6 +1,6 @@
 import { batchQuantity, recoveryStage } from '@shared/recovery'
 import { validSimulationDays, type SimulationState } from '@shared/economy'
-import { validSettings } from '@shared/automation'
+import { ruleFields, validDefaults, validSettings } from '@shared/automation'
 import { MINIMUM, SECOND } from '@shared/network'
 import { storeRoutes } from '@domain/customers/store-routes'
 import { ALGORITHM_VERSION, calculateWindow, WINDOW_DAYS } from '@domain/adaptation/target'
@@ -107,15 +107,20 @@ export function validateSave(save: SavedGame) {
   const catalog = store ? CATALOG : CATALOG.filter(row => row.availableFromStage === 'kiosk')
   const other = day.second
   const network = other && day.day >= other.activationDay
+  intact(day.ruleDefaults === undefined || validDefaults(day.ruleDefaults, other ? [day.storeId, SECOND] : [day.storeId]),
+    'Повреждены общие настройки автозакупок.')
   if (save.adaptationStates) validateAdaptation(save)
   const pairs = new Set<string>()
   const ids = new Set<string>()
   for (const rule of day.automationRules ?? []) {
     const copied = rule.copiedFrom !== undefined
-    const opening = rule.storeId === day.storeId ? day.storeOpeningDay :
+    const kioskProduct = CATALOG.some(p => p.id === rule.productId && p.availableFromStage === 'kiosk')
+    const opening = rule.storeId === day.storeId ? (kioskProduct && rule.mode === 'fixed' ? 1 : day.storeOpeningDay) :
       rule.storeId === SECOND && other ? other.activationDay - (copied ? 1 : 0) : undefined
     const key = rule.storeId + '/' + rule.productId
-    intact(store && opening !== undefined && validSettings(rule) && typeof rule.enabled === 'boolean' &&
+    intact((store || kioskProduct) && opening !== undefined && validSettings(rule) && typeof rule.enabled === 'boolean' &&
+      (rule.exceptions === undefined || (Array.isArray(rule.exceptions) &&
+        new Set(rule.exceptions).size === rule.exceptions.length && Array.from(rule.exceptions).every(f => ruleFields.includes(f)))) &&
       (!copied || (rule.storeId === SECOND && typeof rule.copiedFrom === 'string' &&
         !!rule.copiedFrom && rule.id === rule.copiedFrom + '_copy' && rule.createdDay === opening)) &&
       (rule.storeId !== SECOND || network || (copied && !rule.enabled && !rule.lastEvaluationId && !rule.pausedByRecovery)) &&

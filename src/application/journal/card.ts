@@ -19,6 +19,9 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   const e = entries.find(row => row.eventSequence <= through && documentMatches(row, id))
   if (!e) return null
   const group = entries.filter(row => row.eventSequence <= through && row.commandId === e.commandId &&
+    // У массовой команды несколько расчётов. Каждому соответствует своя поставка.
+    (!('evaluation' in e) || row.id === e.id || (row.type === 'purchase' && row.ruleEventId === e.id)) &&
+    (!(e.type === 'purchase' && e.ruleEventId) || row.id === e.id || row.id === e.ruleEventId) &&
     (('sequence' in row && 'sequence' in e) || ('expansionId' in row && 'expansionId' in e) ||
       ('evaluation' in row && row.supplyId) || ('evaluation' in e && e.supplyId))).map(row => summary(row))
   const facts: JournalCard['facts'] = []

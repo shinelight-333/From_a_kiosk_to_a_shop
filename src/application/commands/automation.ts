@@ -1,10 +1,11 @@
 import { batchFor } from '@shared/recovery'
 import { PRODUCT_IDS } from '@shared/product'
-import type { AutomationRule } from '@shared/automation'
+import { planRules } from '@shared/rule-plan'
+import type { AutomationRule, RuleEdit } from '@shared/automation'
 import { forecast } from '@shared/replenishment'
 import { position, Refusal } from '@domain/inventory/stock'
 import { purchase } from '@domain/purchasing/purchase'
-import { serial, type PendingRuleCheck, type Transaction } from '../journal/ledger'
+import { serial, snapshot, type PendingRuleCheck, type Transaction } from '../journal/ledger'
 
 export function deliver(tx: Transaction, { positions, ...delivery }: ReturnType<typeof purchase>[number],
   supplyId: string, ruleEventId?: string) {
@@ -83,4 +84,30 @@ export function evaluateRule(tx: Transaction, current: AutomationRule, parentEve
     expectedUnitPrice: evaluation.unitPrice,
   }], day.offers, false)
   deliver(tx, delivery!, supplyId, ruleEventId)
+}
+
+export function editRules(tx: Transaction, edit: RuleEdit, expectedRevision: number) {
+  const { day } = tx
+  if (expectedRevision !== day.revision - 1) throw new Refusal('stale_rule')
+  if (snapshot(day).bankrupt) throw new Refusal('rule_unavailable')
+  const plan = planRules(day, edit)
+  if (!plan || plan.rows.some(row => row.check?.result === 'range')) throw new Refusal('invalid_rule')
+  if (plan.defaultsChanged) day.ruleDefaults = plan.defaults
+  for (const row of plan.rows) {
+    if (!row.changed) continue
+    const { previous, storeId, productId, enabled, exceptions } = row
+    tx.point = storeId === day.storeId ? day : day.second!
+    const rule: AutomationRule = {
+      ...previous, ...row.values, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
+      productId, storeId, enabled, exceptions, mode: 'fixed',
+      createdDay: previous?.createdDay ?? day.day, updatedDay: day.day,
+    }
+    if (enabled) delete rule.pausedByRecovery
+    if (!enabled || row.check) delete rule.retryAvailableCash
+    const current = day.automationRules ?? []
+    day.automationRules = previous ? current.map(r => r.id === previous.id ? rule : r) : [...current, rule]
+    if (row.check) evaluateRule(tx, rule)
+    else tx.event({ type: 'rule_saved', productId, rule })
+  }
+  tx.point = day
 }

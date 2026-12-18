@@ -264,3 +264,13 @@
   .morning .primary, .trading .primary { font-size:2.3vw }
   .alerts>button { font-size:12px }
 }
+
+/* При открытой панели оставляем в кадре прилавок и верхнюю строку. */
+.day:has(>dialog[data-kiosk=true]) :is(.hint,.summary,.morning,.alerts) { visibility:hidden }
+@media (min-width:781px) and (min-aspect-ratio:1/1) {
+  .day:has(>dialog[data-kiosk=true]) .stage { left:calc(50% - min(31vw,23rem)) }
+  .day:has(>dialog[data-kiosk=true]) .street:before {
+    content:""; position:absolute; right:0; width:min(31vw,23rem); inset-block:-5% -2%;
+    background:url('/art/open.png') right center / 100vw 100%; transform:scaleX(-1);
+  }
+}

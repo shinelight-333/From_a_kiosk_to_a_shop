@@ -1,13 +1,13 @@
 import { batchFor, businessStopped } from '@shared/recovery'
-import { validRuleInput, type AutomationRule } from '@shared/automation'
-import { deliver, evaluateRule } from './automation'
+import { inherited, protectedFields, ruleFields, validRuleInput, type AutomationRule } from '@shared/automation'
+import { deliver, editRules, evaluateRule } from './automation'
 import { openSecond, transferMoney } from './network'
 import type { PlayerAction, Visit } from '@shared/economy'
 import { kopecks } from '@shared/money'
 import { changePrice, position, Refusal } from '@domain/inventory/stock'
 import { purchase, validateCart } from '@domain/purchasing/purchase'
 import { sale } from '@domain/sales/sale'
-import { isStore, stockForMorning, UPGRADE_COST } from '@domain/development/store-upgrade'
+import { stockForMorning, UPGRADE_COST } from '@domain/development/store-upgrade'
 import { tariff, withdraw } from '@domain/finance/kiosk'
 import type { MorningPlan } from '../ports/save'
 import { changeBatchPrice, completeRecovery, giveBack, receive } from './recovery'
@@ -120,6 +120,8 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
   }
   const { point } = tx
   switch (action.name) {
+    case 'edit_automation_rules':
+      return editRules(tx, action.edit, action.expectedRevision)
     case 'delete_automation_rule': {
       const rule = day.automationRules?.find(r => r.id === action.ruleId && r.storeId === point.storeId)
       if (!rule) throw new Refusal('rule_unavailable')
@@ -140,7 +142,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     }
     case 'enable_automation_rule':
     case 'save_automation_rule': {
-      if (!isStore(day) || action.storeId !== point.storeId || snapshot(day).bankrupt) {
+      if (action.storeId !== point.storeId || snapshot(day).bankrupt) {
         throw new Refusal('rule_unavailable')
       }
       const { settings } = action
@@ -152,7 +154,11 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       position(point.stock, productId)
       const rules = day.automationRules ?? []
       const previous = rules.find(r => r.storeId === point.storeId && r.productId === productId)
+      const base = inherited(day.ruleDefaults, point.storeId)
+      const exceptions = previous ? protectedFields(previous) : []
       const rule: AutomationRule = {
+        exceptions: ruleFields.filter(key => previous && previous[key] === settings[key] ?
+          exceptions.includes(key) : settings[key] !== base[key]),
         ...settings, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
         storeId: point.storeId, mode: 'fixed', enabled: action.name === 'enable_automation_rule',
         createdDay: previous?.createdDay ?? day.day, updatedDay: day.day,

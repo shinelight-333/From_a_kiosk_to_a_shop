@@ -22,6 +22,7 @@ function description({ evaluation: f, reserve }: Feed['notices'][number]) {
 
 export function Notices({ storeId }: { storeId?: string }) {
   const notices = useGame(state => state.feed.notices)
+  const kiosk = useGame(state => !state.view?.snapshot?.isStore)
   const through = useGame(state => state.view?.snapshot?.lastEventSequence ?? 0)
   const read = useContext(JournalContext)
   const [detail, open] = useState<{ id: string, through: number }>()
@@ -29,7 +30,7 @@ export function Notices({ storeId }: { storeId?: string }) {
   function message(row: Feed['notices'][number]) {
     const { supplyId, count, evaluation } = row
     return <article key={row.id} className={s.message} data-warning={!supplyId}>
-      <strong>Магазин № {row.storeId === SECOND ? 2 : 1} · {names[row.product]} · {row.phase === 'morning' ? 'Утро' : clock(row.time)}</strong>
+      <strong>{kiosk ? 'Ларёк' : 'Магазин № ' + (row.storeId === SECOND ? 2 : 1)} · {names[row.product]} · {row.phase === 'morning' ? 'Утро' : clock(row.time)}</strong>
       <p>{description(row)}</p>
       {count > 1 && <small>{decisions[evaluation.result]} · Сообщений за день — {count}. Показан последний расчёт.</small>}
       <div>

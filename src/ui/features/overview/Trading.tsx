@@ -190,9 +190,17 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
     }
     setDetail(null)
   }
-  const shelves = stock.map(row => <div className={s.line} key={row.id}>
+  const shelves = stock.map(row => {
+    const rule = game.automationRules?.find(r => r.storeId === game.storeId && r.productId === row.id)
+    return <div key={row.id}><div className={s.line}>
     <strong>{row.name}</strong><span>{labels[level(row.quantity + units(row.id))]}</span><b>{row.quantity}{units(row.id) > 0 && ' + ' + units(row.id) + ' под реализацию'} шт.</b>
-  </div>)
+    </div>
+    {rule?.enabled && <button disabled={disabled} onClick={() =>
+      command({ name: 'disable_automation_rule', storeId: game.storeId, ruleId: rule.id })}>
+      Отключить автозакупку · {row.name}
+    </button>}
+    </div>
+  })
   const completed = detail && typeof detail === 'object' && history.find(row => row.number === detail.number)
   const processed = network?.processed ?? history.length
   const planned = network?.total ?? total
@@ -324,7 +332,9 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
     </Popup>}
     {detail === 'stock' && <Popup title={game.isStore ? 'Отделы' : 'Остатки'} close={close}>
       {game.isStore ? <Departments game={game} history={history} focus={department}
-        trading={{ command, disabled: disabled || !!busy }} /> : shelves}
+        trading={{ command, disabled: disabled || !!busy }} /> : <>
+          {shelves}{!!game.automationRules?.length && <><CheckHistory storeId={game.storeId} /><Notices /></>}
+        </>}
     </Popup>}
     {detail && typeof detail === 'object' && <Popup title={'Визит № ' + detail.number} close={close}>
       {'items' in detail ? visit(detail) : <><p>Запрос · {wishes(detail)}</p>

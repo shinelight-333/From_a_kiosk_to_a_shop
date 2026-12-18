@@ -144,9 +144,11 @@ it('19.1. Сохранение и правка выключенного прав
   expect(copy.reconciliation().ok).toBe(true)
 })
 
-it('19.1. Ларёк, закрытая точка, неверные настройки и торговая фаза не допускают записи', () => {
+it('19.1. В ларьке доступны только его товары, закрытая точка и торговая фаза не допускают записи', () => {
   const kiosk = createKiosk('no_rules', [])
-  expect(kiosk.command('rule', milkRule).reason).toBe('rule_unavailable')
+  expect(kiosk.command('rule', milkRule).status).toBe('accepted')
+  expect(kiosk.command('late_product', { ...milkRule, settings: { ...milkRule.settings, productId: 'tea' } }).reason)
+    .toBe('unavailable_product')
   const game = store([])
   expect(game.command('other', { ...milkRule, storeId: SECOND }).reason).toBe('wrong_store')
   for (const [i, patch] of [{ threshold: 0 }, { threshold: 1.5 }, { initialTarget: 10 },
@@ -2176,3 +2178,24 @@ it('П116, П283, П306. Сравнение за день, двусторонн�
 
 
 
+
+it('Р5. Общее правило двух магазинов проверяет обе кассы раздельно и не включает новые товары заранее', () => {
+  const game = openNetwork(networkEvening())
+  nextNetwork(game)
+  const before = game.snapshot()
+  const products = before.stock.map(i => i.id)
+  const change = game.command('all_stores', { name: 'edit_automation_rules', expectedRevision: before.revision,
+    edit: { action: 'save', scope: 'common', stores: [SECOND, FIRST], products,
+      patch: { threshold: 4, initialTarget: 12, cashReserve: 100000 } } })
+  expect(change.status).toBe('accepted')
+  expect(change.operationIds).toHaveLength(0)
+  const saved = game.snapshot()
+  expect(saved.automationRules).toHaveLength(20)
+  expect(saved.ruleDefaults?.network).toMatchObject({ threshold: 4, initialTarget: 12 })
+  const enable = game.command('both', { name: 'edit_automation_rules', expectedRevision: saved.revision,
+    edit: { action: 'enable', scope: 'common', stores: [SECOND, FIRST], products: ['bread'], patch: {} } })
+  expect(enable.operationIds).toHaveLength(2)
+  expect(game.snapshot().cashBalance).toBe(before.cashBalance - 36000)
+  expect(game.snapshot().second?.cashBalance).toBe(before.second!.cashBalance - 36000)
+  expect(game.reconciliation().ok).toBe(true)
+})
