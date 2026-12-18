@@ -29,7 +29,7 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
     await page.getByRole('button', { name: /Первая продажа/ }).click()
     await expect(page.getByRole('dialog')).toContainText('Оплаченные чеки')
     await page.keyboard.press('Escape')
-    await click('Настройки')
+    await expect(page.locator('header').getByRole('button', { name: 'Симуляция' })).toBeInViewport({ ratio: 1 })
     await click('Симуляция')
     await expect(page.getByLabel('Свой срок', { exact: true })).toHaveValue('30')
     await page.screenshot({ path: test.info().outputPath('simulation.png') })

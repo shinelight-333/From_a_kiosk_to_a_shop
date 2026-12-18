@@ -143,12 +143,13 @@ interface Props extends Omit<Play, 'report'> {
   street: Street
   total: number
   save: ReactNode
+  simulation: ReactNode
   goal?: ReactNode
   network?: { overview?: ReactNode, navigation: ReactNode, neighbor: ReactNode, total: number, processed: number }
   disabled: boolean
 }
 
-export function Trading({ game, street, total, save, goal, network, disabled, Scene, command, history: read }: Props) {
+export function Trading({ game, street, total, save, simulation, goal, network, disabled, Scene, command, history: read }: Props) {
   const run = useGame(state => state.feed.deliveries[game.storeId])
   const { queue, secondLane, browsing, history } = street
   const [department, focus] = useState(-1)
@@ -223,7 +224,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
   const locked = disabled || !!busy
   return <main className={network?.overview ? s.root : game.isStore ? k.day + ' ' + shop.shop : k.day} data-store={game.isStore} data-network={!!network}>
     {!game.isStore ? <>
-      <KioskBar game={game} tools={save} stock={() => inspect(-1)} />
+      <KioskBar game={game} simulation={simulation} tools={save} stock={() => inspect(-1)} />
       <StreetScene level={game.earnedOn.length} time={gameTimeMs}>
         <Scene time={gameTimeMs} speed={speed} paused={isPaused} {...run}
           stock={stock.map(i => i.quantity + units(i.id))} queue={queue} last={last}
@@ -268,7 +269,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
     {network.navigation}
     {controls}{network.overview}
     </> : <>
-      <KioskBar game={game} navigation={network?.navigation} tools={<>{save}<CheckHistory storeId={game.storeId} /></>} stock={() => inspect(-1)} />
+      <KioskBar game={game} simulation={simulation} navigation={network?.navigation} tools={<>{save}<CheckHistory storeId={game.storeId} /></>} stock={() => inspect(-1)} />
       <Store trading focus={detail === 'stock' ? department : undefined} inspect={inspect}
         panel={detail === 'stock' ?
           <Departments key={department} game={game} history={history} focus={department} trading={{ command, disabled: locked }} close={close} /> :

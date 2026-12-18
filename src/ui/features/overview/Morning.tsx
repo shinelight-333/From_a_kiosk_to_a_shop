@@ -23,6 +23,7 @@ import styles from './Morning.module.css'
 interface Props extends Pick<Play, 'Scene' | 'command'> {
   snapshot: GameSnapshot
   controls: ReactNode
+  simulation: ReactNode
   disabled: boolean
   demo: () => void
   kiosk?: { finance: ReactNode, alerts: ReactNode, goal: ReactNode }
@@ -40,7 +41,7 @@ interface Props extends Pick<Play, 'Scene' | 'command'> {
   }
 }
 
-export function Morning({ snapshot, controls, Scene, command, disabled, demo, network, kiosk }: Props) {
+export function Morning({ snapshot, controls, simulation, Scene, command, disabled, demo, network, kiosk }: Props) {
   const [inventory, showInventory] = useState(false)
   const selected = working(snapshot).find(p => p.storeId === snapshot.storeId)
   const dismiss = () => network?.dismiss()
@@ -110,7 +111,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
     const low = stock.find(item => quantity(item) > 0 && quantity(item) < 5)
     const supply = () => open()
     return <main className={k.day}>
-      <KioskBar game={snapshot} stock={() => showInventory(true)} tools={<>
+      <KioskBar game={snapshot} simulation={simulation} stock={() => showInventory(true)} tools={<>
         {controls}
         <button onClick={demo}><Icon name="kiosk" />Демо магазина</button>
       </>} />
@@ -157,7 +158,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
   }
   const browse = () => inspect(-1)
   return <main className={k.day + ' ' + s.shop}>
-    <KioskBar game={snapshot} navigation={network?.navigation} stock={browse} tools={<>
+    <KioskBar game={snapshot} simulation={simulation} navigation={network?.navigation} stock={browse} tools={<>
       {network ? network.tools : controls}
       <WaitingButton game={network?.business ?? snapshot} initial={snapshot.storeId} command={command} disabled={disabled} />
       <button onClick={() => open()}>Закупить товары</button>

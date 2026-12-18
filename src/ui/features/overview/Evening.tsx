@@ -15,12 +15,13 @@ import shop from './Store.module.css'
 interface Props extends FinanceProps, Pick<Play, 'Scene'> {
   development: ReactNode
   tools: ReactNode
+  simulation: ReactNode
   notices: ReactNode
   next: ReactNode
   network: ReactNode
 }
 
-export function Evening({ development, tools, notices, next, network, Scene, ...props }: Props) {
+export function Evening({ development, tools, simulation, notices, next, network, Scene, ...props }: Props) {
   const { game, report, history, disabled, command } = props
   const { day } = game
   const [data, receive] = useState<PeriodReport>()
@@ -36,7 +37,7 @@ export function Evening({ development, tools, notices, next, network, Scene, ...
     <div className={s.night}>
       <Scene evening paused time={0} speed={1} stock={[]} queue={[]} onVisitor={() => {}} onShelf={() => {}} />
     </div>
-    <KioskBar game={game} tools={<>{tools}<FinanceButton {...props} /></>}
+    <KioskBar game={game} simulation={simulation} tools={<>{tools}<FinanceButton {...props} /></>}
       stock={() => show(network ? 'Сеть' : 'Расчёт прибыли')} />
     <article className={s.receipt}>
       <h1><Icon name="ticket" />Итоги дня</h1>

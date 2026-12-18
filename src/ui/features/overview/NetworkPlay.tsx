@@ -30,6 +30,8 @@ type Props = Omit<Play, 'report'> & {
   disabled: boolean
   controls: ReactNode
   tools: ReactNode
+  simulation: ReactNode
+  saveButton: ReactNode
   finance: ReactNode
 }
 
@@ -37,7 +39,7 @@ function Stat({ label, value }: { label: string, value: ReactNode }) {
   return <div className={s.stat}><span>{label}</span><b>{value}</b></div>
 }
 
-export function NetworkPlay({ view, game, remember, controls, tools, finance, disabled, history, command, Scene }: Props) {
+export function NetworkPlay({ view, game, remember, controls, tools, simulation, saveButton, finance, disabled, history, command, Scene }: Props) {
   const net = view.network!
   const { notices, deliveries } = useGame(state => state.feed)
   const [mode, select] = useState(net.mode)
@@ -250,11 +252,12 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
     </Popup>
   }
 
+  const settings = <>{tools}{saveButton}</>
   const overviewNavigation = <>
     <header className={s.bar}>
       <h1><Icon name="kiosk" />Сеть</h1>
       <span>День {game.day} · {morning ? 'Утро' : game.isPaused ? 'Пауза' : 'Торговля'}</span>
-      {tools}
+      {tools}{simulation}{saveButton}
     </header>
     {nav}
   </>
@@ -265,10 +268,10 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
       {aside}
     </div>}</> : morning ? overview ? <div className={s.morning}>
       {overviewNavigation}{controls}{summary}
-    </div> : <Morning key={mode} snapshot={current.snapshot} controls={controls} Scene={Scene}
-      command={send} disabled={disabled} demo={() => {}} network={{ business: game, initialItem, navigation: nav, tools, finance, neighbor: aside, section, change,
+    </div> : <Morning key={mode} simulation={simulation} snapshot={current.snapshot} controls={controls} Scene={Scene}
+      command={send} disabled={disabled} demo={() => {}} network={{ business: game, initialItem, navigation: nav, tools: settings, finance, neighbor: aside, section, change,
         greeted, dismiss: () => dismiss(true) }} /> :
-      <Trading key={mode} game={current.snapshot} save={tools} Scene={Scene} history={history} disabled={disabled}
+      <Trading key={mode} game={current.snapshot} simulation={simulation} save={settings} Scene={Scene} history={history} disabled={disabled}
         command={command} total={current.total} street={{ ...view.street, ...(index ? net.floors?.[index - 1] ?? net.secondFloor : {}),
           history: current.visits }} network={{ navigation: overview ? overviewNavigation : nav, neighbor: aside, total: view.total, processed: view.processed,
           ...(overview ? { overview: summary } : {}) }} />}

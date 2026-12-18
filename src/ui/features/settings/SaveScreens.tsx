@@ -223,7 +223,8 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     {access}<JournalLink start={game.day}>Журнал →</JournalLink>{journal}
   </>, restart)
   const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
-    Scene={Scene} disabled={busy || readOnly} remember={send} finance={<FinanceButton {...finance} icon={<Icon name="cash" />} />} tools={<>{game.phase !== 'evening' && development}{access}{simulation}{saveButton}</>}
+    Scene={Scene} disabled={busy || readOnly} remember={send} finance={<FinanceButton {...finance} icon={<Icon name="cash" />} />}
+    tools={<>{game.phase !== 'evening' && development}{access}</>} simulation={simulation} saveButton={saveButton}
     controls={<>{quota}{aid}</>} />
   const trophy = !readOnly && game.victory && <Victory gameId={game.gameId} result={game.victory}
     restart={() => { setFromStop(true); setPage('reset') }} />
@@ -237,18 +238,18 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
       alerts: <>{quota}{aid}</>,
       goal: development,
     }}
-    controls={<>{journal}<StatisticsButton game={game} />{simulation}{saveButton}</>} />
+    simulation={simulation} controls={<>{journal}<StatisticsButton game={game} />{saveButton}</>} />
 
   if (game.phase === 'evening') {
     const nextMorning = <button disabled={busy || readOnly}
       onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>
     return <><Evening Scene={Scene} {...finance} development={development} network={network}
-      tools={<>{journal}{simulation}{saveButton}</>} next={game.bankrupt ? restart : nextMorning}
+      simulation={simulation} tools={<>{journal}{saveButton}</>} next={game.bankrupt ? restart : nextMorning}
       notices={<>{quota}{aid}{!!game.automationRules?.length && <><Notices /><CheckHistory /></>}</>} />{trophy}</>
   }
 
   if (!view.street.restored || page === 'inspect') return <Trading goal={development} history={history} Scene={Scene} command={command}
-    game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={<>{access}{simulation}{saveButton}</>} />
+    game={game} street={view.street} total={view.total} disabled={busy || readOnly} simulation={simulation} save={<>{access}{saveButton}</>} />
 
   return layout('Продолжение', <>
     <div className={s.clock}>

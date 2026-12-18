@@ -37,7 +37,9 @@ export function StartScreen({ Scene, start, busy, children }: Pick<Play, 'Scene'
   </main>
 }
 
-export function KioskBar({ game, tools, stock, navigation }: { navigation?: ReactNode, game: GameSnapshot, tools: ReactNode, stock: () => void }) {
+export function KioskBar({ game, tools, simulation, stock, navigation }: {
+  navigation?: ReactNode, game: GameSnapshot, tools: ReactNode, simulation: ReactNode, stock: () => void
+}) {
   const [settings, show] = useState(false)
   const evening = game.phase === 'evening'
   const network = evening ? game.second : undefined
@@ -49,6 +51,7 @@ export function KioskBar({ game, tools, stock, navigation }: { navigation?: Reac
     </button>}
     <span data-long={game.day > 9}>{evening ? '☾' : <Icon name="sun" />} День {game.day} · {evening ? 'Вечер' : game.phase === 'morning' ? 'Утро' : game.isPaused ? 'Пауза' : 'Торговля'}</span>
     <strong data-long={amount.length > 10}><Icon name="coin" />{amount}</strong>
+    {simulation && <div className={k.simulation}>{simulation}</div>}
     <button className={k.gear} aria-label="Настройки" onClick={() => show(true)}>
       <svg aria-hidden="true" viewBox="0 0 24 24">
         <path fillRule="evenodd" d="M10 1h4l.6 2.8 2.1.9 2.5-1.6 2.7 2.8-1.5 2.4.8 2.1 2.8.6v3l-2.8.6-.8 2.1 1.5 2.4-2.7 2.8-2.5-1.6-2.1.9L14 24h-4l-.6-2.8-2.1-.9-2.5 1.6-2.7-2.8 1.5-2.4-.8-2.1L0 14v-3l2.8-.6.8-2.1-1.5-2.4 2.7-2.8 2.5 1.6 2.1-.9ZM12 8a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9" />
