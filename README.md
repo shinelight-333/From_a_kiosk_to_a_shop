@@ -19,6 +19,7 @@
 <img width="1440" height="900" alt="03-week-1440" src="https://github.com/user-attachments/assets/58860e3f-cf1f-4a7e-bef3-1813b1e130e1" />
 
 • Адаптивный интерфейс на мобильном экране (390px): 
+
 <img width="390" height="844" alt="05-network-390" src="https://github.com/user-attachments/assets/84716d80-f983-460f-bec2-7233a6174539" />
 
 
