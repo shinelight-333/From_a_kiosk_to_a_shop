@@ -1,3 +1,5 @@
+import { advance } from '@domain/development/levels'
+import { prepareMorning } from '@infrastructure/random/morning'
 import { fixedRule, validRuleInput, type AutomationRule } from '@shared/automation'
 import { salesStatistics } from '@application/journal/statistics'
 import { businessStopped, purchaseFunding, recoveryReady } from '@shared/recovery'
@@ -2213,4 +2215,124 @@ it('Р5. Общее правило двух магазинов проверяе�
   expect(game.snapshot().cashBalance).toBe(before.cashBalance - 36000)
   expect(game.snapshot().second?.cashBalance).toBe(before.second!.cashBalance - 36000)
   expect(game.reconciliation().ok).toBe(true)
+})
+
+it('Р7. Пороги по закрытым дням, последовательность, никаких выплат при повторе', () => {
+  const levels = { earnedOn: [1] }
+  advance(levels, 1, 49, 500000)
+  expect(levels.earnedOn).toEqual([1, 1])
+  advance(levels, 2, 99, 500000)
+  advance(levels, 2, 100)
+  advance(levels, 2, 100, 499999)
+  expect(levels.earnedOn).toEqual([1, 1, 2])
+  advance(levels, 3, 100, 500000)
+  advance(levels, 4, 100, 1499999, true)
+  expect(levels.earnedOn).toEqual([1, 1, 2, 3, 4])
+  advance(levels, 5, 100, 1500000)
+  advance(levels, 6, 100, 2999999)
+  expect(levels).toEqual({ earnedOn: [1, 1, 2, 3, 4, 5], discountFrom: 6 })
+  advance(levels, 7, 100, 3000000)
+  advance(levels, 8, 100, -1, true, true)
+  advance(levels, 9, 100, 4000000, true, true)
+  expect(levels).toEqual({ earnedOn: [1, 1, 2, 3, 4, 5, 7, 8], discountFrom: 6 })
+})
+
+it('Р7. Симуляция засчитывает один частичный чек с двумя позициями и пропускает отказ', async () => {
+  const game = createKiosk('bronze', [visit('partial', [['water', 2], ['milk', 1]]),
+    { ...visit('none', [['water', 2]]), serviceTimeMs: 12000 }])
+  game.command('stock', { name: 'purchase_products', items: [
+    { productId: 'water', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 2000 },
+    { productId: 'milk', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 6000 },
+  ] })
+  expect(game.snapshot().earnedOn).toEqual([1])
+  await simulatePeriod(game, 'go', { name: 'start_simulation', days: 1, confirmed: true,
+    expectedRevision: game.snapshot().revision }, async () => {}, () => { throw Error('Лишнее утро') })
+  expect(game.snapshot()).toMatchObject({ paidReceiptCount: 1, earnedOn: [1, 1], achievements: [] })
+  expect(game.dayEntries(1).filter(e => e.type === 'sale')).toMatchObject([{ items: [{}, {}] }])
+  expect(game.reconciliation().ok).toBe(true)
+})
+
+it('Р7. Право на сеть переживает убыток, старое сохранение, оплату и повторную загрузку', () => {
+  const game = networkEvening()
+  expect(game.snapshot().earnedOn).toEqual([1, 1, 1, 2, 3, 5, 10])
+  game.command('loss', { name: 'next_morning' }, { offers: firstDayOffers(game.snapshot().stock), plan: [], random: [] })
+  tradeDay(game)
+  const before = game.snapshot()
+  expect(before.upgrade.profit).toBe(2930000)
+  const old = game.progress()
+  Reflect.deleteProperty(old.day, 'earnedOn')
+  Reflect.deleteProperty(old.day, 'discountFrom')
+  const restored = restoreKiosk(old, { history: game.delta(0).entries, commands: [] })
+  expect(restored.snapshot()).toEqual({ ...before, discountFrom: 12 })
+  openNetwork(restored)
+  expect(restored.snapshot().earnedOn).toEqual(before.earnedOn)
+  const copy = restoreKiosk(restored.progress(), { history: restored.delta(0).entries, commands: [] })
+  nextNetwork(copy)
+  expect(copy.snapshot()).toMatchObject({ earnedOn: [...before.earnedOn, 12], invested: 2500000 })
+  expect(copy.reconciliation().ok).toBe(true)
+})
+
+it('Р7. Склад, опт, округление и одинаковая цена в предложении, ручной и автоматической поставках', () => {
+  const game = networkEvening()
+  const stock = game.snapshot().stock
+  const offers = firstDayOffers(stock, () => 1500, true)
+  expect(offers.slice(0, 2)).toMatchObject([{ discountBps: 300, unitPrice: 1940 }, { discountBps: 1755, unitPrice: 1649 }])
+  expect(offers.find(o => o.productId === 'bread' && o.minimumQuantity === 30)?.unitPrice).toBe(2474)
+  const random = ['attendance_store_001', 'customers_store_001', 'supplier_offers'].map(streamId => ({
+    streamId, version: 'xoshiro128ss-v1', initialSeed: [1,2,3,4], currentState: [5,6,7,8],
+  }))
+  const morning = prepareMorning({ ...game.progress(), savedAt: new Date().toISOString(), random })
+  expect(morning.offers.every(o => [300, 785, 1270, 1755].includes(o.discountBps))).toBe(true)
+  game.command('bonus', { name: 'next_morning' }, morning)
+  validateSave({ ...game.progress(), savedAt: new Date().toISOString(), random: morning.random })
+  const milk = morning.offers.find(o => o.productId === 'milk' && o.minimumQuantity === 30)!
+  const cash = game.snapshot().cashBalance
+  game.command('water', { name: 'purchase_products', items: [
+    { productId: 'water', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 1940 },
+  ] })
+  game.command('milk', { ...milkRule, name: 'enable_automation_rule', expectedRevision: game.snapshot().revision })
+  expect(game.snapshot().cashBalance).toBe(cash - 1940 - 50 * milk.unitPrice)
+  expect(game.reconciliation().ok).toBe(true)
+})
+
+it('Р7. Сто чеков и 5 000 ₽ до расчётов не дают уровень 4 при прибыли 4 750 ₽ после содержания', () => {
+  const plan = Array.from({ length: 100 }, (_, i) => ({
+    ...visit('bread_' + i, [['bread', 2]]), serviceTimeMs: 1000 * (i + 1),
+  }))
+  const game = createKiosk('close_threshold', plan)
+  game.command('price', { name: 'set_retail_price', productId: 'bread', price: 5500 })
+  game.command('stock', { name: 'purchase_products', items: [{ productId: 'bread',
+    supplierId: 'city_warehouse', quantity: 200, expectedUnitPrice: 3000 }] })
+  game.command('open', { name: 'start_trading' })
+  for (let i = 0; i < plan.length; i++) game.serveNext()
+  expect(game.snapshot()).toMatchObject({ paidReceiptCount: 100, earnedOn: [1, 1, 1],
+    upgrade: { profit: 500000, eligible: false } })
+  game.command('close', { name: 'finish_trading' })
+  expect(game.snapshot()).toMatchObject({ earnedOn: [1, 1, 1], upgrade: { profit: 475000, eligible: false } })
+})
+
+it('Р7. У старой действующей сети утро и документы сохраняются, следующий день симуляции получает скидку', async () => {
+  const game = openNetwork(networkEvening(), true)
+  nextNetwork(game)
+  const prior = game.snapshot()
+  const old = game.progress()
+  Reflect.deleteProperty(old.day, 'earnedOn')
+  Reflect.deleteProperty(old.day, 'discountFrom')
+  const history = game.delta(0).entries
+  const restored = restoreKiosk(old, { history, commands: [] })
+  expect(restored.snapshot()).toEqual({ ...prior, discountFrom: 12 })
+  expect(restored.delta(0).entries).toEqual(history)
+  const random = ['attendance_store_001', 'customers_store_001', 'supplier_offers',
+    'attendance_store_002', 'customers_store_002'].map(streamId => ({
+    streamId, version: 'xoshiro128ss-v1', initialSeed: [1,2,3,4], currentState: [5,6,7,8],
+  }))
+  const result = await simulatePeriod(restored, 'two_days', { name: 'start_simulation', days: 2,
+    expectedRevision: prior.revision, confirmed: true }, async () => {},
+  () => prepareMorning({ ...restored.progress(), savedAt: new Date().toISOString(), random }))
+  expect(result.simulation?.completedDays).toBe(2)
+  const state = restored.snapshot()
+  expect(state.earnedOn).toEqual(prior.earnedOn)
+  expect(state.offers.find(o => o.productId === 'water' && o.minimumQuantity === 1)?.unitPrice).toBe(1940)
+  expect(state.invested).toBe(prior.invested)
+  expect(restored.reconciliation().ok).toBe(true)
 })

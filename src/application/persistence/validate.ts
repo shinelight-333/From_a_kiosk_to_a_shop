@@ -7,7 +7,7 @@ import { ALGORITHM_VERSION, calculateWindow, WINDOW_DAYS } from '@domain/adaptat
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { snapshot } from '../journal/ledger'
 import { CATALOG } from '@domain/catalog'
-import { firstDayOffers, validateCart } from '@domain/purchasing/purchase'
+import { firstDayOffers, supplierDiscount, validateCart } from '@domain/purchasing/purchase'
 import { SaveError, type Progress, type SavedGame } from '../ports/save'
 
 export function intact(ok: unknown, reason: string): asserts ok {
@@ -103,6 +103,7 @@ export function validateSave(save: SavedGame) {
     day.lastOperationSequence, day.lastEventSequence].every(natural) && day.revision > 0 &&
     day.lastOperationSequence >= 1 && day.lastEventSequence >= day.lastOperationSequence,
   'Нарушены денежные суммы или счётчики операций.')
+  intact(Array.isArray(day.earnedOn), 'Не найдена история уровней.')
   const store = snapshot(day).isStore
   const catalog = store ? CATALOG : CATALOG.filter(row => row.availableFromStage === 'kiosk')
   const other = day.second
@@ -180,11 +181,21 @@ export function validateSave(save: SavedGame) {
         i.price * 10 >= product.initialRetailPrice * 9 && i.price * 10 <= product.initialRetailPrice * 11)),
     'Нарушена целостность партии под реализацию.')
   }
+  const { earnedOn, discountFrom } = day
+  intact(earnedOn[0] === 1 && earnedOn.length <= 8 &&
+    Array.from(earnedOn).every((date, i) => natural(date) && date >= (earnedOn[i - 1] ?? 1) && date <= day.day) &&
+    (earnedOn.length >= 5) === !!(day.storeOpeningDay && day.storeOpeningDay <= day.day) &&
+    (earnedOn.length >= 8) === !!(day.second && day.second.activationDay <= day.day) &&
+    (earnedOn.length < 6 ? discountFrom === undefined :
+      discountFrom !== undefined && natural(discountFrom) && discountFrom > earnedOn[5]! && discountFrom <= day.day + 1),
+  'Неверная история уровней.')
+  const bonus = discountFrom !== undefined && day.day >= discountFrom
   const offers = firstDayOffers(day.stock, item => {
     const bps = day.offers.find(row => row.productId === item.id && row.supplierId === 'wholesale_market')?.discountBps
-    intact(bps && (day.day === 1 ? bps === 1000 : [500, 1000, 1500].includes(bps)), 'Неверная скидка дня.')
-    return bps
-  })
+    const base = (day.day === 1 ? [1000] : [500, 1000, 1500]).find(rate => supplierDiscount(rate, bonus) === bps)
+    intact(base !== undefined, 'Неверная скидка дня.')
+    return base
+  }, bonus)
   intact(day.offers.length === offers.length && offers.every(item => day.offers.some(row =>
     item.productId === row.productId && item.supplierId === row.supplierId && item.unitPrice === row.unitPrice &&
     item.minimumQuantity === row.minimumQuantity && item.discountBps === row.discountBps)),

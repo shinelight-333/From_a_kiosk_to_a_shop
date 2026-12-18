@@ -10,7 +10,7 @@ export function openSecond(tx: Transaction, action: Extract<PlayerAction, { name
   const { amount, copyPrices, expectedRevision } = action
   const { isStore, upgrade } = snapshot(day)
   if (!isStore || day.second || day.phase !== 'evening' || day.revision !== expectedRevision + 1 ||
-    !canOpenNetwork(upgrade.profit, day.cashBalance, day.maintenanceDebt, upgrade.recovering, upgrade.batch) ||
+    !canOpenNetwork(upgrade.profit, day.cashBalance, day.maintenanceDebt, upgrade.recovering, upgrade.batch, day.earnedOn.length >= 7) ||
     !allocation(day.cashBalance, amount).valid) throw new Refusal('network_unavailable')
 
   const activationDay = day.day + 1
@@ -29,6 +29,7 @@ export function openSecond(tx: Transaction, action: Extract<PlayerAction, { name
     id: source.id + '_copy', copiedFrom: source.id, storeId: SECOND, enabled: false,
     productId: source.productId, supplierId: source.supplierId, mode: 'fixed', threshold: source.threshold,
     initialTarget: source.initialTarget, cashReserve: source.cashReserve, wholesaleFallback: source.wholesaleFallback,
+    ...(source.exceptions ? { exceptions: [...source.exceptions] } : {}),
     createdDay: day.day, updatedDay: day.day,
   })) : []
   if (copies.length) day.automationRules = [...day.automationRules!, ...copies]

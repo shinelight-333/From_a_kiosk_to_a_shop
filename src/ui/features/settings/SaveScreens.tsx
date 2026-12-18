@@ -212,7 +212,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     {access}<JournalLink start={game.day}>Журнал →</JournalLink>{journal}
   </>, restart)
   const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
-    Scene={Scene} disabled={busy || readOnly} remember={send} finance={<FinanceButton {...finance} icon={<Icon name="cash" />} />} tools={<>{access}{simulation}{saveButton}</>}
+    Scene={Scene} disabled={busy || readOnly} remember={send} finance={<FinanceButton {...finance} icon={<Icon name="cash" />} />} tools={<>{game.phase !== 'evening' && development}{access}{simulation}{saveButton}</>}
     controls={<>{quota}{aid}</>} />
   if (network && (game.phase === 'morning' ||
     (game.phase === 'trading' && (!view.street.restored || page === 'inspect')))) return network
@@ -234,7 +234,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
       notices={<>{quota}{aid}{!!game.automationRules?.length && <><Notices /><CheckHistory /></>}</>} />
   }
 
-  if (!view.street.restored || page === 'inspect') return <Trading history={history} Scene={Scene} command={command}
+  if (!view.street.restored || page === 'inspect') return <Trading goal={development} history={history} Scene={Scene} command={command}
     game={game} street={view.street} total={view.total} disabled={busy || readOnly} save={<>{access}{simulation}{saveButton}</>} />
 
   return layout('Продолжение', <>

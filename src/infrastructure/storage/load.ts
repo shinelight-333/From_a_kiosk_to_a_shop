@@ -11,7 +11,8 @@ import type Dexie from 'dexie'
 import { PRODUCT_IDS } from '@shared/product'
 import { fixedRule, type AutomationRule } from '@shared/automation'
 import { SaveError, type SavedGame } from '@application/ports/save'
-import { rows } from './records'
+import { readArchive, rows } from './records'
+import { legacyLevels } from '@domain/development/levels'
 
 function check(test: unknown, detail: string) {
   if (!test) throw new SaveError('corrupt', detail)
@@ -194,7 +195,8 @@ export async function load(db: Dexie, gameId: string, version: 2 | 3 = SAVE_VERS
       // Историческое событие открытия остаётся в исходном виде.
       const saved = version === 3 && original ? fixedRule(original) : original
       return saved && Object.keys(saved).length === Object.keys(rule).length &&
-        (Object.keys(rule) as (keyof AutomationRule)[]).every(key => saved[key] === rule[key])
+        (Object.keys(rule) as (keyof AutomationRule)[]).every(key => key === 'exceptions' ?
+          JSON.stringify(saved[key]) === JSON.stringify(rule[key]) : saved[key] === rule[key])
     }), 'Правила второй точки не совпадают с настройками при открытии.')
   }
   achievements.sort((a, b) => goals.findIndex(g => g.code === a.code) - goals.findIndex(g => g.code === b.code))
@@ -225,6 +227,9 @@ export async function load(db: Dexie, gameId: string, version: 2 | 3 = SAVE_VERS
   const mode = active && (await db.table('viewStates').get(gameId))?.viewMode
   const activity = active && storeActivity(await db.table('operations').where('[gameId+day+sequence]')
     .between([gameId, day, 0], [gameId, day, Infinity]).toArray())
+  const levels = game.business.earnedOn === undefined ?
+    legacyLevels((await readArchive(db, gameId)).history, day) :
+    { earnedOn: game.business.earnedOn, discountFrom: game.business.discountFrom }
   const { phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence } = game
   const { cashBalance, maintenanceDebt, paidReceiptCount, supplyCount } = store
   const { nextVisit, closed, revenue, accrued, costOfGoodsSold } = progress
@@ -238,7 +243,7 @@ export async function load(db: Dexie, gameId: string, version: 2 | 3 = SAVE_VERS
     ...(isNetworkMode(mode) ? { mode } : {}),
     ...(activity ? { activity } : {}),
     ...(needsAudit ? { needsAudit } : {}),
-    day: { gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
+    day: { ...levels, gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
       ...(game.business.ruleDefaults !== undefined ? { ruleDefaults: game.business.ruleDefaults } : {}),
       ...(automationRules.length ? { automationRules } : {}),
       ...(pendingRuleChecks.length ? { pendingRuleChecks } : {}),

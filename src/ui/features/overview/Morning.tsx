@@ -128,7 +128,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
         {controls}
         <button onClick={demo}>Демо магазина</button>
       </>} />
-      <StreetScene>
+      <StreetScene level={snapshot.earnedOn.length}>
         {hall}
         <button className={k.hint} onClick={() => showInventory(true)}>
           <Icon name={low?.id ?? 'box'} />

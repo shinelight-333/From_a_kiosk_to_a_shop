@@ -1,6 +1,7 @@
+import { LevelHistory } from '@domain/development/levels'
 import { batchQuantity, recoveryReady, recoveryStage, type RecoveryStage } from '@shared/recovery'
 import { CATALOG } from '@domain/catalog'
-import { FIRST, INVESTMENT, MINIMUM, OPENING, PROFIT_TARGET, SECOND, START_TRANSFER } from '@shared/network'
+import { FIRST, INVESTMENT, MINIMUM, OPENING, SECOND, START_TRANSFER } from '@shared/network'
 import type { ProductId } from '@shared/product'
 import { kopecks } from '@shared/money'
 import { costOfSale } from '@domain/inventory/stock'
@@ -43,8 +44,10 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   }
   let opening = balances()
 
+  const levels = new LevelHistory()
   let candidateSequence = 0
   for (const entry of entries) {
+    levels.record(entry)
     if (!issues.size) candidateSequence = entry.eventSequence
     const branch = entry.storeId === SECOND
     const point = branch ? second : first
@@ -288,7 +291,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         if (entry.expansionId) {
           if (!opened || networkDay || branch || entry.expansionId !== OPENING || entry.amount !== INVESTMENT ||
             entry.phase !== 'evening' || entry.day !== closedDay || entry.activationDay !== entry.day + 1 ||
-            debt || recovering || profit < PROFIT_TARGET) issues.add('network')
+            debt || recovering || levels.earnedOn.length < 7) issues.add('network')
           networkDay = entry.activationDay
           openingCommand = entry.commandId
           nextOpeningEvent = 1
@@ -297,7 +300,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
           break
         }
         const { eligible } = requirements({ receipts: totalReceipts, profit, cash, debt, recovering,
-          batch: Array.from(consigned.values()).some(i => i.quantity > 0) })
+          batch: Array.from(consigned.values()).some(i => i.quantity > 0) }, levels.earnedOn.length >= 4)
         if (!eligible || entry.phase !== 'evening' || closedDay !== entry.day || storeOpeningDay ||
           entry.activationDay !== entry.day + 1 || entry.amount !== UPGRADE_COST) issues.add('investment')
         storeOpeningDay = entry.activationDay
@@ -326,7 +329,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   if (nextOpeningEvent) issues.add('opening_pair')
   if (due) issues.add('missing_payment')
   const grossProfit = revenue - costOfGoodsSold
-  return { opening, closing: balances(), networkDay, transfer, copyPrices,
+  return { earnedOn: levels.earnedOn, opening, closing: balances(), networkDay, transfer, copyPrices,
     points: [first, second].map(point => ({ cash: point.cash, debt: point.debt,
       stock: Array.from(point.stock, ([productId, item]) => ({ productId, ...item })) })), revenue, purchases, costOfGoodsSold, grossProfit,
     accrued, paid, withdrawn, invested, storeOpeningDay, opened, operatingProfit: grossProfit - accrued,
@@ -340,6 +343,8 @@ export function reconcile(day: Day, entries: readonly Entry[]) {
   const result = replay(entries)
   const { closing } = result
   const issues = [...result.issues]
+  if (day.earnedOn.length !== result.earnedOn.length ||
+    day.earnedOn.some((date, index) => date !== result.earnedOn[index])) issues.push('levels')
   if (day.phase === 'evening' && entries.filter(row => row.day === day.day && row.type === 'maintenance_accrual').length !==
     Object.keys(TARIFF).length * (day.second && day.second.activationDay <= day.day ? 2 : 1)) issues.push('settlement')
   if (result.sequence !== day.lastOperationSequence || result.capital !== INITIAL_CAPITAL ||

@@ -30,8 +30,9 @@ export const MINIMUM = 500_000
 export const PROFIT_TARGET = 3_000_000
 export const CASH_TARGET = INVESTMENT + 2 * MINIMUM
 
-export function canOpenNetwork(profit: number, cash: number, debt: number, recovering: boolean, batch: boolean) {
-  return profit >= PROFIT_TARGET && cash >= CASH_TARGET && debt === 0 && !recovering && !batch
+export function canOpenNetwork(profit: number, cash: number, debt: number, recovering: boolean, batch: boolean,
+  earned = profit >= PROFIT_TARGET) {
+  return earned && cash >= CASH_TARGET && debt === 0 && !recovering && !batch
 }
 
 export function allocation(cash: number, transfer: number) {

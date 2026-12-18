@@ -1,3 +1,4 @@
+import type { Levels } from '@shared/levels'
 import { businessStopped, type RecoveryStage } from '@shared/recovery'
 import type { AutomationRule, RuleDefaults } from '@shared/automation'
 import type { modes } from '@shared/journal'
@@ -86,7 +87,7 @@ export interface Branch {
   purchasedToday: boolean
 }
 
-export interface Day extends Accounts {
+export interface Day extends Accounts, Levels {
   ruleDefaults?: RuleDefaults
   automationRules?: AutomationRule[]
   pendingRuleChecks?: PendingRuleCheck[]
@@ -142,7 +143,7 @@ export class Transaction {
 
   constructor(current: Day, readonly commandId: string,
     readonly executionMode: Header['executionMode'] = 'normal') {
-    this.day = { ...current, revision: current.revision + 1, stock: [...current.stock],
+    this.day = { ...current, earnedOn: [...current.earnedOn], revision: current.revision + 1, stock: [...current.stock],
       ...(current.second ? { second: { ...current.second, stock: [...current.second.stock] } } : {}),
       recovery: structuredClone(current.recovery),
       achievements: [...current.achievements] }

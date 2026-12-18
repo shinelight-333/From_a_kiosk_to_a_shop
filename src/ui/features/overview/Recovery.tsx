@@ -112,16 +112,17 @@ function Recipients({ game, report, selected, select, disabled }: Pick<RecoveryP
 function FundingNotice({ game, command, disabled }: Props) {
   if (!game.second || transferWindow(game)) return null
   const stores = points(game)
-  const { transfer } = purchaseFunding(game, 2000)
-  const empty = stores.find(p => !p.batch && !p.own && p.cashBalance < 2000)
+  const minimum = Math.min(...game.offers.map(o => o.unitPrice * o.minimumQuantity))
+  const { transfer } = purchaseFunding(game, minimum)
+  const empty = stores.find(p => !p.batch && !p.own && p.cashBalance < minimum)
   if (!empty) return null
   const sender = stores.find(p => p.storeId !== empty.storeId)!
   const split = transfer && stores.every(p => !p.batch && !p.own)
   const reverse = split ? transfer.reverse : sender.storeId === SECOND
-  const amount = split ? transfer.amount : 2000 - empty.cashBalance
+  const amount = split ? transfer.amount : minimum - empty.cashBalance
   if (!split && (sender.maintenanceDebt || sender.cashBalance < amount)) return null
   return <section className={s.recovery}>
-    <strong>{split ? 'Можно собрать 20 ₽ на воду' : empty.title + ' · полки пусты'}</strong>
+    <strong>{split ? 'Можно собрать ' + money(minimum) + ' на воду' : empty.title + ' · полки пусты'}</strong>
     <p>Переведите {money(amount)} из № {reverse ? 2 : 1} в № {reverse ? 1 : 2},
       чтобы купить воду на городском складе. Деньги переместятся после подтверждения.</p>
     <Transfer game={game} disabled={disabled} command={command} reverse={reverse} suggestedAmount={amount} />
@@ -152,7 +153,8 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
   const own = stores.reduce((sum, p) => sum + p.own, 0)
   const cash = stores.reduce((sum, p) => sum + p.cashBalance, 0)
   const debt = stores.reduce((sum, p) => sum + p.maintenanceDebt, 0)
-  const available = purchaseFunding(game, 2000).available
+  const minimum = Math.min(...game.offers.map(o => o.unitPrice * o.minimumQuantity))
+  const available = purchaseFunding(game, minimum).available
   const wait = !!r && r.eligibleDay > game.day
   const grace = r?.grace ?? (game.regularDays === 3 ? 2 : 0)
   const title = game.bankrupt ? wait ? 'Дождаться следующего утра' : 'Товар под реализацию' : 'Вернуть остаток'
@@ -183,7 +185,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       <h2>{game.bankrupt ? (game.second ? 'Сеть остановлена' : game.isStore ? 'Магазин остановлен' : 'Ларёк остановлен') :
         (game.second ? 'Восстановление сети' : game.isStore ? 'Восстановление магазина' : 'Восстановление ларька')}</h2>
       {game.bankrupt && <>
-        <strong>На воду за 20 ₽ не хватает {money(2000 - available)}.</strong>
+        <strong>На воду за {money(minimum)} не хватает {money(minimum - available)}.</strong>
         <p>Полки пусты, поставок в пути нет. Время остановлено, новых расходов нет.</p>
         <div className={s.help}>
           {wait ? waiting : <>
@@ -250,7 +252,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
           <p>Вернуть {count} шт. без оплаты{game.second && ' из магазина № ' + (r?.storeId === SECOND ? 2 : 1)}?
             Деньги в кассах {money(cash)}, долг {money(debt)}, свои товары ({own} шт.) и прибыль сохранятся.
             Новая помощь возможна с утра дня {game.day + 1}.
-            {!own && available < 2000 ? ' До этого торговля остановится.' : ' Можно продолжить обычную торговлю.'}</p>}
+            {!own && available < minimum ? ' До этого торговля остановится.' : ' Можно продолжить обычную торговлю.'}</p>}
         <button className={s.aid} disabled={disabled || busy} onClick={confirm}>
           {game.bankrupt ? wait ? 'Подтвердить ожидание' : 'Принять ' + units + ' шт. в ' + destination : 'Подтвердить возврат'}
         </button>

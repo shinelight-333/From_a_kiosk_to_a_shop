@@ -57,11 +57,20 @@ export function KioskBar({ game, tools, stock }: { game: GameSnapshot, tools: Re
   </header>
 }
 
-export function StreetScene({ children, time = 0 }: { children: ReactNode, time?: number }) {
+export function StreetScene({ children, level, time = 0 }: { children: ReactNode, level: number, time?: number }) {
   const dusk = Math.max(0, Math.min(1, (time - 72000) / 48000))
   return <section className={k.street} aria-label="Улица у ларька">
     <div className={k.stage}>
       {children}
+      {level >= 3 && <svg className={k.flags} viewBox="0 0 300 30" preserveAspectRatio="none" aria-label="Праздничная гирлянда">
+        <path d="M0 1Q75 29 150 1Q225 29 300 1" stroke="#57321b" strokeWidth="2" fill="none" />
+        {Array.from({ length: 20 }, (_, i) => {
+          const t = (i % 10 + .5) / 10
+          return <path key={i} d="M-6 0H6L0 12Z" stroke="#833b12" strokeWidth=".55"
+            fill={['#ffc934','#ef4d2a','#53c7ad','#fff6c1'][i % 4]}
+            transform={'translate(' + (7.5 + i * 15) + ' ' + (1 + 56 * t * (1 - t)) + ') rotate(' + (20 - 40 * t) + ')'} />
+        })}
+      </svg>}
       <div className={k.dusk} style={{ opacity: dusk }} />
     </div>
   </section>

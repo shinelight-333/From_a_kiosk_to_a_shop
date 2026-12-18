@@ -53,6 +53,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
     player: { personalBalance }, business: { locations: locations(state.second),
+      earnedOn: state.earnedOn, discountFrom: state.discountFrom,
       ...(state.ruleDefaults ? { ruleDefaults: state.ruleDefaults } : {}),
       stage: state.second ? 'network' : isStore(state) ? 'store' : 'kiosk',
       recoveryId: state.recovery?.id, regularDays: state.regularDays },

@@ -1,3 +1,4 @@
+import { legacyLevels } from '@domain/development/levels'
 import { kopecks } from '@shared/money'
 import type { CommandResult, PlayerAction, SimulationAction, SimulationRequest, SimulationState, Visit } from '@shared/economy'
 import { simulationReport } from '../simulation/report'
@@ -31,7 +32,7 @@ function start(gameId: string, catalog: Catalog) {
     gameId, storeId: 'store_001', day: 1, revision: 0, phase: 'morning', gameTimeMs: 0,
     speed: 1, isPaused: false, priorProfit: kopecks(0), recovery: null, regularDays: 3, purchasedToday: false,
     cashBalance: kopecks(0), personalBalance: kopecks(0), maintenanceDebt: kopecks(0),
-    stock, cart: [], offers: firstDayOffers(stock), achievements: [],
+    stock, cart: [], offers: firstDayOffers(stock), achievements: [], earnedOn: [1],
     paidReceiptCount: 0, revenue: kopecks(0), costOfGoodsSold: kopecks(0), accrued: kopecks(0),
     lastEventSequence: 0, lastOperationSequence: 0, supplyCount: 0,
   }, 'initial_capital:' + gameId)
@@ -65,6 +66,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
   }
   const commands = new Map<string, CommandRecord>(archive.commands)
   const history: Entry[] = structuredClone(archive.history)
+  if (day.earnedOn === undefined) Object.assign(day, legacyLevels(history, day.day))
   const checked = new Set(history.filter(e => e.type === 'rule_checked').map(e => e.commandId))
   // В сохранениях 19.2 доступная сумма при пропуске есть только в записи включения.
   for (const rule of day.automationRules ?? []) {

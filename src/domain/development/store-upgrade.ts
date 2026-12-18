@@ -1,3 +1,4 @@
+import { STORE_PROFIT, STORE_RECEIPTS } from '@shared/levels'
 import type { Recovery } from '@shared/economy'
 import { kopecks } from '@shared/money'
 import { CATALOG } from '../catalog'
@@ -31,17 +32,18 @@ interface Progress {
   batch: boolean
 }
 
-export function requirements({ receipts, profit, cash, debt, recovering, batch }: Progress) {
-  const targets = { receipts: 100, profit: kopecks(500_000), cash: kopecks(UPGRADE_COST + RESERVE) }
-  const eligible = receipts >= targets.receipts && profit >= targets.profit && cash >= targets.cash &&
+export function requirements({ receipts, profit, cash, debt, recovering, batch }: Progress,
+  earned = receipts >= STORE_RECEIPTS && profit >= STORE_PROFIT) {
+  const targets = { receipts: STORE_RECEIPTS, profit: kopecks(STORE_PROFIT), cash: kopecks(UPGRADE_COST + RESERVE) }
+  const eligible = earned && cash >= targets.cash &&
     !debt && !recovering && !batch
   return { targets, eligible, recovering, batch, cost: UPGRADE_COST, reserve: RESERVE,
     after: kopecks(cash - UPGRADE_COST), profit }
 }
 
-export function upgradeProgress(state: { paidReceiptCount: number, cashBalance: number,
+export function upgradeProgress(state: { earnedOn: number[], paidReceiptCount: number, cashBalance: number,
   maintenanceDebt: number, recovery: Recovery | null }, profit: number) {
   return requirements({ receipts: state.paidReceiptCount, profit, cash: state.cashBalance,
     debt: state.maintenanceDebt, recovering: !!state.recovery,
-    batch: !!state.recovery?.items.some(i => i.quantity > 0) })
+    batch: !!state.recovery?.items.some(i => i.quantity > 0) }, state.earnedOn.length >= 4)
 }

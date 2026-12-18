@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { PROFIT_TARGET } from '@shared/network'
 import type { PeriodReport } from '@shared/finance'
 import { JournalLink } from '../journal/Journal'
 import { Icon, KioskBar } from './Kiosk'
@@ -59,12 +58,7 @@ export function Evening({ development, tools, notices, next, network, ...props }
             {r.verified === false && <p role="alert">Расхождение с журналом. Откройте сверку в финансах.</p>}
             {r.accrued === 0 && <p>Льготный день · осталось {game.recovery?.grace ?? 0}</p>}
             {r.closing.debt > 0 && <p>Долг · {money(r.closing.debt)}</p>}
-            <section className={s.goal}>{development}
-              {game.isStore && !game.second && game.upgrade.profit < PROFIT_TARGET &&
-                <progress aria-label="Прибыль до сети" value={Math.max(0, game.upgrade.profit)} max={PROFIT_TARGET} />}
-              {!game.isStore && !game.storeOpeningDay && <progress aria-label="Оплаченные чеки"
-                value={game.paidReceiptCount} max={game.upgrade.targets.receipts} />}
-            </section>
+            <section className={s.goal}>{development}</section>
             <div className={s.links}>
               <FinanceButton {...props} />
               {network && <button onClick={() => show('Сеть')}>Сеть</button>}

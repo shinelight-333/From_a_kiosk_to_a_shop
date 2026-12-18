@@ -1,3 +1,4 @@
+import type { Levels } from '@shared/levels'
 import { decisions, levels, modes, sources, titles, views, type JournalRequest } from '@shared/journal'
 import { validSimulationDays } from '@shared/economy'
 import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, SimulationRequest, SimulationStop, Speed, SupplierId } from '@shared/economy'
@@ -6,7 +7,7 @@ import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import { validEdit, validRuleInput, type AutomationRule, type RuleDefaults } from '@shared/automation'
 import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
 
-export interface GameSnapshot {
+export interface GameSnapshot extends Levels {
   ruleDefaults?: RuleDefaults
   automationRules?: AutomationRule[]
   gameId: string

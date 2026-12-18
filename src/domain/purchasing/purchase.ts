@@ -2,14 +2,22 @@ import { kopecks, type MoneyKopecks } from '@shared/money'
 import type { CartItem, SupplierId } from '@shared/economy'
 import { checkLoss, movement, position, Refusal, type StockPosition } from '../inventory/stock'
 
-export function firstDayOffers(stock: StockPosition[], discount: (item: StockPosition) => number = () => 1000) {
+export function supplierDiscount(bps: number, bonus: boolean) {
+  return bonus ? 10000 - (10000 - bps) * 97 / 100 : bps
+}
+
+export function firstDayOffers(stock: StockPosition[], discount: (item: StockPosition) => number = () => 1000,
+  bonus = false) {
   return stock.flatMap(item => {
-    const discountBps = discount(item)
+    const discountBps = supplierDiscount(discount(item), bonus)
+    const warehouse = supplierDiscount(0, bonus)
+    // Округление один раз за единицу, ровно полкопейки — вверх.
+    const price = (bps: number) => kopecks(Math.floor((item.basePurchasePrice * (10000 - bps) + 5000) / 10000))
     return [
-      { productId: item.id, supplierId: 'city_warehouse' as const, discountBps: 0,
-        minimumQuantity: 1, unitPrice: item.basePurchasePrice },
+      { productId: item.id, supplierId: 'city_warehouse' as const, discountBps: warehouse,
+        minimumQuantity: 1, unitPrice: price(warehouse) },
       { productId: item.id, supplierId: 'wholesale_market' as const, discountBps,
-        minimumQuantity: 30, unitPrice: kopecks(item.basePurchasePrice * (10000 - discountBps) / 10000) },
+        minimumQuantity: 30, unitPrice: price(discountBps) },
     ]
   })
 }

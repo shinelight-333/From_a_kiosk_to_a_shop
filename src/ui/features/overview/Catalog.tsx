@@ -120,6 +120,8 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
     </header>
     <div className={s.layout} data-check={checking} data-prices={prices}>
       <section className={s.list}>
+        {!prices && game.discountFrom && game.discountFrom <= game.day &&
+          <small>Ур. 6 · Скидка 3% уже в ценах обоих поставщиков. На рынке — после оптовой скидки.</small>}
         <div className={s.tools}>
           <h1>{prices ? 'Розничные цены' : 'Закупка товаров'}</h1>
           <input type="search" aria-label="Найти товар" placeholder="Найти товар" value={filters.search}
@@ -173,7 +175,8 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
                 return <button key={key} aria-pressed={key === row?.supplier} disabled={!writable}
                   aria-label={suppliers[key] + ' · ' + item.name}
                   onClick={() => edit(n > 0 ? row!.value : String(o.minimumQuantity), key)}>
-                  <small>{key === 'city_warehouse' ? 'Склад' : 'Рынок −' + o.discountBps / 100 + '%'}</small>
+                  <small>{key === 'city_warehouse' ? 'Склад' : 'Рынок'}
+                    {o.discountBps > 0 && ' −' + (o.discountBps / 100).toLocaleString('ru-RU') + '%'}</small>
                   {key === row?.supplier && '✓ '}{money(o.unitPrice)}
                   {key === 'wholesale_market' && row?.supplier === key && <small>от {o.minimumQuantity} шт.</small>}
                 </button>

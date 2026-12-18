@@ -51,11 +51,12 @@ export async function seed(page: Page) {
   })
 }
 
-export async function growKiosk(page: Page) {
+export async function growKiosk(page: Page, onMorning?: (level: number) => Promise<void>) {
   const snapshot = async () => (await ask(page, 'get_game_snapshot')).payload as import('../../src/contracts/economy').GameSnapshot
   let game = await snapshot()
   for (let day = 1; day <= 14 && !game.upgrade.eligible; day++) {
     if (day > 1) await ask(page, 'next_morning', {}, 'cmd_next_' + day)
+    if (onMorning) await onMorning(game.earnedOn.length)
     const items = game.stock.filter(i => i.quantity < 19).map(i => ({
       productId: i.id, supplierId: 'city_warehouse', quantity: 19 - i.quantity, expectedUnitPrice: i.basePurchasePrice,
     }))
@@ -75,10 +76,10 @@ export async function growStore(page: Page, kiosk: Awaited<ReturnType<typeof gro
       type: 'commit_batch', payload: { commandResult: { status: 'accepted' } },
     })
   }
-  await run('upgrade_to_store', { expectedRevision: game.revision }, 'store')
+  if (!game.storeOpeningDay) await run('upgrade_to_store', { expectedRevision: game.revision }, 'store')
   let state = await snapshot()
   for (let d = 0; d < 22 && (state.upgrade.profit < 3000000 || state.cashBalance < 3500000); d++) {
-    await run('next_morning', {}, 'day' + d)
+    if (state.phase === 'evening') await run('next_morning', {}, 'day' + d)
     if (copyRule && d === 0) await run('save_automation_rule', { storeId: state.storeId, settings: {
       productId: 'milk', supplierId: 'city_warehouse', threshold: 3, initialTarget: 5,
       cashReserve: 0, wholesaleFallback: 'skip',
@@ -87,10 +88,11 @@ export async function growStore(page: Page, kiosk: Awaited<ReturnType<typeof gro
     const targets = [22, 30, 18, 19, 28, 16, 16, 16, 13, 11]
     let remaining: number = state.cashBalance
     const items = state.stock.flatMap((row, i) => {
-      const quantity = Math.min(Math.floor(remaining / row.basePurchasePrice), targets[i]! - row.quantity)
+      const price = state.offers.find(o => o.productId === row.id && o.supplierId === 'city_warehouse')!.unitPrice
+      const quantity = Math.min(Math.floor(remaining / price), targets[i]! - row.quantity)
       if (quantity <= 0) return []
-      remaining -= quantity * row.basePurchasePrice
-      return [{ productId: row.id, supplierId: 'city_warehouse', quantity, expectedUnitPrice: row.basePurchasePrice }]
+      remaining -= quantity * price
+      return [{ productId: row.id, supplierId: 'city_warehouse', quantity, expectedUnitPrice: price }]
     })
     if (items.length) await run('purchase_products', { items }, 'buy' + d)
     await run('start_trading', {}, 'start' + d)

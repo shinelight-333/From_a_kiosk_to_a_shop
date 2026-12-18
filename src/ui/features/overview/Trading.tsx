@@ -140,11 +140,12 @@ interface Props extends Omit<Play, 'report'> {
   street: Street
   total: number
   save: ReactNode
+  goal?: ReactNode
   network?: { overview?: ReactNode, navigation: ReactNode, neighbor: ReactNode, total: number, processed: number }
   disabled: boolean
 }
 
-export function Trading({ game, street, total, save, network, disabled, Scene, command, history: read }: Props) {
+export function Trading({ game, street, total, save, goal, network, disabled, Scene, command, history: read }: Props) {
   const run = useGame(state => state.feed.deliveries[game.storeId])
   const { queue, secondLane, browsing, history } = street
   const [department, focus] = useState(-1)
@@ -220,7 +221,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
   return <main className={network?.overview ? s.root : game.isStore ? k.day + ' ' + shop.shop : k.day} data-store={game.isStore} data-network={!!network}>
     {!game.isStore ? <>
       <KioskBar game={game} tools={save} stock={() => inspect(-1)} />
-      <StreetScene time={gameTimeMs}>
+      <StreetScene level={game.earnedOn.length} time={gameTimeMs}>
         <Scene time={gameTimeMs} speed={speed} paused={isPaused} {...run}
           stock={stock.map(i => i.quantity + units(i.id))} queue={queue} last={last}
           onShelf={inspect} onVisitor={visitor} />
@@ -232,6 +233,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
         </button>}
       </StreetScene>
       <div className={k.summary}>
+        {goal}
         <button className={k.badge} onClick={visits}><Icon name="cash" />Выручка {money(game.revenue)}</button>
       </div>
       <div className={k.alerts} role="group" aria-label="Уведомления">
@@ -299,7 +301,7 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
           last={last} onShelf={inspect} onVisitor={visitor} />
       </Store>
       <div className={shop.status}>
-        {network?.navigation}
+        {network?.navigation ?? goal}
         {run && <button onClick={() => skipDelivery(game.storeId)}>Пропустить показ</button>}
       </div>
       <div className={k.timeline + ' ' + shop.clock}>

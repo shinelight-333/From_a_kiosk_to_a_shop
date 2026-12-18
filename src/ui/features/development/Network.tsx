@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { allocation, canOpenNetwork, CASH_TARGET, INVESTMENT, MINIMUM, PROFIT_TARGET } from '@shared/network'
+import { LevelButton, LevelMap, PaidMap } from './LevelMap'
+import { DISCOUNT_PROFIT } from '@shared/levels'
 import { readAmount } from '@shared/finance'
 import { JournalLink } from '../journal/Journal'
 import { money, type Play } from '../overview/play'
@@ -24,12 +26,14 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
   const sending = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const { cashBalance: cash, maintenanceDebt, upgrade: { profit, batch, recovering }, second } = game
-  const goals = [['Прибыль с начала игры', profit, PROFIT_TARGET], ['Касса магазина № 1', cash, CASH_TARGET]] as const
-  const ready = canOpenNetwork(profit, cash, maintenanceDebt, recovering, batch) && game.phase === 'evening'
-  const goal = maintenanceDebt ? 'Погасите долг ' + money(maintenanceDebt) :
-    batch ? 'Закройте партию под реализацию' : recovering ? 'Завершите восстановление' :
-      profit < PROFIT_TARGET ? 'До сети · ещё ' + money(PROFIT_TARGET - profit) + ' прибыли' :
-        cash < CASH_TARGET ? 'До сети · ещё ' + money(CASH_TARGET - cash) + ' в кассе' : 'Открыть второй магазин'
+  const earned = game.earnedOn.length >= 7
+  const closed = game.phase === 'evening' ? profit : game.priorProfit
+  const goals = [
+    ...(game.earnedOn.length < 6 ? [['До скидки 3%', closed, DISCOUNT_PROFIT] as const] : []),
+    ['Прибыль за закрытые дни', closed, PROFIT_TARGET], ['Касса магазина № 1', cash, CASH_TARGET],
+  ] as const
+  const ready = canOpenNetwork(profit, cash, maintenanceDebt, recovering, batch, earned) &&
+    game.phase === 'evening' && !game.bankrupt
   const amount = readAmount(value)
   const { first, half, available, maximum, valid } = allocation(cash, amount ?? 0)
   const fixed = maximum === MINIMUM
@@ -44,7 +48,9 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
     node.scrollTo(0, 0)
   }, [page])
 
+  if (second && game.phase !== 'evening') return <PaidMap game={game} />
   if (second) return <div className={s.paid}>
+    <PaidMap game={game} />
     <strong>{second.activationDay > game.day ? 'Магазин № 2 · Открытие завтра' : 'Два магазина'}</strong>
     <span>№ 1 · {money(cash)} / № 2 · {money(second.cashBalance)}</span>
     {second.activationDay > game.day && <span>Выключенных правил в № 2 · {game.automationRules?.filter(r => r.storeId === second.storeId).length ?? 0}</span>}
@@ -69,9 +75,9 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
     amount < MINIMUM ? 'Не хватает ' + money(MINIMUM - amount) + ' до минимума.' :
       amount > maximum ? 'Превышение на ' + money(amount - maximum) + '.' : ''
   return <>
-    <button className={s.entry} data-ready={ready} onClick={() => {
+    <LevelButton game={game} ready={ready} open={() => {
       set(MINIMUM); choose(false); chooseRules(false); explain(''); show('goals')
-    }}>Развитие {game.phase === 'evening' && <span>{goal} →</span>}</button>
+    }} />
     {page && <dialog ref={dialog} className={s.dialog} aria-labelledby="network-title"
       onCancel={e => { e.preventDefault(); if (!pending) show(null) }}>
       <header>
@@ -80,17 +86,21 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
         <h2 id="network-title">{titles[page]}</h2><span>День {game.day}</span>
       </header>
       {error && <p role="alert">{error}</p>}
+      {page === 'goals' && <LevelMap game={game} />}
       <div className={s.grid}>
         {page === 'goals' ? <section>
-          {goals.map(([label, current, target]) => <div key={label} className={s.goal} data-met={current >= target}>
+          {goals.map(([label, current, target]) => <div key={label} className={s.goal} data-met={current >= target || (target === PROFIT_TARGET && earned)}>
             <div className={s.row}>{label}<b>{money(current)} / {money(target)}</b></div>
             <progress value={Math.max(0, current)} max={target} />
-            {current < target ? 'Не хватает ' + money(target - current) : 'Выполнено'}
+            {target === PROFIT_TARGET && earned ? 'Право получено' : current < target ? 'Не хватает ' + money(target - current) : 'Выполнено'}
           </div>)}
           {!!maintenanceDebt && <p className={s.warning}>Погасите долг {money(maintenanceDebt)}</p>}
           {recovering && <p className={s.warning}>Завершите восстановление</p>}
           {batch && <p className={s.warning}>Закройте партию под реализацию</p>}
-          <p>Открытие можно подтвердить вечером после расчётов.</p>
+          <div className={s.row}>Долг за содержание<b>{money(maintenanceDebt)}</b></div>
+          <div className={s.row}>Восстановление<b>{recovering ? 'Идёт' : 'Не идёт'}</b></div>
+          <div className={s.row}>Партия под реализацию<b>{batch ? 'Не закрыта' : 'Нет'}</b></div>
+          {game.phase !== 'evening' && <p>Открытие можно подтвердить вечером после расчётов.</p>}
         </section> : <section className={s.cost}>
           <div className={s.row}>Касса магазина № 1<b>{money(cash)}</b></div>
           <div className={s.row}>Вложение<b>−{money(INVESTMENT)}</b></div>
@@ -104,8 +114,9 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
         {page === 'goals' ? <section className={s.cost}>
           <h3>От магазина к сети</h3>
           <div className={s.row}>Вложение<b>{money(INVESTMENT)}</b></div>
+          <div className={s.row}>Останется на две кассы<b>{available >= 0 ? money(available) : 'Недостаточно денег'}</b></div>
           <div className={s.row}>Минимум на точку<b>{money(MINIMUM)}</b></div>
-          <p>Завтра откроется второй магазин с десятью пустыми полками. У каждой точки свои деньги и запасы.</p>
+          <p>Наутро после оплаты откроется второй магазин с десятью пустыми полками. У каждой точки свои деньги и запасы.</p>
         </section> : <section>
           {page === 'split' && fixed && <p>При такой кассе возможно только равное распределение.</p>}
           {page === 'split' && !fixed && <>
@@ -150,7 +161,8 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
         </section>}
       </div>
       <footer>
-        <button disabled={pending} onClick={() => show(null)}>{page === 'goals' ? 'К обзору' : 'Отложить'}</button>
+        {ready && page === 'goals' && <small className={s.quote}>Вложить {money(INVESTMENT)} · останется {money(available)}</small>}
+        <button disabled={pending} onClick={() => show(null)}>{page === 'goals' && !ready ? 'К обзору' : 'Отложить'}</button>
         {page === 'goals' && <button disabled={!ready || disabled} onClick={() => {
           remember(game.revision); show('split')
         }}>Распределить деньги</button>}

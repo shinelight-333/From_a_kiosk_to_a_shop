@@ -157,7 +157,8 @@ test('Р6. Выбранная точка и период при возврате
   await click('Следующее утро')
   await click('Осмотреть зал')
   await run('purchase_products', { storeId: 'store_002', items: [{ productId: 'water',
-    supplierId: 'city_warehouse', quantity: 15, expectedUnitPrice: 2000 }] }, 'restock')
+    supplierId: 'city_warehouse', quantity: 15, expectedUnitPrice: (await snapshot()).offers.find(o =>
+      o.productId === 'water' && o.supplierId === 'city_warehouse')!.unitPrice }] }, 'restock')
   await run('start_trading', {}, 'trade')
   await run('finish_trading', {}, 'stop')
   await expect(page.getByRole('button', { name: /^Содержание/ })).toContainText('1 400')

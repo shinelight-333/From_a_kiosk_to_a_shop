@@ -1894,7 +1894,7 @@ async function reachNetwork(page: Page, fixedSecondStore = false, copyRule = fal
   await (await reviewCart(page)).click()
   await morning(page)
   const stocked = await snapshot()
-  expect(stocked.second!.cashBalance).toBe(102000)
+  expect(stocked.second!.cashBalance).toBe(500000 - 398000 * 97 / 100)
   expect(stocked.cashBalance).toBe(500000)
   expect(stocked.stock).toEqual(before.stock)
   return { click, run, snapshot, stocked }
@@ -1934,7 +1934,7 @@ test('19.6. П107, П114, П229. Копия после перезагрузки,
   await expect(openRules).toContainText('Включено 1')
   const paid = await snapshot()
   expect(paid).toMatchObject({ cashBalance: stocked.cashBalance, stock: stocked.stock,
-    second: { cashBalance: second.cashBalance - 2 * milk.basePurchasePrice } })
+    second: { cashBalance: second.cashBalance - 2 * milk.basePurchasePrice * 97 / 100 } })
   expect(paid.second!.stock.find(item => item.id === 'milk')!.quantity).toBe(milk.quantity + 2)
   expect(paid.automationRules!.find(rule => rule.id === first.id)).toEqual(first)
   await click('Магазин № 1')
@@ -2017,7 +2017,7 @@ test('18.4. П110–П112. Корзины, четыре очереди, общи
   const state = await snapshot()
   expect(paused.total).toBeGreaterThanOrEqual(200)
   expect(paused.total).toBeLessThanOrEqual(280)
-  expect(paused.network!.activity[1].purchased).toBe(398000)
+  expect(paused.network!.activity[1].purchased).toBe(398000 * 97 / 100)
   expect(paused.network!.activity.reduce((sum, a) => sum + a.revenue, 0)).toBe(state.revenue)
   await screen(page, 'network18-4')
   await networkScreen(page, 'network-pause', button(page, 'Магазин № 1'), button(page, 'Магазин № 2'),

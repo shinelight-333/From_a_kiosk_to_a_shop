@@ -130,7 +130,10 @@
 }
 .badge { min-height:2.1em; gap:.6em }
 .badge>b { border-radius:.55em; padding:0 .55em 0 .25em; background:#f6d575; color:#271801 }
-.badge>span { font:bold 1.4em/.8 sans-serif }
+.badge>span { font:inherit }
+.flags { position:absolute; pointer-events:none; left:22%; width:59%; top:20.8%; height:9%; filter:drop-shadow(0 2px 1px #45190077) }
+.summary:has(>button+button) { display:flex; align-items:center; gap:.4em; flex-wrap:wrap }
+.summary:has(>button+button) .badge { font-size:min(1.65vw,2.7dvh) }
 .order, .hint { position:absolute; border:2px solid #301c0e; color:#20170a; z-index:1; padding:.38em .6em }
 .order:after, .hint:after {
   content:""; position:absolute; top:calc(100% - 1px); left:42%; width:.9em; height:1em;
@@ -277,3 +280,8 @@
 
 .extra { font:normal 1.45em/1 "Segoe UI Emoji",sans-serif }
 @media (max-aspect-ratio:1/1) { .bar .point[data-shop=true] { font-size:clamp(12px,3.55vw,24px) } }
+
+@media (max-width:700px) {
+  .summary:has(>button+button) .badge { font-size:min(3.35vw,2.15dvh); padding:.3em .42em; gap:.28em }
+  .summary:has(>button+button) { left:var(--edge); gap:.2em }
+}

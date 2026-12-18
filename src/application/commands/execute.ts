@@ -1,3 +1,4 @@
+import { advance } from '@domain/development/levels'
 import { batchFor, businessStopped } from '@shared/recovery'
 import { inherited, protectedFields, ruleFields, validRuleInput, type AutomationRule } from '@shared/automation'
 import { deliver, editRules, evaluateRule } from './automation'
@@ -30,6 +31,7 @@ export function checkout(tx: Transaction, visit: Visit) {
     return
   }
   const receiptId = serial('receipt', ++day.paidReceiptCount)
+  advance(day, day.day, day.paidReceiptCount)
   tx.replace(result.positions)
   day.revenue = kopecks(day.revenue + receipt.revenue)
   day.costOfGoodsSold = kopecks(day.costOfGoodsSold + receipt.costOfGoodsSold)
@@ -60,6 +62,7 @@ function closeDay(tx: Transaction) {
   day.isPaused = false
   day.gameTimeMs = 0
   completeRecovery(tx)
+  advance(day, day.day, day.paidReceiptCount, day.priorProfit + day.revenue - day.costOfGoodsSold - day.accrued)
   tx.event({ type: 'day_closed', ...(recovery ? { recoveryDay: true as const } : {}) }, 'system')
 }
 
@@ -101,6 +104,9 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     day.offers = structuredClone(morning.offers)
     day.isPaused = false
     day.gameTimeMs = 0
+    if (day.storeOpeningDay === day.day || day.second?.activationDay === day.day) {
+      advance(day, day.day, day.paidReceiptCount, day.priorProfit, true, !!day.second)
+    }
     if (day.storeOpeningDay === day.day) {
       tx.event({ type: 'store_upgraded', investmentDay: day.day - 1 }, 'system')
     }

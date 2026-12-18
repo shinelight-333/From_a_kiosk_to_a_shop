@@ -18,7 +18,8 @@ export function prepareMorning(save: SavedGame): MorningPlan {
     }
   }
   const discount = resume('supplier_offers')
-  const offers = firstDayOffers(stockForMorning(save.day.stock, save.day), () => 500 * (1 + discount(3)))
+  const offers = firstDayOffers(stockForMorning(save.day.stock, save.day), () => 500 * (1 + discount(3)),
+    save.day.discountFrom !== undefined && save.day.day + 1 >= save.day.discountFrom)
   const plan = planVisits(resume('attendance_store_001'), resume('customers_store_001'), !!save.day.storeOpeningDay)
     .map(visit => ({ ...visit, id: 'day_' + (save.day.day + 1) + '_' + visit.id }))
   if (save.day.second) {
