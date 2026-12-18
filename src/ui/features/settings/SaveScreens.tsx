@@ -192,7 +192,10 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const canStart = !readOnly && !game.bankrupt && (game.phase !== 'trading' || game.isPaused)
   if (setup && canStart) return <SimulationSetup game={game} view={view} command={command} badge={saveButton}
     close={() => setSetup(false)} />
-  const simulation = canStart && <button className={s.secondary} disabled={busy} onClick={() => setSetup(true)}>Симуляция</button>
+  // Служебная пауза перед завершением дня не должна добавлять кнопку в шапку.
+  const simulation = !readOnly && !game.bankrupt && <button className={s.secondary}
+    disabled={busy || !canStart} title={canStart ? undefined : 'Для симуляции поставьте торговлю на паузу'}
+    onClick={() => setSetup(true)}>Симуляция</button>
   const result = run && finished &&
     <div role="status" className={s.note}><strong>{run.status === 'completed' ? 'Симуляция завершена' :
       run.status === 'bankrupt' ? 'Симуляция остановлена из-за банкротства' : 'Запуск отклонён'}</strong>

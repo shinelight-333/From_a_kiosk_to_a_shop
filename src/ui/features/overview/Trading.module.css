@@ -3,6 +3,7 @@
 .bar { background:var(--ink); color:white; font-weight:700; padding:1rem 3vw; font-size:1.15rem; flex-wrap:wrap }
 .bar h1 { font-size:1.65rem }
 .bar>span { margin-right:auto }
+.identity { display:flex; align-items:center; justify-content:space-between; gap:.75rem; margin-right:auto }
 .grid { flex:1; display:grid; grid-template-columns:minmax(0,1fr) clamp(26rem,35%,36rem);
   grid-template-rows:1fr auto; gap:1.1rem; padding:1.3rem 2.2vw }
 .scene,.panel,.last { border-radius:1.5rem; overflow:hidden }
@@ -163,7 +164,15 @@ button.last:enabled:hover { background:#fafff3 }
 }
 .root[data-network] .top, .root[data-network] .art { grid-column:1/-1; }
 .root[data-network] .top { position:static; margin-inline:.85rem; }
-.root[data-network=false] .goal { position:static; grid-area:3/1; margin-left:.85rem; }
+/* Показ поставки может закончиться, пока открыт диалог завершения дня. */
+.root[data-network=false] .goal {
+  position:static;
+  grid-area:3/1;
+  margin-left:.85rem;
+  min-height:44px;
+  display:flex;
+  align-items:center;
+}
 .root[data-network] .skip {
   position:static;
   grid-area:3/2;
@@ -218,7 +227,7 @@ button.last:enabled:hover { background:#fafff3 }
 @media (max-width:54rem) {
   .root[data-network=true] .bar { min-height:3.3rem; padding:.35rem .65rem; gap:.32rem }
   .root[data-network=true] .bar h1 { font-size:.88rem }
-  .root[data-network=true] .bar>span { font-size:.77rem }
+  .root[data-network=true] .identity span { font-size:.77rem }
   .root[data-network=true] .bar>button { padding:.65rem .4rem; font-size:.77rem }
   .root:is([data-store=true], [data-network=true]) .controls { grid-template-columns:1.9fr repeat(3,1fr) 2fr; gap:.3rem; align-items:stretch }
   .root:is([data-store=true], [data-network=true]) .controls button { grid-column:auto; font-size:.87rem; padding:.43rem .1rem; line-height:1.12 }
@@ -227,6 +236,10 @@ button.last:enabled:hover { background:#fafff3 }
   .root[data-network=true] .art { max-width:min(100%,41svh) }
   .root[data-network=true] .actions button { padding:.55rem .25rem }
   .root[data-network=true] .request,.root[data-network=true] .last { padding:.4rem .7rem }
+}
+@media (max-width:47rem) {
+  .identity { flex-basis:100% }
+  .root[data-network] .bar>button { flex:1 1 0; min-height:44px; padding:.45rem .2rem; font-size:.82rem }
 }
 .balances { display:grid; gap:.3rem; padding:.7rem 0; border-top:1px solid #c9dcca }
 .recipients { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap:.65rem; margin:.65rem 0 }

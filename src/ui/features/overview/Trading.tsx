@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { AccountRow, Customer, Outcome, Street } from '@contracts/world'
 import type { Speed } from '@shared/economy'
@@ -20,7 +20,7 @@ export function Popup({ title, children, close, cancel = 'Закрыть', busy,
   title: string, children: ReactNode, close: () => void, cancel?: string, busy?: boolean, primary?: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => { ref.current?.showModal() }, [])
+  useLayoutEffect(() => { ref.current?.showModal() }, [])
   const dismiss = <button className={s.light} disabled={busy} onClick={close}>{cancel}</button>
   return <dialog ref={ref} className={s.popup} aria-label={title} onCancel={e => {
     e.preventDefault()
@@ -166,6 +166,15 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
   const [selected, setSelected] = useState<Outcome>()
   const [busy, setBusy] = useState('')
   const [resume, setResume] = useState(false)
+  const finishButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  useLayoutEffect(() => {
+    // После отмены автоматической паузы кнопка доступна только по ответу Worker.
+    if (returnFocus.current && !detail && !busy && !disabled) {
+      returnFocus.current = false
+      finishButton.current?.focus({ preventScroll: true })
+    }
+  }, [detail, busy, disabled])
   const [receipt, setReceipt] = useState<number>()
   const visit = (row: Outcome) => <Visit row={row} open={() => setReceipt(row.number)} />
   const current = queue[0]
@@ -173,20 +182,23 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
     setDetail([...queue, ...secondLane, ...browsing].find(g => g.number === n) ?? history.find(row => row.number === n) ?? null)
   }
   function toggle() {
-    setBusy(isPaused ? 'Продолжаем…' : 'Завершаем текущий визит…')
+    setBusy(isPaused ? 'Продолжаем…' : 'Пауза…')
     command({ name: isPaused ? 'resume_trading' : 'pause_trading' }, () => setBusy(''))
   }
   function finish() {
     setResume(!isPaused)
     if (isPaused) return setDetail('finish')
-    setBusy('Завершаем текущий визит…')
+    setBusy('Пауза…')
     command({ name: 'pause_trading' }, () => {
       setBusy('')
       setDetail('finish')
     })
   }
   function close() {
-    if (detail === 'finish' && resume && !document.hidden) toggle()
+    if (detail === 'finish') {
+      returnFocus.current = true
+      if (resume && !document.hidden) toggle()
+    }
     setDetail(null)
   }
   const shelves = stock.map(row => <div className={s.line} key={row.id}>
@@ -197,19 +209,25 @@ export function Trading({ game, street, total, save, network, disabled, Scene, c
   const planned = network?.total ?? total
   const controls = <SpeedBar paused={isPaused} speed={speed} pause={toggle} disabled={disabled || !!busy}
     select={speed => command({ name: 'set_game_speed', speed })}>
-    <button disabled={disabled || !!busy} onClick={finish}>Завершить день</button>
+    <button ref={finishButton} disabled={disabled || !!busy} onClick={finish}>Завершить день</button>
   </SpeedBar>
   const actions = <div className={s.actions}>
     <button className={s.light} onClick={() => inspect(-1)}>{game.isStore ? 'Отделы' : 'Остатки'}</button>
     <button className={s.light} onClick={() => { setSelected(last); setDetail('history') }}>История визитов</button>
   </div>
   return <main className={s.root} data-store={game.isStore} data-network={!!network}>
-    <header className={s.bar}><h1>{network?.overview ? 'Сеть' : game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'}</h1><span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>{save}</header>
+    <header className={s.bar}>
+      <div className={s.identity}>
+        <h1>{network?.overview ? 'Сеть' : game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'}</h1>
+        <span>День {game.day} · {isPaused ? 'Пауза' : 'Торговля'}</span>
+      </div>
+      {save}
+    </header>
     {network?.navigation}
     {network?.overview ? <>{controls}{network.overview}</> : <div className={s.grid}>
       <section className={s.scene} aria-label={game.isStore ? 'Зал магазина' : 'Улица у ларька'}>
         <div className={s.top}>
-          <b>{busy || (isPaused ? 'На паузе · ×' + speed : game.isStore ? 'В зале' : 'У прилавка')}</b>
+          <b>{isPaused ? 'На паузе · ×' + speed : busy || (game.isStore ? 'В зале' : 'У прилавка')}</b>
           {game.isStore ? <span>У полок · {browsing.length} / У касс · {queue.length + secondLane.length}</span> :
             <span>В очереди · {Math.max(0, queue.length - 1)} из 4</span>}
         </div>
