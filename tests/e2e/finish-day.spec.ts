@@ -54,6 +54,10 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
         await click('Продолжить')
         await expect(button(page, 'Пауза')).toBeEnabled()
       }
+      // Открываем подтверждение и в момент показа результата визита.
+      if (step === 'running') {
+        await expect(page.getByRole('group', { name: 'Уведомления' }).getByRole('button')).toBeVisible({ timeout: 10000 })
+      }
       await expect(finish).toBeEnabled()
       await expect(finish).toBeInViewport({ ratio: 1 })
       if (step === 'running') await page.screenshot({ path: test.info().outputPath('trading.png') })

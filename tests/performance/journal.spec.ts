@@ -139,7 +139,8 @@ async function display(page: Page, filter: boolean) {
       field.value = 'sales'
       field.dispatchEvent(new Event('change', { bubbles: true }))
     } else {
-      Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Журнал →')!.click()
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="Разделы финансов"] button'))
+        .find(b => b.textContent === 'Журнал')!.click()
     }
     let first = 0, total = 0
     while (!first || !total) {
@@ -159,7 +160,7 @@ async function journal(page: Page, game: GameSnapshot) {
   const main: Selection = { ...filter, start: end - 6, view: 'sales', storeId: game.storeId }
   const click = (label: string) => button(page, label).click({ timeout: 10000 })
   await click('Перейти к обычной игре')
-  await click('Финансы')
+  await page.locator('header').getByRole('button', { name: 'Финансы', exact: true }).click()
   await page.getByLabel('Период отчёта').selectOption('all')
   await expect(page.getByText('Дни 1–' + end + ' включительно', { exact: false }).first()).toBeVisible()
   const measures: Record<string, number[]> = {}

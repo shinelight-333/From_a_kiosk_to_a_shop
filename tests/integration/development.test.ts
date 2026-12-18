@@ -2221,6 +2221,27 @@ it('Р5. Общее правило двух магазинов проверяе�
   expect(game.reconciliation().ok).toBe(true)
 })
 
+it('Р10. Независимые проверки на единицу ниже, ровно на пороге и выше, включая повтор', () => {
+  for (const delta of [-1, 0, 1]) {
+    const boundaries = [
+      // Уровень, число чеков, прибыль в копейках, работающие магазины.
+      [2, 1 + delta, 0, 0], [3, 50 + delta, 0, 0],
+      [4, 100 + delta, 500000, 0], [4, 100, 500000 + delta, 0],
+      [6, 100, 1500000 + delta, 1], [7, 100, 3000000 + delta, 1],
+      [9, 100, 10000000 + delta, 2], [10, 100, 25000000 + delta, 3],
+      [11, 100, 50000000 + delta, 4], [12, 100, 100000000 + delta, 5],
+    ] as const
+    for (const [level, receipts, profit, count] of boundaries) {
+      const levels = { earnedOn: Array<number>(level - 1).fill(1) }
+      advance(levels, 2, receipts, profit, count >= 1, count >= 2, count)
+      expect(levels.earnedOn).toHaveLength(delta < 0 ? level - 1 : level)
+      const awarded = structuredClone(levels)
+      advance(levels, 3, receipts, profit, count >= 1, count >= 2, count)
+      expect(levels).toEqual(awarded)
+    }
+  }
+})
+
 it('Р7. Пороги по закрытым дням, последовательность, никаких выплат при повторе', () => {
   const levels = { earnedOn: [1] }
   advance(levels, 1, 49, 500000)

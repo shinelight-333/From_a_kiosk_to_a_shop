@@ -231,14 +231,15 @@ test('Р3. Отчёт по визитам ларька и шесть дней с
     import('../../src/shared/journal').JournalReplies['sales_statistics']
   expect(old.rows).toHaveLength(6)
   expect(old.rows.some(row => row.soldQuantity > 0)).toBe(true)
-  await button(page, 'Продажи и дефицит').click()
-  const dialog = page.getByRole('dialog', { name: 'Продажи и дефицит' })
-  await expect(dialog.locator('tbody tr')).toHaveCount(10)
-  await dialog.getByRole('spinbutton').fill('1')
-  await expect(dialog.locator('tbody tr')).toHaveCount(6)
-  await expect(dialog.locator('tbody td')).toHaveText(old.rows.flatMap(row =>
+  await button(page, 'Товары').click({ timeout: 10000 })
+  const table = page.getByRole('table')
+  await expect(table.locator('tbody tr')).toHaveCount(10)
+  await button(page, 'Период').click()
+  await page.getByLabel('По день').fill('1')
+  await expect(table.locator('tbody tr')).toHaveCount(6)
+  await expect(table.locator('tbody td')).toHaveText(old.rows.flatMap(row =>
     [String(row.soldQuantity), String(row.shortageQuantity)]))
-  await dialog.getByRole('button', { name: '← Назад' }).click()
+  await button(page, 'Сводка').click()
   expect(await current()).toEqual(before)
   await run('next_morning', {}, 'regular')
   const settings = { productId: 'milk', supplierId: 'city_warehouse', threshold: 10,
