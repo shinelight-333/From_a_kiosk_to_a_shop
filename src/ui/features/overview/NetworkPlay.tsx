@@ -12,6 +12,7 @@ import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from '../automation/Notices'
 import { Rules } from '../automation/Rules'
 import { StatisticsButton } from './SalesStatistics'
+import { NetworkMap } from './NetworkMap'
 import { Morning } from './Morning'
 import { Trading, Popup } from './Trading'
 import { Transfer } from './Transfer'
@@ -130,10 +131,14 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
 
   const summary = <section className={s.board} aria-label="Обзор сети">
     <div className={s.city}>
-      <div className={s.map} aria-label="Карта сети">
-        {points.map((p, i) => <button className={s.pin} key={p.id} data-ok={p.status === 'Всё в порядке'}
-          aria-label={'Карта · ' + p.title + ' · ' + p.status} onClick={() => go(p.id, 'hall')}>
-          <b>{i + 1}</b></button>)}
+      <div className={s.district}>
+        <NetworkMap points={points} open={id => go(id, 'hall')} />
+        {morning && <div className={s.launch}>
+          <button disabled={disabled} onClick={() => command({ name: 'start_trading' })}>
+            Начать торговлю в сети <span aria-hidden="true">→</span>
+          </button>
+          <span>Общий день начнётся во всех магазинах.</span>
+        </div>}
       </div>
       <section className={s.directory}>
         <h2>Магазины · {points.length}</h2>
@@ -165,12 +170,6 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
         <Stat label="Личные деньги" value={money(game.personalBalance)} />
       </div>
     </div>
-    {morning && <div className={s.launch}>
-      <button disabled={disabled} onClick={() => command({ name: 'start_trading' })}>
-        Начать торговлю в сети <span aria-hidden="true">→</span>
-      </button>
-      <span>Общий день начнётся во всех магазинах.</span>
-    </div>}
     <div className={s.cards}>
       {points.map((_, i) => {
         const point = points[i]!
