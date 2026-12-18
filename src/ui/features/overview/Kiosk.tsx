@@ -1,12 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
+import { SECOND } from '@shared/network'
 import { money } from './play'
 import { Popup } from './Popup'
 import k from './Kiosk.module.css'
 
 const symbols = ['kiosk', 'coin', 'sun', 'star', 'buy', 'price', 'auto', 'cash', 'box', 'ticket'] as const
 export function Icon({ name }: { name: typeof symbols[number] | ProductId }) {
+  if (name === 'tea' || name === 'chocolate' || name === 'cheese' || name === 'yogurt') {
+    return <i aria-hidden="true" className={k.extra}>{({ tea: '🍵', chocolate: '🍫', cheese: '🧀', yogurt: '🥣' })[name]}</i>
+  }
   const index = [...symbols, ...PRODUCT_IDS].indexOf(name)
   return <i aria-hidden="true" className={k.icon} style={{
     backgroundPosition: (index % 4) * 100 / 3 + '% ' + Math.floor(index / 4) * 100 / 3 + '%',
@@ -32,12 +36,15 @@ export function StartScreen({ start, busy, children }: { start: () => void, busy
 
 export function KioskBar({ game, tools, stock }: { game: GameSnapshot, tools: ReactNode, stock: () => void }) {
   const [settings, show] = useState(false)
-  const amount = money(game.cashBalance)
+  const evening = game.phase === 'evening'
+  const network = evening ? game.second : undefined
+  const amount = money(game.cashBalance + (network?.cashBalance ?? 0))
   return <header className={k.bar}>
-    <button className={k.point} onClick={stock}><Icon name="kiosk" />Ларёк
+    <button className={k.point} data-shop={game.isStore} onClick={stock}><Icon name="kiosk" />
+      {network ? 'Сеть' : game.isStore ? 'Магазин № ' + (game.storeId === SECOND ? 2 : 1) : 'Ларёк'}
       <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 7l7 7 7-7" /></svg>
     </button>
-    <span data-long={game.day > 9}><Icon name="sun" />День {game.day} · {game.phase === 'morning' ? 'Утро' : game.isPaused ? 'Пауза' : 'Торговля'}</span>
+    <span data-long={game.day > 9}>{evening ? '☾' : <Icon name="sun" />} День {game.day} · {evening ? 'Вечер' : game.phase === 'morning' ? 'Утро' : game.isPaused ? 'Пауза' : 'Торговля'}</span>
     <strong data-long={amount.length > 10}><Icon name="coin" />{amount}</strong>
     <button className={k.gear} aria-label="Настройки" onClick={() => show(true)}>
       <svg aria-hidden="true" viewBox="0 0 24 24">

@@ -9,10 +9,11 @@ import { JournalLink } from '../journal/Journal'
 import { History, Popup } from './Trading'
 import { Comparison } from './Comparison'
 import { Transfer } from './Transfer'
+import { StatisticsButton } from './SalesStatistics'
 import { Personal } from './Personal'
 import s from './Finance.module.css'
 
-interface Props extends Pick<Play, 'report' | 'history' | 'command'> {
+export interface FinanceProps extends Pick<Play, 'report' | 'history' | 'command'> {
   game: GameSnapshot
   disabled: boolean
 }
@@ -130,9 +131,10 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
   </>
 }
 
-export function Finance({ game, disabled, report, history, command, nextMorning }: Props & { nextMorning?: ReactNode }) {
+export function Finance({ game, disabled, report, history, command }: FinanceProps) {
   const today = game.day
-  const [comparison, compare] = useState(!!game.second && game.day >= game.second.activationDay && game.phase === 'evening')
+  const [comparison, compare] = useState(false)
+  const [expenses, detail] = useState(false)
   const [period, choose] = useState('today')
   const [from, setFrom] = useState('1')
   const [to, setTo] = useState(String(today))
@@ -153,7 +155,6 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
   const r = data
   const charge = game.dailyMaintenance * (game.second && game.day >= game.second.activationDay ? 2 : 1)
   const live = r?.end === today && game.phase !== 'evening'
-  const evening = !comparison && game.phase === 'evening'
   const breakdown = r && r.start === start && r.end === end && <div className={s.breakdown}>
     <Line label="Выручка" link={{ ...bounds, view: 'sales' }}>{money(r.revenue)}</Line>
     <Line label="Себестоимость продаж" link={{ ...bounds, view: 'sales' }}>{money(r.costOfGoodsSold)}</Line>
@@ -162,10 +163,16 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
     <Line label="Выведено за период" link={{ ...bounds, view: 'withdrawals' }}>{money(r.withdrawn)}</Line>
     <button className={s.wide} onClick={() => show('more')}>Все расчёты →</button>
   </div>
-  return <section className={s.finance} data-evening={evening}>
+  return <section className={s.finance}>
+    <nav className={s.tabs} aria-label="Разделы финансов">
+      <button aria-pressed={!expenses && !comparison} onClick={() => { detail(false); compare(false) }}>Сводка</button>
+      <button aria-pressed={expenses} onClick={() => { detail(true); compare(false) }}>Расходы</button>
+      <button disabled={!r || r.start !== start || r.end !== end} onClick={() => show('personal')}>Личные деньги</button>
+      <JournalLink {...bounds}>Журнал</JournalLink>
+    </nav>
     <div>
       <div className={s.line}>
-        <JournalLink start={start} end={end}>Журнал →</JournalLink>
+        <StatisticsButton game={game} />
         <select aria-label="Период отчёта" value={period} onChange={e => {
           const p = e.target.value
           choose(p)
@@ -193,7 +200,7 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
         <button>Применить</button>
       </form>}
       {game.second && <div className={s.networkTools}>
-        <button onClick={() => compare(!comparison)}>{comparison ? 'К отчёту сети' : 'Сравнить магазины'}</button>
+        <button onClick={() => { detail(false); compare(!comparison) }}>{comparison ? 'К отчёту сети' : 'Сравнить магазины'}</button>
         <Transfer game={game} disabled={disabled || data?.verified === false} command={command} />
         <JournalLink start={start} end={end} view="transfers">Переводы →</JournalLink>
       </div>}
@@ -209,22 +216,36 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
               <p>Тариф {game.isStore ? '700' : '250'} ₽ · погашено прежнего долга {money(r.paid)} · осталось {money(r.closing.debt)}</p>}
             Льготных дней осталось · {game.recovery?.grace ?? 0}
           </section>}
-        {comparison && r.stores ? <Comparison data={r} /> : <>
+        {expenses ? <>
+          <h3>Содержание · {money(r.accrued)}</h3>
+          <Line label="Аренда">{money(r.expenses.rent)}</Line>
+          <Line label="Коммунальные платежи">{money(r.expenses.utilities)}</Line>
+          <Line label="Обслуживание">{money(r.expenses.service)}</Line>
+          <Line label="Оплачено с долгом" link={{ ...bounds, view: 'expenses' }}>{money(r.paid)}</Line>
+          <Line label="Долг на конец">{money(r.closing.debt)}</Line>
+          <h3>Движение денег</h3>
+          <Line label="Закупки" link={{ ...bounds, view: 'purchases' }}>{money(r.purchases)}</Line>
+          <Line label="Поставщику за партию" link={{ ...bounds, types: ['supplier_payment'] }}>{money(r.supplierPayments)}</Line>
+          <Line label="Вложения" link={{ ...bounds, view: 'development' }}>{money(r.invested)}</Line>
+          <Line label="Личные деньги" link={{ ...bounds, view: 'withdrawals' }}>{money(r.withdrawn)}</Line>
+          <p>В прибыли учтена себестоимость проданных товаров. Закупки меняют кассу и запас.</p>
+          <button className={s.wide} onClick={() => show('more')}>Все расчёты →</button>
+        </> : comparison && r.stores ? <Comparison data={r} /> : <>
         <div className={s.hero} data-loss={r.operatingProfit < 0}>
           {r.operatingProfit < 0 ? 'Операционный убыток' : 'Операционная прибыль'}
           <strong>{money(r.operatingProfit)}</strong>
         </div>
-        {nextMorning && <div className={s.nextMorning}>{nextMorning}</div>}
         {live && <p>{charge === 0 ? 'Сегодня действует льготное содержание.' :
           'Вечером будет начислено ' + money(charge) + '. Сегодня покрыто ' +
           percent(game.grossProfit, charge) + '. ' + (game.grossProfit < charge ?
             'Не хватает ' + money(charge - game.grossProfit) :
             'После содержания ' + money(game.grossProfit - charge))}</p>}
-        {!evening && breakdown}
+        {breakdown}
         </>}
       </>}
     </div>
-    {!comparison && r && r.start === start && r.end === end && <section className={s.end} aria-label="На конец периода">
+    {r && r.start === start && r.end === end && <section className={s.end} aria-label="На конец периода">
+      {!comparison && !expenses && <>
       <h3>На конец периода</h3>
       <Line label={game.second && end >= game.second.activationDay - 1 ? 'Кассы сети' :
         game.storeOpeningDay && game.storeOpeningDay <= end ? 'Касса магазина' : 'Касса ларька'} link={{ ...bounds, view: 'finance' }}>{money(r.closing.cash)}</Line>
@@ -233,19 +254,17 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
       <Line label="Личный баланс" link={{ start: 1, end, view: 'withdrawals' }}>{money(r.closing.personal)}</Line>
       <small>{r.verified === null ? 'Восстановлено по истории' :
         r.verified ? 'Баланс сходится с журналом' : 'Расхождение с журналом'}</small>
-      <button className={s.wide} onClick={() => show('personal')}>Личные деньги
-        {game.phase === 'evening' ? ' · доступно сейчас ' + money(game.withdrawalLimit) : ' · просмотр'} →</button>
+      </>}
       {mode === 'more' && <Popup title="Все расчёты" close={() => show(null)}>
         <div className={s.finance}><p>{game.second && end >= game.second.activationDay - 1 ? 'Сеть' : 'Точка № 1'} · Дни {r.start}–{r.end}</p><Calculations data={r} history={history} /></div>
       </Popup>}
       {mode === 'personal' && <Personal game={game} disabled={disabled || r.verified === false}
         command={command} history={history} withdrawals={r.withdrawals} close={() => show(null)} />}
     </section>}
-    {evening && breakdown}
   </section>
 }
 
-export function FinanceButton({ icon, ...props }: Props & { icon?: ReactNode }) {
+export function FinanceButton({ icon, ...props }: FinanceProps & { icon?: ReactNode }) {
   const [open, show] = useState(false)
   return <>
     <button className={s.access} onClick={() => show(true)}>{icon}Финансы</button>

@@ -3,7 +3,7 @@ import type { GameSnapshot } from '@contracts/economy'
 import { readAmount } from '@shared/finance'
 import { transferWindow } from '@shared/network'
 import { JournalLink } from '../journal/Journal'
-import { Popup } from './Trading'
+import { Popup } from './Popup'
 import { money, type Play } from './play'
 import s from './NetworkFinance.module.css'
 

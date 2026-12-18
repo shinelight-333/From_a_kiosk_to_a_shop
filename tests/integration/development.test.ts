@@ -289,6 +289,21 @@ it('Р3. П128, П131. В истории ларька шесть товаров,
   expect(statistics(game).every(row => !row.soldQuantity && !row.shortageQuantity)).toBe(true)
 })
 
+it('Р6. Статистика периода объединяет дни ларька и магазина без повторного учёта', () => {
+  const game = store([])
+  tradeDay(game)
+  const day = game.snapshot().day
+  const rows = Array.from({ length: day }, (_, index) => statistics(game, index + 1)).flat()
+  const combined = game.journal({ name: 'sales_statistics', storeId: FIRST, day, start: 1 })
+  const expected = statistics(game).map(({ productId }) => {
+    const matches = rows.filter(r => r.productId === productId)
+    return { productId, soldQuantity: matches.reduce((n, r) => n + r.soldQuantity, 0),
+      shortageQuantity: matches.reduce((n, r) => n + r.shortageQuantity, 0) }
+  })
+  expect(combined).toEqual({ rows: expected })
+  expect(expected).toHaveLength(10)
+})
+
 it('20.1. Автопоставка между двумя продажами не увеличивает спрос при фиксированной цели', () => {
   const game = sameTimeShop()
   const before = game.snapshot()

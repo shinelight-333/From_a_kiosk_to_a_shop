@@ -54,7 +54,7 @@ export interface Selection extends Period {
 
 export type JournalRequest =
   | { name: 'simulation_report', simulationId: string, through: number }
-  | { name: 'sales_statistics', storeId: string, day: number }
+  | { name: 'sales_statistics', storeId: string, day: number, start?: number }
   | { name: 'journal_page', filter: Selection, before: number, limit: number }
   | { name: 'journal_totals', filter: Selection, before: number }
   | { name: 'journal_card', id: string, through: number }

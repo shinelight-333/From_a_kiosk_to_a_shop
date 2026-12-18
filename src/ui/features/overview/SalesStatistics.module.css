@@ -16,3 +16,9 @@
   .table { font-size: .85rem; }
   .table th, .table td { overflow-wrap: anywhere; }
 }
+
+.range { display:flex; flex-wrap:wrap; gap:.3rem; margin-top:.8rem }
+.range button { padding:.62em .52em; background:#f2e8cd; color:var(--ink); font-size:.91em; border-radius:.6em }
+.range button[aria-pressed=true] { background:#12513a; color:white }
+.table .product { background:none; color:var(--ink); text-align:left; padding:.3em 0; text-decoration:underline }
+.table .product:hover { color:#9b341c }

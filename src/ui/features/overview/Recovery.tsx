@@ -6,7 +6,7 @@ import type { GameSnapshot } from '@contracts/economy'
 import type { ProductId } from '@shared/product'
 import { readAmount, type PeriodReport } from '@shared/finance'
 import { money, type Play } from './play'
-import { Popup } from './Trading'
+import { Popup } from './Popup'
 import s from './Trading.module.css'
 
 interface Props extends Pick<Play, 'command'> {

@@ -236,7 +236,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
         return { report: run && run.id === query.simulationId && run.lastConfirmedSequence === query.through &&
           run.status !== 'running' ? simulationReport(current, history, run) : null }
       case 'sales_statistics': return salesStatistics(current, query, history.flatMap(entry =>
-        entry.day === query.day && entry.storeId === query.storeId && 'visit' in entry ? [entry.visit] : []))
+        entry.day >= (query.start ?? query.day) && entry.day <= query.day && entry.storeId === query.storeId && 'visit' in entry ? [entry.visit] : []))
       case 'journal_page': return journalPage(history, query.filter, query.before, query.limit)
       case 'journal_totals': return journalTotals(history, query.filter, query.before)
       case 'journal_card': return { card: journalCard(history, query.id, query.through) }

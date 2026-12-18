@@ -274,3 +274,6 @@
     background:url('/art/open.png') right center / 100vw 100%; transform:scaleX(-1);
   }
 }
+
+.extra { font:normal 1.45em/1 "Segoe UI Emoji",sans-serif }
+@media (max-aspect-ratio:1/1) { .bar .point[data-shop=true] { font-size:clamp(12px,3.55vw,24px) } }

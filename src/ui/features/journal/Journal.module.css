@@ -1,6 +1,6 @@
 .sheet {
   width:min(94vw,48rem); max-width:none; max-height:94dvh; padding:0; border:0;
-  color:var(--ink); background:var(--paper); border-radius:1.35rem; overscroll-behavior:contain;
+  color:var(--ink); background:linear-gradient(120deg,#fffaed,#fff4db); border-radius:1.35rem; overscroll-behavior:contain;
   font-size:1rem; line-height:1.38; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
 }
 .sheet[data-wide=true] { width:min(96vw,80rem); height:94dvh }

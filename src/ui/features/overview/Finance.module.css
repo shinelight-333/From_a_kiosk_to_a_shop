@@ -5,7 +5,6 @@
 .finance h3 { margin:.85rem 0 .45rem }
 .hero,.preview { border-radius:1rem; padding:1rem 1.2rem; background:#deefdf; margin:.6rem 0 }
 .hero strong { display:block; font-size:1.9em; margin-top:.3rem }
-.nextMorning button { width:100%; margin:.25rem 0 .65rem; font-size:1.08em }
 .hero[data-loss=true],.finance [role=alert] { color:#8c2b11; background:#ffeddc }
 .finance [role=alert] { padding:.85rem; border-radius:.8rem }
 .finance>button,.finance button.wide,.finance .flex>button,.finance details button,.finance select,.finance input,.access { background:#e9f1e5; color:var(--ink); border:0; padding:.78rem; font:inherit; font-weight:650; border-radius:.8rem; cursor:pointer }
@@ -35,25 +34,13 @@
   .access { font-size:.83rem; padding:.7rem .45rem }
   .finance .flex button { font-size:.85rem }
 }
-.finance[data-evening=true] { padding:.55rem 0 }
-.finance button.metric,.finance details button.metric { color:var(--ink); background:transparent; padding:0; border:0; border-radius:0; font:inherit; text-align:left }
-.finance button.metric:hover { text-decoration:underline; color:#176040 }
-.finance dialog { color:var(--ink) }
-@media(min-width:47.01rem) {
-  .finance[data-evening=true] { display:grid; grid-template-columns:1.55fr 1fr; grid-template-rows:auto 1fr; column-gap:4vw; padding:1.2rem 0; align-items:start }
-  .finance[data-evening=true] > .end { grid-area:1 / 2 / span 2; background:#eff3ea; padding:1rem 1.6rem 1.6rem; border-radius:1.4rem }
-  .finance[data-evening=true] .line { padding:.72rem 0 }
-  .finance[data-evening=true] .hero { padding:1.3rem 1.6rem }
-  .finance[data-evening=true] .wide { padding:1rem }
-}
-@media(max-width:47rem) {
-  .finance[data-evening=true] .line { padding:.27rem 0 }
-  .finance[data-evening=true] .hero { margin:.4rem 0 }
-  .finance[data-evening=true] > .end > h3 { display:none }
-  .finance[data-evening=true] > .breakdown { margin-top:.85rem; padding-top:.5rem; border-top:1px solid var(--line) }
-}
 .networkTools { display:flex; align-items:center; gap:.4rem; margin:.5rem 0; flex-wrap:wrap }
 .networkTools>button { flex:1 1 9rem; font-size:.9rem; background:#e4efe2; color:var(--ink); padding:.75rem; border-radius:.85rem }
 .networkTools>button:hover { background:#cee5cd; color:var(--ink) }
 .networkTools>button:first-child { color:white; background:var(--ink) }
 dialog:has(> .finance .networkTools) { width:min(96vw,76rem) }
+
+.tabs { display:grid; grid-template-columns:1fr 1fr 1.4fr 1fr; gap:2px; margin:.8em 0; padding:3px; border:1px solid #e1ca9f; border-radius:.8rem; background:#fff4db }
+.finance .tabs button { background:none; color:var(--ink); font-size:.87em; padding:.65em .1em; border-radius:.65rem; line-height:1.15; text-align:center; text-decoration:none }
+.finance .tabs button:hover, .finance .tabs button[aria-pressed=true] { background:#ffda80 }
+@media(max-width:420px) { .finance .tabs button { font-size:.8em } .finance select { max-width:50% } }

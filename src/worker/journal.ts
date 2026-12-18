@@ -8,8 +8,17 @@ import type { JournalRequest, JournalRow } from '@shared/journal'
 export async function readJournal(db: Parameters<typeof readBlock>[0], day: Day,
   query: Exclude<JournalRequest, { name: 'audit_period' | 'simulation_report' }>) {
   if (query.name === 'sales_statistics') {
-    const visits = await readVisits(db, day.gameId, query.storeId, query.day)
-    return salesStatistics(day, query, visits)
+    const result = salesStatistics(day, query, [])
+    // Читаем длинные периоды частями, не удерживая в памяти весь архив визитов.
+    for (let start = query.start ?? query.day; start <= query.day; start += 30) {
+      const visits = await readVisits(db, day.gameId, query.storeId, start, Math.min(start + 29, query.day))
+      const part = salesStatistics(day, query, visits)
+      part.rows.forEach((row, i) => {
+        result.rows[i]!.soldQuantity += row.soldQuantity
+        result.rows[i]!.shortageQuantity += row.shortageQuantity
+      })
+    }
+    return result
   }
   if (query.name === 'journal_card') {
     const group = await readGroup(db, day.gameId, normalize(query.id))

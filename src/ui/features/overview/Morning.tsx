@@ -7,7 +7,8 @@ import type { ProductId } from '@shared/product'
 import type { CartItem } from '@shared/economy'
 import { departments } from '@shared/hall'
 import { SECOND } from '@shared/network'
-import { Development } from '../development/Development'
+import { Store } from './Store'
+import s from './Store.module.css'
 import { Welcome } from '../development/Welcome'
 import { Rules } from '../automation/Rules'
 import { Catalog } from './Catalog'
@@ -31,29 +32,20 @@ const icons: Partial<Record<ProductId, string>> = {
   eggs: 'M20 14c0 11-16 11-16 0C4 8 8 2 12 2s8 6 8 12Z',
 }
 
-function Goal({ stocked }: { stocked: number }) {
-  return (
-    <div className={styles.goal}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M3 22V2h10v10H3m10-7h8v10H11v-3" />
-      </svg>
-      <strong>Цель — первая продажа</strong>
-      <span>{stocked ? 'Начните торговлю' : 'Пополните полки'}</span>
-    </div>
-  )
-}
-
 interface Props extends Pick<Play, 'Scene' | 'command'> {
   snapshot: GameSnapshot
   controls: ReactNode
   disabled: boolean
   demo: () => void
-  kiosk?: false | { finance: ReactNode, alerts: ReactNode, goal: ReactNode }
+  kiosk?: { finance: ReactNode, alerts: ReactNode, goal: ReactNode }
   network?: {
     business: GameSnapshot
     section: 'hall' | 'buy' | 'prices'
     change: (section: 'hall' | 'buy' | 'prices') => void
+    initialItem: number
     navigation: ReactNode
+    tools: ReactNode
+    finance: ReactNode
     neighbor: ReactNode
     greeted: boolean
     dismiss: () => void
@@ -94,11 +86,11 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
     setNotice('')
     skipDelivery(snapshot.storeId)
     if (network) network.change(pricing ? 'prices' : 'buy')
-    else show({ index, pricing })
+    show({ index, pricing })
   }
   if (inCatalog) return <>
     {network?.navigation}
-    <Catalog game={snapshot} focus={catalog?.index ?? -1} pricing={catalog?.pricing ?? network?.section === 'prices'}
+    <Catalog game={snapshot} focus={catalog?.index ?? network?.initialItem ?? -1} pricing={catalog?.pricing ?? network?.section === 'prices'}
       close={() => { show(undefined); network?.change('hall') }} delivered={delivered} command={command}
       onPricing={value => network?.change(value ? 'prices' : 'buy')} disabled={disabled} />
   </>
@@ -110,11 +102,9 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
       else showInventory(true)
     }}
     {...run} />
-  const skip = run && <button className={styles.skip} onClick={() => skipDelivery(snapshot.storeId)}>Пропустить показ</button>
   const shelves = <>
     <div className={styles.heading}>
       <h2>На полках</h2>
-      {isStore && <button className={styles.demo} onClick={() => inspect(-1)}>Отделы</button>}
       <span>{stocked} из {stock.length} видов</span>
     </div>
     <ul className={styles.stock}>
@@ -130,7 +120,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
     </ul>
     {snapshot.recovery && <small>Свой запас + под реализацию</small>}
   </>
-  if (kiosk) {
+  if (kiosk && !isStore) {
     const low = stock.find(item => quantity(item) > 0 && quantity(item) < 5)
     const supply = () => open()
     return <main className={k.day}>
@@ -179,61 +169,50 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
       </Popup>}
     </main>
   }
-  return (
-    <>
-      {!network && <header className={styles.top}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 7h18v15H3ZM7 7V5a5 5 0 0 1 10 0v2m-2 0v15" />
-        </svg>
-        <h1>{snapshot.second ? (selected ? 'Магазин № 2' : 'Магазин № 1') : isStore ? 'Магазин' : 'Ларёк'}</h1>
-        {isStore &&
-          <Development game={snapshot} disabled={disabled} command={command} Scene={Scene} />}
-        <span className={styles.section}>Обзор</span>
-        <span className={styles.day}>День {day} · Утро</span>
-      </header>}
-      {network?.navigation}
-      {controls}
-      {department !== undefined && <Popup title="Отделы" close={() => inspect(undefined)}>
-        <Departments game={snapshot} history={[]} focus={department}
-          configure={id => { inspect(undefined); configure(id) }} />
-      </Popup>}
-      {welcome && <Welcome game={snapshot} command={command} disabled={disabled}
-        rules={() => { dismiss(); greet(false); configure('list') }}
-        close={() => { dismiss(); greet(false) }} catalog={() => { dismiss(); greet(false); open() }} />}
-      {isStore && rules && <Rules game={network?.business ?? snapshot} initialStoreId={snapshot.storeId} command={command} disabled={disabled}
-        initial={rules} close={() => configure(undefined)} arrival={run && <>{hall}{skip}</>} />}
-      <main className={styles.screen} data-store={isStore} data-network={!!network}>
-        <section className={styles.scene} aria-label={isStore ? 'Магазин до открытия' : 'Ларёк до открытия'}>
-          <div className={styles.caption}><span>Моя точка / {selected ? '02' : '01'}</span>До открытия</div>
-          <div className={styles.art}>
-            {(!rules || !run) && hall}
-          </div>
-          <Goal stocked={stocked} />
-          {!rules && skip}
-        </section>
-        <section className={styles.panel} aria-label={isStore ? 'Состояние магазина' : 'Состояние ларька'}>
-          <div className={styles.cash}>
-            <div>{isStore ? 'Касса магазина' : 'Касса ларька'}<strong>{money(cashBalance)}</strong></div>
-            <div>Содержание<strong>{money(dailyMaintenance)} / день</strong></div>
-          </div>
-          <Goal stocked={stocked} />
-          {notice && <small role="status">{notice}</small>}
-
-          <div className={styles.buttons}>
-            <button className={stocked ? styles.secondary : styles.action} disabled={disabled} onClick={() => open()}>
-              Закупить товары
-            </button>
-            <button className={styles.secondary} disabled={disabled} onClick={() => open(-1, true)}>Цены</button>
-            {isStore && <button className={styles.secondary} disabled={disabled}
-              onClick={() => configure('list')}>Автозакупки</button>}
-          </div>
-          {(stocked > 0 || snapshot.second) && <button className={styles.action} disabled={disabled} onClick={() =>
-            command({ name: 'start_trading' })}>{snapshot.second ? 'Начать торговлю в сети' : 'Начать торговлю'} <span aria-hidden="true">→</span></button>}
+  const browse = () => inspect(-1)
+  return <main className={k.day + ' ' + s.shop}>
+    <KioskBar game={snapshot} stock={browse} tools={<>
+      {network ? network.tools : controls}
+      <button onClick={() => open()}>Закупить товары</button>
+      <button onClick={() => open(-1, true)}>Цены</button>
+    </>} />
+    <Store focus={department} inspect={inspect} panel={department !== undefined ?
+      <Departments key={department} game={snapshot} history={[]} focus={department} close={() => inspect(undefined)}
+        morning={{ command, disabled, buy: id => open(stock.findIndex(item => item.id === id)) }}
+        configure={configure} /> :
+      <section className={s.panel}>
+        <header><Icon name="box" /><h2>На полках · {stocked} из 10</h2></header>
+        <div className={s.items}>
+          {departments.map(({ title, ids }, i) => <button key={title} className={s.category} onClick={() => inspect(i)}>
+            <Icon name={ids[0]} />{title}
+            <span>{ids.map(id => quantity(stock.find(item => item.id === id)!)).join(' / ')} шт. ›</span>
+          </button>)}
+          <small>Содержание · {money(dailyMaintenance)} в день</small>
           {network?.neighbor}
-          {isStore && !rules && <Notices />}
-          {shelves}
-        </section>
-      </main>
-    </>
-  )
+        </div>
+        <button className={s.buy} onClick={() => open()} disabled={disabled}><Icon name="buy" />{stocked || network ? 'Закупить товары' : 'Выбрать товары'}</button>
+      </section>}>
+      {hall}
+    </Store>
+    <div className={s.status}>
+      {network ? network.navigation : kiosk?.goal}
+      {network ? controls : kiosk?.alerts}
+      {notice && <button role="status" onClick={() => setNotice('')}>{notice} ×</button>}
+      {run && <button onClick={() => skipDelivery(snapshot.storeId)}>Пропустить показ</button>}
+      {!rules && <Notices />}
+    </div>
+    <footer className={k.morning + ' ' + s.dock}>
+      <button onClick={browse}><Icon name="box" />Отделы</button>
+      <button disabled={disabled} onClick={() => configure('list')}><Icon name="auto" />Автозакупки</button>
+      {network?.finance ?? kiosk?.finance}
+      <button className={k.primary} disabled={disabled} onClick={() => stocked || network ? command({ name: 'start_trading' }) : open()}>
+        <span aria-hidden="true">▶</span>{network ? 'Начать торговлю в сети' : stocked ? 'Начать торговлю' : 'Закупить товары'}
+      </button>
+    </footer>
+    {welcome && <Welcome game={snapshot} command={command} disabled={disabled}
+      rules={() => { dismiss(); greet(false); configure('list') }}
+      close={() => { dismiss(); greet(false) }} catalog={() => { dismiss(); greet(false); open() }} />}
+    {rules && <Rules game={network?.business ?? snapshot} initialStoreId={snapshot.storeId} command={command} disabled={disabled}
+      initial={rules} close={() => configure(undefined)} />}
+  </main>
 }

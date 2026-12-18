@@ -125,22 +125,6 @@ button.last:enabled:hover { background:#fafff3 }
 .browsing button { background:#edf2e8; color:var(--ink); text-align:left; font-size:.9rem; padding:.7rem }
 .browsing button:hover { background:#dbe9d8 }
 .root[data-store=true] .actions button { display:block; padding:.8rem .35rem }
-.popup[open]:has(.departments) { display:flex; flex-direction:column; max-height:94svh }
-.departments { overflow-y:auto; overscroll-behavior:contain }
-.departments h3 { margin:.9rem 0 .45rem }
-.departments button {
-  display:grid; width:100%; align-items:center; grid-template-columns:1fr 1.6fr auto;
-  text-align:left; gap:.4rem; margin:.25rem 0; padding:.7rem; border-radius:.75rem;
-  background:#edf3e9; color:var(--ink)
-}
-.departments button span { font-size:.85em; font-weight:500 }
-.departments button:hover { background:#dbe8d6 }
-.departments .product button { display:block; margin-top:.65rem; text-align:center }
-.departments button[aria-pressed=true] { background:var(--ink); color:white }
-.product { background:#ffedd6; padding:.9rem; border-radius:1rem; margin-top:.8rem }
-.product h3,.product p { margin:0 0 .35rem }
-.product .line { min-height:2rem; padding:.35rem 0; border-color:#ebd5b9 }
-.product small { display:block; margin-top:.5rem }
 @media (max-width:54rem) {
   .root[data-store=true] .grid { gap:.4rem; padding:.5rem .65rem }
   .root[data-store=true] .scene { min-height:min(70vw,23rem) }
@@ -152,7 +136,6 @@ button.last:enabled:hover { background:#fafff3 }
   .root[data-store=true] .controls button { padding:.72rem .25rem }
   .lanes { gap:.4rem }
   .browsing { display:none }
-  .departments button { font-size:.9rem; padding:.65rem .45rem; grid-template-columns:1fr 1.25fr auto }
 }
 .root[data-network] .scene {
   display:grid;

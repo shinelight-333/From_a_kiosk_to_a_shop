@@ -5,7 +5,8 @@ import { CheckHistory, Notices } from '../automation/Notices'
 import { PausedRules } from '../automation/Rules'
 import { StatisticsButton } from '../overview/SalesStatistics'
 import { RecoveryPanel } from '../overview/Recovery'
-import { Finance, FinanceButton } from '../overview/Finance'
+import { Evening } from '../overview/Evening'
+import { FinanceButton } from '../overview/Finance'
 import { Development } from '../development/Development'
 import { NetworkPlay } from '../overview/NetworkPlay'
 import { StartScreen, Icon } from '../overview/Kiosk'
@@ -211,36 +212,26 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     {access}<JournalLink start={game.day}>Журнал →</JournalLink>{journal}
   </>, restart)
   const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
-    Scene={Scene} disabled={busy || readOnly} remember={send} tools={<>{access}{simulation}{saveButton}</>}
+    Scene={Scene} disabled={busy || readOnly} remember={send} finance={<FinanceButton {...finance} icon={<Icon name="cash" />} />} tools={<>{access}{simulation}{saveButton}</>}
     controls={<>{quota}{aid}</>} />
   if (network && (game.phase === 'morning' ||
     (game.phase === 'trading' && (!view.street.restored || page === 'inspect')))) return network
   if (game.phase === 'morning' && page === 'hall') return <Hall Scene={Scene} back={() => setPage('game')} />
   if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
     disabled={busy || readOnly} demo={() => setPage('hall')}
-    kiosk={!game.isStore && {
+    kiosk={{
       finance: <FinanceButton {...finance} icon={<Icon name="cash" />} />,
       alerts: <>{quota}{aid}</>,
       goal: development,
     }}
-    controls={game.isStore ? <>
-    <div className={s.strip}>
-      {quota}{access}{journal}<StatisticsButton game={game} />{simulation}{saveButton}
-    </div>{aid}</> : <>{journal}<StatisticsButton game={game} />{simulation}{saveButton}</>} />
+    controls={<>{journal}<StatisticsButton game={game} />{simulation}{saveButton}</>} />
 
   if (game.phase === 'evening') {
     const nextMorning = <button disabled={busy || readOnly}
       onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>
-    const single = !game.second && !game.bankrupt
-    return layout('Итоги дня', <>
-      {aid}
-      <StatisticsButton game={game} />
-      {!!game.automationRules?.length && <><Notices /><CheckHistory /></>}
-      {network}{network && <h2>Финансы сети</h2>}
-      <Finance {...finance} nextMorning={single && nextMorning} />
-      <div className={s.today}><span>Сегодня · Обработано визитов</span>
-        <b>{view.processed} из {view.total}</b><span>Сохранено в {time}</span></div>
-    </>, null, game.bankrupt ? restart : !single && nextMorning, <>{journal}{simulation}</>)
+    return <Evening {...finance} development={development} network={network}
+      tools={<>{journal}{simulation}{saveButton}</>} next={game.bankrupt ? restart : nextMorning}
+      notices={<>{quota}{aid}{!!game.automationRules?.length && <><Notices /><CheckHistory /></>}</>} />
   }
 
   if (!view.street.restored || page === 'inspect') return <Trading history={history} Scene={Scene} command={command}

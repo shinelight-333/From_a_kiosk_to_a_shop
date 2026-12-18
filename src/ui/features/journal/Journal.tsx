@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { views, type JournalRow, type Period, type ReadJournal, type Selection, type Totals } from '@shared/journal'
 import type { GameSnapshot } from '@contracts/economy'
 import type { SimulationState } from '@shared/economy'
@@ -135,6 +135,19 @@ function Journal({ game, initial, read, close }: {
   const [expanded, toggle] = useState(false)
   const [limit, size] = useState(50)
   const [id, open] = useState('')
+  const list = useRef<HTMLDivElement>(null)
+  const position = useRef<number | undefined>(undefined)
+  function inspect(record: string) {
+    position.current = list.current?.closest('dialog')?.scrollTop
+    open(record)
+  }
+  useLayoutEffect(() => {
+    const sheet = list.current?.closest('dialog')
+    if (!id && sheet && position.current !== undefined) {
+      sheet.scrollTop = position.current
+      position.current = undefined
+    }
+  }, [id])
   const [audit, verify] = useState<Period>()
   const [notice, explain] = useState('')
   const [revision, resetPage] = useState(0)
@@ -163,7 +176,7 @@ function Journal({ game, initial, read, close }: {
     patch({ text })
   }
   return <Sheet title={initial.view === 'adaptation' && filter.view === 'adaptation' ? 'История пересчётов' : 'Журнал'} close={close} wide>
-    <div className={s.body}>
+    <div className={s.body} ref={list}>
       <div className={s.line}>
         <b>{filter.storeId ? (filter.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') :
           game.second && game.second.activationDay - 1 <= filter.end ? 'Сеть' :
@@ -208,7 +221,7 @@ function Journal({ game, initial, read, close }: {
       </div>
       {!filter.firstSequence && filter.through < game.lastEventSequence && <p className={s.highlight} role="status">
         Есть новые записи. Нажмите «Обновить», чтобы включить их в итоги.</p>}
-      <Pages key={key + limit} read={read} filter={filter} limit={limit} open={open} />
+      <Pages key={key + limit} read={read} filter={filter} limit={limit} open={inspect} />
       {id && <Card id={id} through={filter.through} read={read} close={() => open('')} />}
       {audit && <Balance period={audit} read={read} close={() => verify(undefined)} records={() => {
         apply({ ...selection(game), ...audit })

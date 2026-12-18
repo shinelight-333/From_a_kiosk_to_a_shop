@@ -84,16 +84,16 @@ function build(app: Application, latest: () => SceneProps) {
   const parcelTexture = picture(56,48,parcel)
   const crates = [0,1,2].map(() => stage.addChild(new Sprite(parcelTexture)))
   const truck = stage.addChild(new Sprite(warehouse))
-  const highlight = picture(158,49,c => {
+  const highlight = picture(138,66,c => {
     c.beginPath()
-    c.roundRect(2,2,154,45,10)
+    c.roundRect(2,2,134,62,10)
     c.strokeStyle = '#ffdb69'
     c.lineWidth = 4
     c.stroke()
   })
   const markers = departments.flatMap((department, index) => department.ids.map((id, row) => {
     const sprite = stage.addChild(new Sprite(highlight))
-    sprite.position.set(48 + index * 172,124 + row * 50)
+    sprite.position.set(104 + index * 149,145 + row * 78)
     return { id, sprite }
   }))
   stage.once('destroyed', () => {
@@ -103,7 +103,7 @@ function build(app: Application, latest: () => SceneProps) {
   truck.visible = false
   for (let i=0;i<5;i++) {
     const zone = stage.addChild(new Container())
-    zone.hitArea = new Rectangle(45+i*172,73,164,168)
+    zone.hitArea = new Rectangle(99+i*149,104,148,194)
     zone.eventMode = 'static'
     zone.cursor = 'pointer'
     zone.on('pointertap',() => latest().onShelf(i))
@@ -150,7 +150,7 @@ function build(app: Application, latest: () => SceneProps) {
       }
       return person
     }
-    const shelfX = (index: number) => 127 + 172 * index
+    const shelfX = (index: number) => 173 + 149 * index
     const departmentX = (g: Customer) => shelfX(g.route?.departments.at(-1) ??
       departments.findIndex(dept => dept.ids.some(id => id === g.requests[0]?.productId)))
     for (const guest of state.browsing ?? []) {
@@ -158,16 +158,16 @@ function build(app: Application, latest: () => SceneProps) {
       const start = route?.entrance ?? guest.arrives - 6000
       const progress = clamp((t - start) / Math.max(1, guest.arrives - start))
       const stops = route?.departments ?? [departments.findIndex(d => d.ids.some(id => id === guest.requests[0]?.productId))]
-      // От входа через левый проход, затем от отдела к отделу с остановками у полок.
+      // Покупатели идут по проходу перед прилавками и останавливаются напротив отделов.
       const aisle = clamp((progress - .27) / .73) * stops.length
       const index = Math.min(stops.length - 1, Math.floor(aisle))
-      const from = index ? shelfX(stops[index - 1]!) : 40
+      const from = index ? shelfX(stops[index - 1]!) : 83
       const to = shelfX(stops[index]!)
       const move = clamp((aisle - index) / .69)
-      const x = progress < .27 ? 125 - 85 * clamp(progress / .09) : from + (to - from) * move
-      const y = 566 - 60 * clamp(progress / .09) - 203 * clamp((progress - .09) / .18)
+      const x = progress < .27 ? 30 + 53 * clamp(progress / .27) : from + (to - from) * move
+      const y = 590 - 42 * clamp(progress / .27) + (guest.number % 3) * 13
       const shopper = show('aisle' + guest.number, guest.number, guest)
-      shopper.pose(x, y, fast ? 0 : t, !fast && move < 1, .6, 0, progress >= .27 && from < to)
+      shopper.pose(x, y, fast ? 0 : t, !fast && move < 1, .65, guest.number % 2 * 65, progress >= .27 && from < to)
       shopper.group.alpha = clamp(progress * 14)
     }
     for (const [lane,guests] of [state.queue,state.secondLane ?? []].entries()) {
@@ -177,10 +177,10 @@ function build(app: Application, latest: () => SceneProps) {
           guests.at(-1)!.arrives
         const slide = fast || !recent || recent<0 || g.arrives>=recent ? 0 : 1-clamp((t-recent)/580)
         const slot = i + slide
-        const target = 215 + lane*442 + slot*82
+        const target = 175 + lane*420 + slot*72
         const origin = departmentX(g)
         const x = target + (origin-target)*(1-progress)
-        const y = 303+(174-slot*16)*progress
+        const y = 548+(g.number % 3)*13 + (slot*9 - 34 - (g.number % 3)*13)*progress
         const person = show('guest'+g.number,g.number,g)
         person.pose(x,y,fast?0:t,progress<1 || slide>0,.71,i%2*51,progress<1 && origin<target)
         person.group.alpha=clamp(progress*6)
@@ -189,10 +189,10 @@ function build(app: Application, latest: () => SceneProps) {
     for (const row of state.departures ?? []) {
       if (!row.route || fast || t < row.time || t >= row.time + 1800) continue
       const progress = (t - row.time) / 1800
-      const start = 215 + row.route.lane * 442
+      const start = 175 + row.route.lane * 420
       const leaving = show('exit' + row.number, row.number, undefined, row.outcome)
       leaving.pose(start + (810 - start) * clamp((progress - .2) / .7),
-        477 + 86 * clamp(progress / .2) + 35 * clamp((progress - .9) / .1), t, true, .64, 0, true)
+        514 + 49 * clamp(progress / .2) + 35 * clamp((progress - .9) / .1), t, true, .64, 0, true)
       leaving.group.alpha = clamp((1 - progress) * 7)
     }
     for (const [key,person] of people) if (!used.has(key)) {
@@ -249,7 +249,7 @@ export default function Scene(props: SceneProps) {
     void init().catch(() => { if (live) setFailed(true) })
     return () => { live=false; if (ready) dispose() }
   },[])
-  return <div ref={node} role="img" aria-label={props.hall ? 'Зал магазина с двумя кассами' : 'Витрина ларька'}>
+  return <div ref={node} style={props.hall ? { background: "url(/art/shop.png) center / 100% 100%" } : undefined} role="img" aria-label={props.hall ? 'Зал магазина с двумя кассами' : 'Витрина ларька'}>
     {failed && <p role="alert">Графика недоступна. Данные и управление остаются на экране.</p>}
   </div>
 }

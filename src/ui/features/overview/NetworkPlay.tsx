@@ -27,6 +27,7 @@ type Props = Omit<Play, 'report'> & {
   disabled: boolean
   controls: ReactNode
   tools: ReactNode
+  finance: ReactNode
 }
 
 function storefront(blue: boolean) {
@@ -44,11 +45,12 @@ function Stat({ label, value }: { label: string, value: ReactNode }) {
   return <div className={s.stat}><span>{label}</span><b>{value}</b></div>
 }
 
-export function NetworkPlay({ view, game, remember, controls, tools, disabled, history, command, Scene }: Props) {
+export function NetworkPlay({ view, game, remember, controls, tools, finance, disabled, history, command, Scene }: Props) {
   const net = view.network!
   const notices = useGame(state => state.feed.notices)
   const [mode, select] = useState(net.mode)
   const [section, change] = useState<Section>('hall')
+  const [initialItem, focusItem] = useState(-1)
   const [panel, show] = useState<Panel>()
   const [ruleScope, configure] = useState<string>()
   const [greeted, dismiss] = useState(false)
@@ -94,20 +96,22 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
   const current = points[index]!
   const neighbor = points[other]!
   const charge = evening ? game.accrued : game.dailyMaintenance * 2
-  function go(id: NetworkMode, next: Section = section) {
+  function go(id: NetworkMode, next: Section = section, item = -1) {
+    focusItem(item)
     show(undefined)
     change(id === 'network' ? 'hall' : next)
     select(id)
     if (view.owner) remember(id)
     window.scrollTo(0, 0)
   }
-  const send: Play['command'] = (action, done) => {
+  const forPoint = (storeId: string): Play['command'] => (action, done) => {
     if (action.name === 'update_purchase_cart' || action.name === 'purchase_products' ||
       action.name === 'set_consignment_price' || action.name === 'set_retail_price' || action.name === 'reset_retail_price') {
-      command({ ...action, storeId: current.id }, done)
+      command({ ...action, storeId }, done)
     } else command(action, done)
   }
 
+  const send = forPoint(current.id)
   const nav = <nav aria-label="Режим просмотра" className={s.nav}>
     {(['network', FIRST, SECOND] as const).map((id, i) => <button key={id}
       aria-pressed={mode === id} onClick={() => go(id)}>{i ? 'Магазин № ' + i : 'Сеть'}</button>)}
@@ -199,7 +203,11 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
     return <Popup title={point.title} close={() => show(undefined)}>
       <div className={s.menu}>
         {page === 'stock' ? <Departments game={point.snapshot} history={point.visits} focus={-1}
-          {...(trading ? { trading: { command, disabled } } : {})} /> : <>
+          {...(trading ? { trading: { command, disabled } } : {})}
+          {...(morning ? { morning: {
+            disabled, buy: (id: GameSnapshot['stock'][number]['id']) => go(point.id, 'buy', point.snapshot.stock.findIndex(row => row.id === id)),
+            command: forPoint(point.id),
+          } } : {})} /> : <>
           {page === 'alerts' && point.alerts.map(alert => <div key={alert.text} data-tone={alert.tone}>
             <strong>{alert.text}</strong><p>{alert.reason}</p>
             {alert.recordId && <JournalLink recordId={alert.recordId}>Расчёт пропуска →</JournalLink>}
@@ -236,11 +244,11 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
     </div>}</> : morning ? overview ? <div className={s.morning}>
       {navigation}{controls}{summary}
     </div> : <Morning key={mode} snapshot={current.snapshot} controls={controls} Scene={Scene}
-      command={send} disabled={disabled} demo={() => {}} network={{ business: game, navigation, neighbor: aside, section, change,
+      command={send} disabled={disabled} demo={() => {}} network={{ business: game, initialItem, navigation: nav, tools, finance, neighbor: aside, section, change,
         greeted, dismiss: () => dismiss(true) }} /> :
       <Trading key={mode} game={current.snapshot} save={tools} Scene={Scene} history={history} disabled={disabled}
         command={command} total={current.total} street={{ ...view.street, ...(index ? net.secondFloor : {}),
-          history: current.visits }} network={{ navigation, neighbor: aside, total: view.total, processed: view.processed,
+          history: current.visits }} network={{ navigation: nav, neighbor: aside, total: view.total, processed: view.processed,
           ...(overview ? { overview: summary } : {}) }} />}
     {panel && sheet(panel)}
     {morning && ruleScope && <Rules game={game} disabled={disabled} command={command} initial="list"

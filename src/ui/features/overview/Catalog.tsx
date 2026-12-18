@@ -5,6 +5,7 @@ import { departments, names, labels, level } from '@shared/hall'
 import type { ProductId } from '@shared/product'
 import { lossCovered, roundedUnitCost } from '@shared/replenishment'
 import { money, type Play } from './play'
+import { JournalLink } from '../journal/Journal'
 import { Price, remaining } from './Recovery'
 import s from './Catalog.module.css'
 
@@ -23,7 +24,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
 }) {
   const [prices, setPrices] = useState(pricing)
   const [checking, review] = useState(false)
-  const [filters, setFilters] = useState(initial)
+  const [filters, setFilters] = useState({ ...initial, search: game.stock[focus]?.name ?? '' })
   const [restore, remember] = useState<typeof initial>()
   const [drafts, setDrafts] = useState<Drafts>(() => Object.fromEntries(game.cart.map(i =>
     [i.productId, { value: String(i.quantity), supplier: i.supplierId }])))
@@ -126,8 +127,11 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
           <button onClick={() => setFilters(initial)}>Сбросить</button>
         </div>
         <div className={s.tools}>
-          <button aria-pressed={!filters.orderOnly} onClick={() => patch({ orderOnly: false })}>Все товары</button>
-          <button aria-pressed={filters.orderOnly} onClick={() => patch({ orderOnly: true })}>В заказе · {cart.length}</button>
+          <button aria-pressed={!filters.orderOnly} onClick={() => setFilters(initial)}>Все товары</button>
+          {!prices && <>
+            <button aria-pressed={filters.orderOnly} onClick={() => setFilters({ ...initial, orderOnly: true })}>Корзина · {cart.length}</button>
+            <JournalLink view="purchases" storeId={game.storeId}>История</JournalLink>
+          </>}
           <select aria-label="Категория" value={filters.category} onChange={e => patch({ category: e.target.value })}>
             <option value="">Все категории</option>{groups.map(d => <option key={d.title}>{d.title}</option>)}
           </select>
@@ -171,6 +175,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
                   onClick={() => edit(n > 0 ? row!.value : String(o.minimumQuantity), key)}>
                   <small>{key === 'city_warehouse' ? 'Склад' : 'Рынок −' + o.discountBps / 100 + '%'}</small>
                   {key === row?.supplier && '✓ '}{money(o.unitPrice)}
+                  {key === 'wholesale_market' && row?.supplier === key && <small>от {o.minimumQuantity} шт.</small>}
                 </button>
               })}
               <div className={s.qty}>
@@ -186,7 +191,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
               {errors[id] && <small role="alert">{errors[id]}</small>}
             </article>
           })}
-          <p>Склад от 1 шт. · Рынок от 30 шт. каждого товара. Укажите 0, чтобы убрать товар.</p>
+          <p>Укажите 0, чтобы убрать товар.</p>
           <button disabled={!writable} onClick={() => change(Object.fromEntries(stock.map(i =>
             [i.id, { value: '20', supplier: 'city_warehouse' }]))) }>По 20 шт. со склада</button>
         </>}
@@ -198,6 +203,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
           const lines = cart.filter(i => i.supplierId === key)
           return !!lines.length && <section key={key}>
             <p><b>{suppliers[key]}</b><b>{money(lines.reduce((sum, i) => sum + amount(i), 0))}</b></p>
+            {key === 'wholesale_market' && <small>Минимум по каждой позиции · {offer(stock.find(item => item.id === lines[0]!.productId)!, key).minimumQuantity} шт.</small>}
             {lines.map(i => <p key={i.productId}>{names[i.productId]} <span>{i.quantity} × {money(i.expectedUnitPrice)}</span></p>)}
           </section>
         })}

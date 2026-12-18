@@ -204,7 +204,8 @@ function query(value: unknown): value is Query {
   if (!record(value)) return false
   switch (value.name) {
     case 'sales_statistics':
-      return fields(value, 'storeId', 'day') && positive(value.day) &&
+      return fields(value, 'storeId', 'day', 'start') && positive(value.day) &&
+        (value.start === undefined || (positive(value.start) && Number(value.start) <= Number(value.day))) &&
         (value.storeId === 'store_001' || value.storeId === 'store_002')
     case 'simulation_report':
       return fields(value, 'simulationId', 'through') && commandId(value.simulationId) && positive(value.through)

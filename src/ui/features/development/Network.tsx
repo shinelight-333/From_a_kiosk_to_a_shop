@@ -26,6 +26,10 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
   const { cashBalance: cash, maintenanceDebt, upgrade: { profit, batch, recovering }, second } = game
   const goals = [['Прибыль с начала игры', profit, PROFIT_TARGET], ['Касса магазина № 1', cash, CASH_TARGET]] as const
   const ready = canOpenNetwork(profit, cash, maintenanceDebt, recovering, batch) && game.phase === 'evening'
+  const goal = maintenanceDebt ? 'Погасите долг ' + money(maintenanceDebt) :
+    batch ? 'Закройте партию под реализацию' : recovering ? 'Завершите восстановление' :
+      profit < PROFIT_TARGET ? 'До сети · ещё ' + money(PROFIT_TARGET - profit) + ' прибыли' :
+        cash < CASH_TARGET ? 'До сети · ещё ' + money(CASH_TARGET - cash) + ' в кассе' : 'Открыть второй магазин'
   const amount = readAmount(value)
   const { first, half, available, maximum, valid } = allocation(cash, amount ?? 0)
   const fixed = maximum === MINIMUM
@@ -67,7 +71,7 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
   return <>
     <button className={s.entry} data-ready={ready} onClick={() => {
       set(MINIMUM); choose(false); chooseRules(false); explain(''); show('goals')
-    }}>Развитие {game.phase === 'evening' && <span>{ready ? 'Открыть второй магазин' : 'Условия открытия сети'} →</span>}</button>
+    }}>Развитие {game.phase === 'evening' && <span>{goal} →</span>}</button>
     {page && <dialog ref={dialog} className={s.dialog} aria-labelledby="network-title"
       onCancel={e => { e.preventDefault(); if (!pending) show(null) }}>
       <header>

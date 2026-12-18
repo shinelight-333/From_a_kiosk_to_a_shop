@@ -5,10 +5,10 @@ import type { Period } from '@shared/journal'
 type Entry = Archive['history'][number]
 
 // Только завершённые визиты выбранной точки, в том числе отказы без чека.
-export async function readVisits(db: Dexie, gameId: string, storeId: string, day: number) {
-  const key = [gameId, storeId, day]
+export async function readVisits(db: Dexie, gameId: string, storeId: string, start: number, end: number) {
+  const key = [gameId, storeId]
   const records = await db.table('customerVisits').where('[gameId+storeId+day+arrivalTimeMs]')
-    .between([...key, 0], [...key, Infinity], true).toArray()
+    .between([...key, start, 0], [...key, end, Infinity], true).toArray()
   return records.flatMap(row => row.result ? [row.result] : [])
 }
 

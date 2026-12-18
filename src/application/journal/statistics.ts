@@ -4,7 +4,7 @@ import type { JournalReplies } from '@shared/journal'
 import type { Day } from './ledger'
 
 // Касса уже отделила нехватку от отказа по цене и отменённых дополнений.
-// Вход — только обработанные визиты выбранной точки за один день.
+// Вход — только обработанные визиты выбранной точки за период. Ассортимент определяет последний день.
 export function salesStatistics(state: Day, { day, storeId }: { day: number, storeId: string },
   visits: readonly Pick<VisitResult, 'requests'>[]): JournalReplies['sales_statistics'] {
   const first = storeId === state.storeId
