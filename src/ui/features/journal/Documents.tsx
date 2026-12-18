@@ -4,7 +4,6 @@ import { names } from '@shared/hall'
 import { levels, modes, sources, titles, type Audit, type Check, type JournalCard, type JournalRow,
   type Period, type ReadJournal } from '@shared/journal'
 import { clock, money } from '../overview/play'
-import { DemandChart } from '../automation/DemandChart'
 import s from './Journal.module.css'
 
 export function Sheet({ title, children, close, wide = false }: {
@@ -53,7 +52,6 @@ export function Card({ id, through, read, close }: {
         <p>Точка № {row.storeId === 'store_002' ? 2 : 1} · День {row.day} · {phases[row.phase]} · {clock(row.time)} · {sources[row.source]}</p>
         <small>{modes[row.mode]} · {levels[row.level]} · Событие № {row.number}{row.operation && ' · Операция № ' + row.operation}</small>
         {row.label && <h3>{row.label}</h3>}
-        {!!row.observations?.length && <DemandChart rows={row.observations} />}
         {detail.cash && detail.debt && <section className={s.highlight}>
           <div className={s.line}>Изменение кассы <strong>{signed(row.delta!)}</strong></div>
           <Facts items={[[ 'Касса', detail.cash.map(money).join(' → ')], ['Долг', detail.debt.map(money).join(' → ')]]} />

@@ -47,14 +47,6 @@ button.link { padding:.48rem .7rem; font-size:.93rem }
 .totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:1rem; padding:1rem; border-radius:1rem; margin:.7rem 0 }
 .totals b { font-size:1.2em; display:block; margin-top:.22rem }
 .body>div:has(>.record) { scroll-margin-top:5rem }
-.history { display:grid; grid-template-columns:minmax(0, 4fr) minmax(0, 6fr); gap:1.2rem }
-.history section { align-self:start; position:sticky; top:5rem }
-.sheet .history button.record {
-  grid-template-columns:1fr 2.6fr auto auto; border:0; border-radius:1rem;
-  margin:.6rem 0; padding:1rem; background:#edf3ea
-}
-.sheet .history button.record:first-child { background:#dfefdf }
-.sheet .history button.record:hover { background:#d4e9d4 }
 .sheet .record,.check {
   display:grid; align-items:center; gap:.7rem; grid-template-columns:1fr 2fr 1fr 1fr;
   border-radius:0; text-align:left; font-weight:400; width:100%; padding:.85rem .3rem;

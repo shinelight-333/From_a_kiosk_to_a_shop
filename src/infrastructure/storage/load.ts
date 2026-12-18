@@ -9,7 +9,7 @@ import { updateAdaptation, WINDOW_DAYS, type AdaptationState } from '@domain/ada
 import { UPGRADE_COST } from '@domain/development/store-upgrade'
 import type Dexie from 'dexie'
 import { PRODUCT_IDS } from '@shared/product'
-import type { AutomationRule } from '@shared/automation'
+import { fixedRule, type AutomationRule } from '@shared/automation'
 import { SaveError, type SavedGame } from '@application/ports/save'
 import { rows } from './records'
 
@@ -60,10 +60,10 @@ export async function loadOwner(db: Dexie, gameId: string): Promise<Owner> {
   return owner
 }
 
-export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
+export async function load(db: Dexie, gameId: string, version: 2 | 3 = SAVE_VERSION): Promise<SavedGame> {
   const game = await db.table('games').get(gameId)
   check(game?.id === gameId && game.status === 'active', 'Активная игра не найдена.')
-  checkFormat(game, SAVE_VERSION)
+  checkFormat(game, version)
   check(game.player && ['kiosk', 'store', 'network'].includes(game.business?.stage), 'Нет данных игрока или точки.')
   const points: Location[] = game.business.locations
   check(Array.isArray(points) && points[0]?.storeId === FIRST && points[0].activationDay === 1,
@@ -168,7 +168,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   if (opened && !legacy) check(visits.every(row => row.route?.entrance === row.arrivalTimeMs),
     'Не совпадает время входа в магазин.')
   const achievements = await rows(db, 'achievements', gameId).toArray()
-  const adaptationStates = opened ? await loadAdaptation(db, gameId) : []
+  const adaptationStates = version === 2 && opened ? await loadAdaptation(db, gameId) : []
   const automationRules: AutomationRule[] = (await rows(db, 'automationRules', gameId).toArray())
     .map(({ id, storeId, productId, supplierId, threshold, initialTarget, maximumTarget, cashReserve,
         wholesaleFallback, mode, enabled, createdDay, updatedDay, retryAvailableCash, lastEvaluationId,
@@ -181,13 +181,17 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
       ...(copiedFrom !== undefined ? { copiedFrom } : {}),
       ...(pausedByRecovery !== undefined ? { pausedByRecovery } : {}),
     }))
+  if (version === 3) check(automationRules.every(rule => rule.mode === 'fixed'),
+    'В сохранении обнаружена незавершённая конвертация правил.')
   // В день открытия копии добавляются после исходных правил. Индекс по ID перемежает их.
   automationRules.sort((a, b) => a.createdDay - b.createdDay || Number(!!a.copiedFrom) - Number(!!b.copiedFrom) ||
     String(a.id).localeCompare(String(b.id), 'en', { numeric: true }))
   if (network && !active) {
     const copies = automationRules.filter(rule => rule.storeId === SECOND)
     check(copies.length === pendingCopies.length && copies.every(rule => {
-      const saved = pendingCopies.find(row => row?.id === rule.id)
+      const original = pendingCopies.find(row => row?.id === rule.id)
+      // Историческое событие открытия остаётся в исходном виде.
+      const saved = version === 3 && original ? fixedRule(original) : original
       return saved && Object.keys(saved).length === Object.keys(rule).length &&
         (Object.keys(rule) as (keyof AutomationRule)[]).every(key => saved[key] === rule[key])
     }), 'Правила второй точки не совпадают с настройками при открытии.')

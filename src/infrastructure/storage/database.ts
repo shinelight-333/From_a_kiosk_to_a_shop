@@ -1,5 +1,5 @@
 import Dexie from 'dexie'
-import { upgradeToV2, type VerifyMigration } from './migrate'
+import { upgradeToV2, upgradeToV3, type VerifyMigration } from './migrate'
 
 // Схема 08.4. Будущие механики заполняют свои таблицы по мере подключения.
 export const schema = {
@@ -36,8 +36,9 @@ export const schema = {
 export function database(verify: VerifyMigration) {
   const db = new Dexie('KioskToRetailNetworkDB', { autoOpen: false })
   db.version(1).stores(schema)
-  db.version(2).stores(schema).upgrade(async tx => {
-    await upgradeToV2(tx, verify)
+  db.version(2).stores(schema).upgrade(upgradeToV2)
+  db.version(3).stores(schema).upgrade(async tx => {
+    await upgradeToV3(tx, verify)
   })
   db.on('versionchange', () => db.close())
   return db

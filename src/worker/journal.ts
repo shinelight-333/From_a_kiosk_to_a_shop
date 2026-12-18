@@ -1,13 +1,15 @@
 import { journalPage, journalTotals, normalize } from '@application/journal/search'
+import { salesStatistics } from '@application/journal/statistics'
 import { journalCard } from '@application/journal/card'
 import type { Day } from '@application/journal/ledger'
-import { readBlock, readDemandDays, readGroup } from '@infrastructure/storage/journal'
+import { readBlock, readVisits, readGroup } from '@infrastructure/storage/journal'
 import type { JournalRequest, JournalRow } from '@shared/journal'
 
 export async function readJournal(db: Parameters<typeof readBlock>[0], day: Day,
   query: Exclude<JournalRequest, { name: 'audit_period' | 'simulation_report' }>) {
-  if (query.name === 'get_adaptation_history') {
-    return readDemandDays(db, day.gameId, query.storeId, query.productId, query.beforeDay)
+  if (query.name === 'sales_statistics') {
+    const visits = await readVisits(db, day.gameId, query.storeId, query.day)
+    return salesStatistics(day, query, visits)
   }
   if (query.name === 'journal_card') {
     const group = await readGroup(db, day.gameId, normalize(query.id))

@@ -27,8 +27,7 @@ export function openSecond(tx: Transaction, action: Extract<PlayerAction, { name
   // Переносим только настройки. Статус, расчёты и ожидание денег относятся к первой кассе.
   const copies: AutomationRule[] = action.copyRules ? (day.automationRules ?? []).map(source => ({
     id: source.id + '_copy', copiedFrom: source.id, storeId: SECOND, enabled: false,
-    productId: source.productId, supplierId: source.supplierId, mode: source.mode, threshold: source.threshold,
-    ...(source.maximumTarget !== undefined ? { maximumTarget: source.maximumTarget } : {}),
+    productId: source.productId, supplierId: source.supplierId, mode: 'fixed', threshold: source.threshold,
     initialTarget: source.initialTarget, cashReserve: source.cashReserve, wholesaleFallback: source.wholesaleFallback,
     createdDay: day.day, updatedDay: day.day,
   })) : []

@@ -7,7 +7,7 @@ import { isEconomyRequest, record, type CommitBatch, type GameSnapshot, type Que
 function read(game: Kiosk, query: Query) {
   switch (query.name) {
     case 'simulation_report':
-    case 'get_adaptation_history':
+    case 'sales_statistics':
     case 'journal_page':
     case 'journal_totals':
     case 'journal_card':

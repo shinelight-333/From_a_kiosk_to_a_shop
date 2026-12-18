@@ -72,7 +72,7 @@ export function persistentWorker(notify: Notify) {
     const run = save?.simulation
     const simulation = run && progress(run)
     return { street, ...(simulation ? { simulation } : {}), ...(network ? { network } : {}), needsAudit: !!save?.needsAudit, sessionId, owner: owner(), pending: current?.owner.request?.sessionId === sessionId,
-      snapshot: save ? snapshot(save.day, save.adaptationStates) : null, savedAt: save?.savedAt ?? '',
+      snapshot: save ? snapshot(save.day) : null, savedAt: save?.savedAt ?? '',
       total: save?.plan.length ?? 0, processed: save?.nextVisit ?? 0, usage }
   }
   // Одноразовые подсказки для интерфейса. Загрузка архива их не создаёт.
@@ -241,15 +241,16 @@ export function persistentWorker(notify: Notify) {
       sessionId, gameId: day.gameId, revision: day.revision }
     const error = (code: string) => ({ ...reply, type: 'error', payload: { code } })
     if (isSnapshotQuery(data) && !('sessionId' in data) && !('gameId' in data)) {
-      return { ...reply, type: 'query_result', payload: snapshot(day, active.save.adaptationStates) }
+      return { ...reply, type: 'query_result', payload: snapshot(day) }
     }
     if (!isEconomyRequest(data) && !isSimulationRequest(data) && !isStopRequest(data)) return error('invalid_request')
     if (data.gameId !== day.gameId || data.sessionId !== sessionId) return error('wrong_session')
     if (data.type === 'command' && !owner()) return error('read_only')
     if (data.type === 'query' && data.payload.name === 'get_game_snapshot') {
-      return { ...reply, type: 'query_result', payload: snapshot(day, active.save.adaptationStates) }
+      return { ...reply, type: 'query_result', payload: snapshot(day) }
     }
-    if (data.type === 'query' && data.payload.name === 'get_adaptation_history') {
+    if (data.type === 'query' && data.payload.name === 'sales_statistics') {
+      if (data.payload.day > day.day) return error('invalid_period')
       return { ...reply, type: 'query_result', payload: await readJournal(db, day, data.payload) }
     }
     if (data.type === 'query' && (data.payload.name === 'journal_page' ||

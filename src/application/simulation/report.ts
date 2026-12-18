@@ -28,8 +28,7 @@ export function simulationReport(day: Day, history: Entry[], run: SimulationStat
   const totals = compareStores(entries, run.startDay, run.day, day.second?.activationDay ?? Infinity,
     prior.points, current.points)
   const rules: RunReport['rules'] = { order: 0, threshold: 0, cash: 0, minimum: 0, loss: 0, range: 0 }
-  const changes: RunReport['changes'] = []
-  let calculations = 0, supplies = 0, operations = 0, completed = 0, firstDayVisits = 0, lastDayVisits = 0
+  let supplies = 0, operations = 0, completed = 0, firstDayVisits = 0, lastDayVisits = 0
   for (const e of entries) {
     if ('sequence' in e) operations++
     if (e.type === 'purchase') supplies++
@@ -37,16 +36,6 @@ export function simulationReport(day: Day, history: Entry[], run: SimulationStat
     if ('visit' in e && e.day === run.startDay) firstDayVisits++
     if ('visit' in e && e.day === run.day) lastDayVisits++
     if (e.type === 'rule_checked') rules[e.evaluation.result]++
-    if (e.type === 'adaptation_calculated') {
-      calculations++
-      const { previousTarget: from, newTarget: to } = e.details
-      if (from === undefined || to === undefined || from === to) continue
-      const row = changes.find(i => i.productId === e.productId && i.storeId === e.storeId)
-      if (row) {
-        row.count++
-        row.to = to
-      } else changes.push({ storeId: e.storeId, productId: e.productId, from, to, count: 1 })
-    }
   }
   const visits = totals[0].visitors + totals[1].visitors
   const receipts = current.receipts - prior.receipts
@@ -99,7 +88,7 @@ export function simulationReport(day: Day, history: Entry[], run: SimulationStat
     group.rows.unshift({ label: 'Вся сеть', expected, actual })
   }
   return { visits, receipts, refused: visits - receipts, supplies, operations, entries: entries.length, priorVisits,
-    firstDayVisits, lastDayVisits, opening, closing, stores, rules, calculations, changes, checks, issues, differentDays: [],
+    firstDayVisits, lastDayVisits, opening, closing, stores, rules, checks, issues, differentDays: [],
     revenue: current.revenue - prior.revenue, purchases: current.purchases - prior.purchases,
     supplierPayments: current.supplierPayments - prior.supplierPayments,
     costOfGoodsSold: current.costOfGoodsSold - prior.costOfGoodsSold,

@@ -62,7 +62,7 @@ export class SaveStore {
       const results = delta.morning ? [] : [...(previous.results ?? [])]
       for (const entry of delta.entries) if ('visit' in entry) results.push(entry.visit)
       const network = delta.day.second && delta.day.day >= delta.day.second.activationDay
-      const saved = { ...previous, ...(delta.adaptationStates ? { adaptationStates: delta.adaptationStates } : {}),
+      const saved = { ...previous,
         ...(network ? { activity: storeActivity(delta.entries, delta.morning ? undefined : previous.activity) } : {}),
         plan: delta.morning?.plan ?? previous.plan, random: delta.morning?.random ?? previous.random,
         day: delta.day, closed: delta.closed, nextVisit: delta.nextVisit, results, savedAt }

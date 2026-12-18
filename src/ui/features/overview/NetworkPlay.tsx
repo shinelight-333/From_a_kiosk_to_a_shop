@@ -10,7 +10,7 @@ import { useGame } from '../../store/morning'
 import { JournalLink } from '../journal/Journal'
 import { CheckHistory, Notices } from '../automation/Notices'
 import { Rules } from '../automation/Rules'
-import { AdaptationButton } from '../automation/Adaptation'
+import { StatisticsButton } from './SalesStatistics'
 import { Morning } from './Morning'
 import { Trading, Popup } from './Trading'
 import { Transfer } from './Transfer'
@@ -170,7 +170,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, disabled, h
     {!evening && <Notices />}
     {morning && <div className={s.automation}>
       <button onClick={() => configure('network')}>Автозакупки сети · Включено {points[0]!.active + points[1]!.active}</button>
-      <AdaptationButton game={game} />
+      <StatisticsButton game={game} />
     </div>}
   </section>
 

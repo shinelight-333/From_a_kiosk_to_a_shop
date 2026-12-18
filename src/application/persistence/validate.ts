@@ -107,7 +107,7 @@ export function validateSave(save: SavedGame) {
   const catalog = store ? CATALOG : CATALOG.filter(row => row.availableFromStage === 'kiosk')
   const other = day.second
   const network = other && day.day >= other.activationDay
-  validateAdaptation(save)
+  if (save.adaptationStates) validateAdaptation(save)
   const pairs = new Set<string>()
   const ids = new Set<string>()
   for (const rule of day.automationRules ?? []) {

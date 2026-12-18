@@ -4,14 +4,12 @@ import type { Period } from '@shared/journal'
 
 type Entry = Archive['history'][number]
 
-// Храним и дни до внедрения событий пересчёта. Для них доступен фактический спрос.
-export async function readDemandDays(db: Dexie, gameId: string, storeId: string, productId: string, before: number) {
-  const key = [gameId, storeId, productId]
-  const rows = await db.table('demandObservations').where(':id').between([...key, 0], [...key, before])
-    .reverse().limit(26).toArray()
-  return { rows: rows.slice(0, 25).map(({ day, soldQuantity, shortageQuantity, demandQuantity, eligible, isRecoveryDay }) =>
-    ({ day, soldQuantity, shortageQuantity, demandQuantity, eligible, isRecoveryDay })),
-    next: rows.length > 25 ? rows[24].day : null }
+// Только завершённые визиты выбранной точки, в том числе отказы без чека.
+export async function readVisits(db: Dexie, gameId: string, storeId: string, day: number) {
+  const key = [gameId, storeId, day]
+  const records = await db.table('customerVisits').where('[gameId+storeId+day+arrivalTimeMs]')
+    .between([...key, 0], [...key, Infinity], true).toArray()
+  return records.flatMap(row => row.result ? [row.result] : [])
 }
 
 // Финансовый номер плотный, общий номер учитывает и события. Определяем

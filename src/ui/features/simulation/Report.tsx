@@ -3,7 +3,6 @@ import type { GameSnapshot } from '@contracts/economy'
 import type { SimulationProgress } from '@shared/economy'
 import type { RunReport } from '@shared/simulation-report'
 import { decisions, type Selection } from '@shared/journal'
-import { names } from '@shared/hall'
 import { JournalContext, RunJournal } from '../journal/Journal'
 import { Sheet, signed } from '../journal/Documents'
 import { money } from '../overview/play'
@@ -55,15 +54,6 @@ function Rules({ run, report: r }: Details) {
         {decisions[key]} · {count(r.rules[key])} ›
       </RunJournal> : null)}
     {!checks && <p>За эту часть запуска проверок автозакупок не было.</p>}
-    <h3>Цели запаса</h3>
-    <Row label="Пересчётов">{count(r.calculations)}</Row>
-    <Row label="Изменений целей">{count(r.changes.reduce((total, row) => total + row.count, 0))}</Row>
-    {r.changes.map(row => <RunJournal key={row.storeId + row.productId} run={run} view="adaptation"
-      storeId={row.storeId} products={[row.productId]}>
-      {names[row.productId]}{r.stores.length > 1 && (row.storeId === 'store_002' ? ' · № 2' : ' · № 1')}
-      {' · '}{row.from} → {row.to} шт. · изменений {row.count} ›
-    </RunJournal>)}
-    {!!r.calculations && <RunJournal run={run} view="adaptation">История пересчётов</RunJournal>}
   </>
 }
 

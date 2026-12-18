@@ -1,4 +1,3 @@
-import type { ProductId } from './product'
 import type { Forecast } from './replenishment'
 
 export interface RunCheck {
@@ -30,8 +29,6 @@ export interface RunReport {
   closing: RunReport['opening']
   stores: { storeId: string, visits: number, receipts: number, profit: number, cash: number }[]
   rules: Record<Forecast['result'], number>
-  calculations: number
-  changes: { productId: ProductId, storeId: string, from: number, to: number, count: number }[]
   checks: RunCheck[]
   issues: string[]
   differentDays: number[]

@@ -3,7 +3,6 @@ import type { CommandResult, PlayerAction, SimulationAction, SimulationRequest, 
 import { simulationReport } from '../simulation/report'
 import type { ProductId } from '@shared/product'
 import { CATALOG } from '@domain/catalog'
-import type { DemandObservation } from '@domain/adaptation/target'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
 import { Refusal } from '@domain/inventory/stock'
 import { firstDayOffers } from '@domain/purchasing/purchase'
@@ -11,8 +10,9 @@ import type { MorningPlan } from '../ports/save'
 import { checkout, execute } from '../commands/execute'
 import { checkKey, checkPending, queueRuleChecks } from '../commands/automation'
 import { snapshot, Transaction, type Entry } from '../journal/ledger'
-import type { JournalReplies, JournalRequest } from '@shared/journal'
+import type { JournalRequest } from '@shared/journal'
 import { journalPage, journalTotals } from '../journal/search'
+import { salesStatistics } from '../journal/statistics'
 import { journalCard } from '../journal/card'
 import { compareDays, dailySummaries } from '../reconciliation/daily'
 import { audit } from '../reconciliation/audit'
@@ -58,10 +58,7 @@ export function createKiosk(gameId: string, plan: Visit[], catalog: Catalog = CA
 }
 
 export function restoreKiosk(progress: Progress, archive: Archive) {
-  const { day, plan, nextVisit: cursor, closed: settlement, adaptationStates = [] } = structuredClone(progress)
-  let adaptation = adaptationStates
-  let adaptationSequence = 0
-  let closing: { sequence: number, rows: DemandObservation[] } | undefined
+  const { day, plan, nextVisit: cursor, closed: settlement } = structuredClone(progress)
   let visits = plan
   if (new Set(visits.map(visit => visit.id)).size !== visits.length) {
     throw new RangeError('Повтор идентификатора визита')
@@ -98,13 +95,6 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       failure = new JournalError(check.issues)
       throw failure
     }
-    if (tx.nextAdaptation) {
-      adaptation = tx.nextAdaptation
-      adaptationSequence = tx.day.lastEventSequence
-    }
-    if (tx.demandObservations) {
-      closing = { sequence: tx.day.lastEventSequence, rows: tx.demandObservations }
-    } else if (current.day !== tx.day.day) closing = undefined
     history.push(...tx.entries)
     current = tx.day
   }
@@ -117,7 +107,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     // После загрузки решение сохраняет режим вызвавшего его чека или поставки.
     const parent = history.findLast(entry => entry.id === task.parentEventId)
     if (!parent) throw new JournalError(['rule_trigger'])
-    const tx = new Transaction(current, key, adaptation, parent.executionMode)
+    const tx = new Transaction(current, key, parent.executionMode)
     checkPending(tx, task, checked.has(key))
     commit(tx)
     checked.add(key)
@@ -133,7 +123,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     completeChecks()
     const visit = visits[nextVisit]
     if (!visit || current.phase !== 'trading') return false
-    const tx = new Transaction(current, 'sale:' + visit.id, adaptation, mode)
+    const tx = new Transaction(current, 'sale:' + visit.id, mode)
     checkout(tx, visit)
     commit(tx)
     nextVisit++
@@ -180,14 +170,14 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       // Касса обслуживает очередь последовательно. Закрытие дня — отдельное действие.
       while (serveNext(false, mode)) { /* очередной визит уже проведён */ }
     }
-    let tx = new Transaction(current, commandId, adaptation, mode)
+    let tx = new Transaction(current, commandId, mode)
     let refusal: Refusal | undefined
     try {
-      execute(tx, action, morning, history)
+      execute(tx, action, morning)
     } catch (error) {
       if (!(error instanceof Refusal || error instanceof RangeError)) throw error
       refusal = error instanceof Refusal ? error : new Refusal('number_out_of_range')
-      tx = new Transaction(current, commandId, adaptation, mode)
+      tx = new Transaction(current, commandId, mode)
       if (action.name === 'transfer_money' && tx.day.second && tx.day.day >= tx.day.second.activationDay &&
         action.fromStoreId === tx.day.second.storeId) tx.point = tx.day.second
       if ('storeId' in action && tx.day.second && tx.day.day >= tx.day.second.activationDay &&
@@ -245,17 +235,8 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       case 'simulation_report':
         return { report: run && run.id === query.simulationId && run.lastConfirmedSequence === query.through &&
           run.status !== 'running' ? simulationReport(current, history, run) : null }
-      case 'get_adaptation_history': {
-        const rows: JournalReplies['get_adaptation_history']['rows'] = []
-        for (let i = history.length - 1; i >= 0 && rows.length < 26; i--) {
-          const entry = history[i]!
-          if (entry.type !== 'adaptation_calculated' || entry.storeId !== query.storeId ||
-            entry.productId !== query.productId || entry.day >= query.beforeDay) continue
-          const { excluded, observations } = entry.details
-          rows.push({ ...(excluded ?? observations.at(-1)!), eligible: !excluded, isRecoveryDay: !!entry.recoveryDay })
-        }
-        return { rows: rows.slice(0, 25), next: rows.length > 25 ? rows[24]!.day : null }
-      }
+      case 'sales_statistics': return salesStatistics(current, query, history.flatMap(entry =>
+        entry.day === query.day && entry.storeId === query.storeId && 'visit' in entry ? [entry.visit] : []))
       case 'journal_page': return journalPage(history, query.filter, query.before, query.limit)
       case 'journal_totals': return journalTotals(history, query.filter, query.before)
       case 'journal_card': return { card: journalCard(history, query.id, query.through) }
@@ -283,22 +264,17 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       }
       current.gameTimeMs = ms
     },
-    progress: (): Progress => structuredClone({ day: current, plan: visits, nextVisit, closed,
-      ...(adaptation.length ? { adaptationStates: adaptation } : {}) }),
+    progress: (): Progress => structuredClone({ day: current, plan: visits, nextVisit, closed }),
     delta: (after: number, id?: string): Delta => structuredClone({
       day: current, nextVisit, closed, entries: history.slice(after),
-      ...(adaptationSequence > after ? { adaptationStates: adaptation } : {}),
       ...(current.phase === 'evening' ? {
-        ...(closing && closing.sequence > after && closing.rows.length
-          ? { demandObservations: closing.rows }
-          : { demandObservations: [] }),
         summary: dailySummaries(history).get(current.day),
         ...(current.second ? { stores: [current, current.second].map(point =>
           dailySummaries(history.filter(e => e.storeId === point.storeId)).get(current.day)) } : {}),
       } : {}),
       command: id ? commands.get(id) ?? null : null,
     }),
-    snapshot: () => structuredClone(snapshot(current, adaptation)),
+    snapshot: () => structuredClone(snapshot(current)),
     result: (id: string) => structuredClone(commands.get(id)?.result ?? null),
     period: (start: number, end: number) => periodReport(current, history, start, end),
     report: (fromSequence?: number) => replay(history, fromSequence),

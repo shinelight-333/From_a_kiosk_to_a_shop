@@ -4,9 +4,8 @@ import type { Outcome } from '@contracts/world'
 import type { ProductId } from '@shared/product'
 import { departments, level, names } from '@shared/hall'
 import { fallbacks } from '@shared/automation'
-import { demandFor, ruleTarget } from '@shared/target'
 import { JournalLink } from '../journal/Journal'
-import { AdaptationButton } from '../automation/Adaptation'
+import { StatisticsButton } from './SalesStatistics'
 import { money, type Play } from './play'
 import s from './Trading.module.css'
 
@@ -25,7 +24,6 @@ export function Departments({ game, history, focus, configure, trading }: {
   const quantity = (id: ProductId) => product(id).quantity + (batch(id)?.quantity ?? 0)
   const item = selected && product(selected)
   const rule = game.automationRules?.find(r => r.storeId === game.storeId && r.productId === selected)
-  const target = rule && ruleTarget(rule, demandFor(game.demandTargets, game.storeId, rule.productId))
   const lot = selected && batch(selected)
   const cost = lot?.payout ?? (item?.quantity ? item.ownedTotalCost / item.quantity : null)
   const price = lot?.price ?? item?.retailPrice ?? 0
@@ -42,8 +40,8 @@ export function Departments({ game, history, focus, configure, trading }: {
         <b>{cost === null ? '—' : money(Math.abs(price - cost))}</b></div>
       <div className={s.line}>Продано сегодня<b>{lines.reduce((sum, i) => sum + i.purchasedQuantity, 0)} шт.</b></div>
       <div className={s.line}>Дефицит сегодня<b>{lines.reduce((sum, i) => sum + i.shortageQuantity, 0)} шт.</b></div>
-      <small>Автозакупка {rule?.enabled ? 'включена' : rule?.pausedByRecovery ? 'приостановлена при получении помощи' : 'выключена'} · {rule && target ? 'Порог ' + rule.threshold + ' шт. · ' +
-        (rule.mode === 'adaptive' ? 'Адаптивная цель ' : 'Цель ') + target.currentTarget + ' шт.' : 'Порог не задан'}</small>
+      <small>Автозакупка {rule?.enabled ? 'включена' : rule?.pausedByRecovery ? 'приостановлена при получении помощи' : 'выключена'} · {rule ? 'Порог ' + rule.threshold + ' шт. · ' +
+        'Цель ' + rule.initialTarget + ' шт.' : 'Порог не задан'}</small>
       {rule && trading && <>
         <small>{rule.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовая база'} · Резерв {money(rule.cashReserve)}</small>
         {rule.supplierId === 'wholesale_market' && <small>При недоборе минимума · {fallbacks[rule.wholesaleFallback]}</small>}
@@ -59,7 +57,7 @@ export function Departments({ game, history, focus, configure, trading }: {
         }}>Отключить автозакупку</button>}
         {failure && <small role="alert">Не удалось отключить правило. Проверьте состояние магазина.</small>}
       </>}
-      <AdaptationButton game={game} productId={item.id} />
+      <StatisticsButton game={game} productId={item.id} />
       {configure && <button onClick={() => configure(item.id)}>
         {rule ? 'Изменить правило' : 'Настроить автозакупку'}
       </button>}

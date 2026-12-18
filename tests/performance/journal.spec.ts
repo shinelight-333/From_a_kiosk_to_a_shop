@@ -61,7 +61,7 @@ test('П313. Подготовка сети и остановка перед по
   for (const storeId of [game.storeId, game.second!.storeId]) {
     for (const productId of ['water', 'milk', 'bread']) {
       await run('enable_automation_rule', { storeId, expectedRevision: (await snapshot()).revision,
-        settings: { productId, mode: 'adaptive', threshold: 5, initialTarget: 18, maximumTarget: 60,
+        settings: { productId, threshold: 5, initialTarget: 18,
           supplierId: 'city_warehouse', cashReserve: 0, wholesaleFallback: 'skip' } }, storeId + productId)
     }
   }

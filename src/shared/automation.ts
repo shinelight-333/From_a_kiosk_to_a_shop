@@ -1,7 +1,7 @@
 import type { SupplierId } from './economy'
 import { isMoney } from './money'
 import { PRODUCT_IDS, type ProductId } from './product'
-import { DEFAULT_MAXIMUM } from './target'
+import { adaptiveTarget, DEFAULT_MAXIMUM } from './target'
 
 export const fallbacks = {
   skip: 'Пропустить заказ',
@@ -33,6 +33,16 @@ export interface AutomationRule extends RuleSettings {
   updatedDay: number
 }
 
+// Применяется только при чтении старых настроек. Правила без расчёта,
+// включая ещё не открывшуюся точку, начинают со своей исходной цели.
+export function fixedRule(rule: AutomationRule, state?: { calculatedTarget?: number, weightedSum: number }): AutomationRule {
+  if (rule.mode === 'fixed') return rule
+  const { currentTarget } = adaptiveTarget(state, rule)
+  const fixed: AutomationRule = { ...rule, mode: 'fixed', initialTarget: currentTarget }
+  delete fixed.maximumTarget
+  return fixed
+}
+
 export function validSettings(value: unknown): value is RuleSettings {
   if (!value || typeof value !== 'object') return false
   const row = value as Partial<RuleSettings>
@@ -47,9 +57,8 @@ export function validSettings(value: unknown): value is RuleSettings {
     (row.mode !== 'adaptive' || row.initialTarget <= (row.maximumTarget ?? DEFAULT_MAXIMUM))
 }
 
-// Команда содержит только ввод игрока. Цель по спросу Worker получает из своей истории.
 export function validRuleInput(value: unknown): value is RuleSettings {
-  return validSettings(value) && Object.keys(value).every(key => [
-    'productId', 'supplierId', 'threshold', 'initialTarget', 'cashReserve', 'wholesaleFallback', 'mode', 'maximumTarget',
+  return validSettings(value) && (value.mode === undefined || value.mode === 'fixed') && Object.keys(value).every(key => [
+    'productId', 'supplierId', 'threshold', 'initialTarget', 'cashReserve', 'wholesaleFallback', 'mode',
   ].includes(key))
 }

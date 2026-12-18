@@ -2,7 +2,6 @@ import { batchFor } from '@shared/recovery'
 import { PRODUCT_IDS } from '@shared/product'
 import type { AutomationRule } from '@shared/automation'
 import { forecast } from '@shared/replenishment'
-import { demandTarget } from '@domain/adaptation/target'
 import { position, Refusal } from '@domain/inventory/stock'
 import { purchase } from '@domain/purchasing/purchase'
 import { serial, type PendingRuleCheck, type Transaction } from '../journal/ledger'
@@ -68,10 +67,7 @@ export function evaluateRule(tx: Transaction, current: AutomationRule, parentEve
   const product = position(point.stock, productId)
   const batch = batchFor(day.recovery, point.storeId)
   const consigned = batch?.items.find(i => i.productId === productId)?.quantity ?? 0
-  const state = tx.adaptation.find(s => s.gameId === day.gameId && s.storeId === point.storeId &&
-    s.productId === productId)
-  const evaluation = forecast(rule, product, consigned, point.cashBalance, day.offers,
-    state && demandTarget(state))
+  const evaluation = forecast(rule, product, consigned, point.cashBalance, day.offers)
   if (!parentEventId && evaluation.result === 'range') throw new Refusal('invalid_rule')
   if (evaluation.result === 'cash') rule.retryAvailableCash = evaluation.availableCash
   else delete rule.retryAvailableCash

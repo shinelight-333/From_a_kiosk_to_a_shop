@@ -4,11 +4,9 @@ import type { CartItem, CommandResult, Recovery, PlayerAction, Phase, Simulation
 import { isMoney, type MoneyKopecks } from '@shared/money'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
 import { validRuleInput, type AutomationRule } from '@shared/automation'
-import type { DemandTarget } from '@shared/target'
 import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
 
 export interface GameSnapshot {
-  demandTargets?: DemandTarget[]
   automationRules?: AutomationRule[]
   gameId: string
   storeId: string
@@ -118,14 +116,6 @@ function action(value: unknown): value is PlayerAction {
   if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
   if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
   switch (value.name) {
-    case 'reset_adaptation': {
-      if (value.confirmed !== true || !positive(value.expectedRevision)) return false
-      const base = ['scope', 'expectedRevision', 'confirmed']
-      if (value.scope === 'network') return fields(value, ...base)
-      if (!id(value.storeId)) return false
-      return value.scope === 'store' ? fields(value, ...base, 'storeId') :
-        value.scope === 'product' && product(value.productId) && fields(value, ...base, 'storeId', 'productId')
-    }
     case 'delete_automation_rule':
     case 'disable_automation_rule':
       return fields(value, 'storeId', 'ruleId') && id(value.storeId) && id(value.ruleId)
@@ -210,9 +200,9 @@ function selection(value: unknown) {
 function query(value: unknown): value is Query {
   if (!record(value)) return false
   switch (value.name) {
-    case 'get_adaptation_history':
-      return fields(value, 'storeId', 'productId', 'beforeDay') && positive(value.beforeDay) &&
-        (value.storeId === 'store_001' || value.storeId === 'store_002') && product(value.productId)
+    case 'sales_statistics':
+      return fields(value, 'storeId', 'day') && positive(value.day) &&
+        (value.storeId === 'store_001' || value.storeId === 'store_002')
     case 'simulation_report':
       return fields(value, 'simulationId', 'through') && commandId(value.simulationId) && positive(value.through)
     case 'journal_page':

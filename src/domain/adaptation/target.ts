@@ -1,6 +1,5 @@
 import type { ProductId } from '@shared/product'
-import type { AutomationRule } from '@shared/automation'
-import { adaptiveTarget, WEIGHT_SUM, WINDOW_DAYS, type DemandDay, type DemandTarget } from '@shared/target'
+import { WEIGHT_SUM, WINDOW_DAYS, type DemandDay } from '@shared/target'
 
 export { adaptiveTarget, WINDOW_DAYS } from '@shared/target'
 
@@ -41,9 +40,8 @@ export function calculateWindow(observations: readonly DemandObservation[]):
     lastCalculatedDay: observations[WINDOW_DAYS - 1]!.day }
 }
 
-// Строки идут по возрастанию дня внутри каждой пары магазина и товара.
-export function updateAdaptation(previous: readonly AdaptationState[], rows: readonly DemandObservation[],
-  rules: readonly AutomationRule[] = []) {
+// Только для переноса старых партий без сохранённого окна расчёта (этап 20.1).
+export function updateAdaptation(previous: readonly AdaptationState[], rows: readonly DemandObservation[]) {
   const states = [...previous]
   for (const row of rows) {
     const { gameId, storeId, productId, day } = row
@@ -58,10 +56,6 @@ export function updateAdaptation(previous: readonly AdaptationState[], rows: rea
       state.observations = [...state.observations, row].slice(-WINDOW_DAYS)
       Object.assign(state, calculateWindow(state.observations))
       delete state.previousTarget
-      const rule = rules.find(r => r.storeId === storeId && r.productId === productId)
-      if (rule?.mode === 'adaptive' && state.calculatedTarget !== undefined) {
-        state.previousTarget = adaptiveTarget(prior, rule).currentTarget
-      }
     }
     if (prior) states[index] = state
     else states.push(state)
@@ -69,16 +63,3 @@ export function updateAdaptation(previous: readonly AdaptationState[], rows: rea
   return states
 }
 
-// Для карточки достаточно пяти дневных итогов без отдельных запросов покупателей.
-export function demandTarget(state: AdaptationState): DemandTarget {
-  const { storeId, productId, observations, weightedSum, calculatedTarget, lastCalculatedDay,
-    lastProcessedDay, previousTarget } = state
-  return { storeId, productId, days: observations.length, weightedSum,
-    ...(state.resetAtDay !== undefined ? { resetAtDay: state.resetAtDay,
-      resetAtSequence: state.resetAtSequence!, resetThroughDay: state.resetThroughDay! } : {}),
-    observations: observations.map(({ day, soldQuantity, shortageQuantity, demandQuantity }) =>
-      ({ day, soldQuantity, shortageQuantity, demandQuantity })), lastProcessedDay,
-    ...(previousTarget !== undefined ? { previousTarget } : {}),
-    ...(calculatedTarget !== undefined ? { calculatedTarget } : {}),
-    ...(lastCalculatedDay !== undefined ? { lastCalculatedDay } : {}) }
-}

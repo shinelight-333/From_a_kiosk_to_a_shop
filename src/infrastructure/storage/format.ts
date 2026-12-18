@@ -1,7 +1,7 @@
 import { SaveError } from '@application/ports/save'
 import { FIRST, SECOND } from '@shared/network'
 
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 export const RULES_VERSION = '1.0.0'
 
 // Ларёк остаётся первой точкой и после смены формата. Оплаченные открытия

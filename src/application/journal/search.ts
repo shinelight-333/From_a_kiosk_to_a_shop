@@ -72,7 +72,6 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
     label = (e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1') + (label ? ' · ' + label : '')
   }
   return { id: e.id, storeId: e.storeId, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
-    ...(view === 'adaptation' && e.type === 'adaptation_calculated' ? { observations: e.details.observations } : {}),
     time: e.gameTimeMs, label, level: level(e), mode: e.executionMode, ...('sequence' in e ? { delta: e.cashDelta, operation: e.sequence } : {}) }
 }
 

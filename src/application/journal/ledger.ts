@@ -5,7 +5,6 @@ import type { Forecast } from '@shared/replenishment'
 import type { BatchItem, CartItem, Phase, Recovery, Speed } from '@shared/economy'
 import type { AdaptationEvent } from '../adaptation/history'
 import { kopecks, type MoneyKopecks } from '@shared/money'
-import { demandTarget, type AdaptationState, type DemandObservation } from '@domain/adaptation/target'
 import type { StockPosition } from '@domain/inventory/stock'
 import type { firstDayOffers, purchase } from '@domain/purchasing/purchase'
 import type { sale } from '@domain/sales/sale'
@@ -115,7 +114,7 @@ export function minimumPurchase(day: Day) {
   return Math.min(...day.offers.map(row => row.unitPrice * row.minimumQuantity))
 }
 
-export function snapshot(day: Day, adaptation: readonly AdaptationState[] = []) {
+export function snapshot(day: Day) {
   const all = day.second ? [day, day.second] : [day]
   const netAssets = all.reduce((n, point) => n + point.cashBalance - point.maintenanceDebt +
     point.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0), 0)
@@ -124,8 +123,6 @@ export function snapshot(day: Day, adaptation: readonly AdaptationState[] = []) 
   const totals = financials(day)
   const upgrade = upgradeProgress(day, day.priorProfit + totals.operatingProfit)
   return { ...day, ...totals, isStore: isStore(day), upgrade,
-    ...(adaptation.length ? { demandTargets: adaptation.map(demandTarget).sort((a, b) =>
-      a.storeId.localeCompare(b.storeId) || a.productId.localeCompare(b.productId)) } : {}),
     dailyMaintenance: day.recovery?.grace ? kopecks(0) : maintenance(day), bankrupt, netAssets }
 }
 
@@ -139,12 +136,10 @@ export class Transaction {
   readonly day: Day
   readonly entries: Entry[] = []
   readonly operationIds: string[] = []
-  nextAdaptation?: AdaptationState[]
-  demandObservations?: DemandObservation[]
 
   point: Day | Branch
 
-  constructor(current: Day, readonly commandId: string, readonly adaptation: readonly AdaptationState[] = [],
+  constructor(current: Day, readonly commandId: string,
     readonly executionMode: Header['executionMode'] = 'normal') {
     this.day = { ...current, revision: current.revision + 1, stock: [...current.stock],
       ...(current.second ? { second: { ...current.second, stock: [...current.second.stock] } } : {}),

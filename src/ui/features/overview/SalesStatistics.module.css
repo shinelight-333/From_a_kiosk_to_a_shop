@@ -1,0 +1,18 @@
+.open { padding: .65rem .9rem; color: var(--ink); background: #e2efe2; border-radius: .75rem; }
+.open:hover { background: #cfdfcd; }
+.body { padding: .2rem clamp(.8rem, 3vw, 1.6rem) .9rem; }
+.filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
+.filters label { display: grid; gap: .3rem; font-weight: 600; }
+.filters input, .filters select { font: inherit; padding: .5rem; border: 1px solid #84968d; border-radius: .5rem; }
+.filters input { width: 5rem; }
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table caption { text-align: left; font-weight: bold; margin-bottom: .6rem; }
+.table th, .table td { text-align: right; padding: .55rem .25rem; border-bottom: 1px solid #dfe6dc; }
+.table th:first-child { text-align: left; }
+.table thead { background: #edf3ea; }
+.table [data-short=true] { color: #983b17; font-weight: bold; }
+.help { font-size: .9rem; color: var(--muted); }
+@media (max-width: 30rem) {
+  .table { font-size: .85rem; }
+  .table th, .table td { overflow-wrap: anywhere; }
+}

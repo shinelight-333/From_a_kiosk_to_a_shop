@@ -1,5 +1,4 @@
-import type { ProductId } from './product'
-
+// Совместимость с прежними правилами закупок и документами журнала.
 export const WINDOW_DAYS = 5
 export const WEIGHT_SUM = 15
 export const DEFAULT_MAXIMUM = 100
@@ -11,21 +10,6 @@ export interface DemandDay {
   demandQuantity: number
 }
 
-export interface DemandTarget {
-  storeId: string
-  productId: ProductId
-  days: number
-  observations: DemandDay[]
-  lastProcessedDay: number
-  resetAtDay?: number
-  resetAtSequence?: number
-  resetThroughDay?: number
-  previousTarget?: number
-  weightedSum: number
-  calculatedTarget?: number
-  lastCalculatedDay?: number
-}
-
 interface TargetSettings {
   threshold: number
   initialTarget: number
@@ -33,7 +17,7 @@ interface TargetSettings {
 }
 
 // Границы принадлежат правилу. Их можно изменить без пересчёта истории спроса.
-export function adaptiveTarget(state: Pick<DemandTarget, 'calculatedTarget' | 'weightedSum'> | undefined,
+export function adaptiveTarget(state: { calculatedTarget?: number, weightedSum: number } | undefined,
   { threshold, initialTarget, maximumTarget = DEFAULT_MAXIMUM }: TargetSettings) {
   if (![threshold, initialTarget, maximumTarget].every(Number.isSafeInteger) ||
     threshold <= 0 || threshold >= initialTarget || initialTarget > maximumTarget) {
@@ -50,11 +34,3 @@ export function adaptiveTarget(state: Pick<DemandTarget, 'calculatedTarget' | 'w
     twoDayDemand: 2 * weightedSum / WEIGHT_SUM }
 }
 
-export function demandFor(targets: readonly DemandTarget[] | undefined, storeId: string, productId: ProductId) {
-  return targets?.find(row => row.storeId === storeId && row.productId === productId)
-}
-
-export function ruleTarget(rule: TargetSettings & { mode?: 'fixed' | 'adaptive' }, demand?: DemandTarget) {
-  return rule.mode === 'adaptive' ? adaptiveTarget(demand, rule) :
-    { currentTarget: rule.initialTarget, reason: 'fixed' as const }
-}

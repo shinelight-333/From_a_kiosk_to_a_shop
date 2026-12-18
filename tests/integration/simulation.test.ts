@@ -69,7 +69,9 @@ it('21.6. П60, П314. Промежуточный отчёт и журнал и�
   const report = simulationReport(game.progress().day, game.delta(0).entries, run)
   expect(report).toMatchObject({ visits: 6, priorVisits: 7, firstDayVisits: 6, receipts: 6, refused: 0, entries: 6, operations: 6,
     opening: { cash: opening.cashBalance }, revenue: 17400, purchases: 0, costOfGoodsSold: 12000,
-    operatingProfit: 5400, accrued: 0, paid: 0, calculations: 0, issues: [] })
+    operatingProfit: 5400, accrued: 0, paid: 0, issues: [] })
+  expect(report).not.toHaveProperty('calculations')
+  expect(report).not.toHaveProperty('changes')
   expect(report.checks.map(c => c.difference)).toEqual([0, 0, 0, 0, 0])
   const before = game.progress()
   const query = { name: 'simulation_report', simulationId: run.id, through: run.lastConfirmedSequence } as const

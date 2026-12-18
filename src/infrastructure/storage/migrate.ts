@@ -1,5 +1,6 @@
 import type { Transaction } from 'dexie'
 import { SaveError, type Archive, type SavedGame } from '@application/ports/save'
+import { fixedRule } from '@shared/automation'
 import { OPENING } from '@shared/network'
 import { checkFormat, locations } from './format'
 import { load, loadOwner } from './load'
@@ -30,18 +31,36 @@ async function checkReceipts(tx: Transaction, gameId: string, { history }: Archi
 
 // Вся работа, включая чтение обновлённой версии, идёт внутри versionchange.
 // Завершённые партии могут быть уже частично очищены. Их не возобновляем.
-export async function upgradeToV2(tx: Transaction, verify: VerifyMigration) {
+export async function upgradeToV2(tx: Transaction) {
   const gameId = await active(tx.db)
   if (!gameId) return
   const game = await tx.table('games').get(gameId)
   checkFormat(game, 1)
-  await loadOwner(tx.db, gameId)
   const opening = await tx.table('expansions').get([gameId, OPENING])
   await tx.table('games').update(gameId, {
     schemaVersion: 2, 'business.locations': locations(opening),
   })
-  const save = await load(tx.db, gameId)
+}
+
+// При переходе 1 → 2 → 3 оба шага входят в одну транзакцию Dexie.
+// Журнал читаем один раз, проверяем старый расчёт до изменения правила.
+export async function upgradeToV3(tx: Transaction, verify: VerifyMigration) {
+  const gameId = await active(tx.db)
+  if (!gameId) return
+  await loadOwner(tx.db, gameId)
+  const previous = await load(tx.db, gameId, 2)
   const archive = await readArchive(tx.db, gameId)
-  verify(save, archive)
+  verify(previous, archive)
   await checkReceipts(tx, gameId, archive)
+  for (const rule of previous.day.automationRules ?? []) {
+    if (rule.mode !== 'adaptive') continue
+    const state = previous.adaptationStates?.find(row =>
+      row.storeId === rule.storeId && row.productId === rule.productId)
+    const fixed = fixedRule(rule, state)
+    await tx.table('automationRules').update([gameId, rule.id], {
+      mode: fixed.mode, initialTarget: fixed.initialTarget, maximumTarget: undefined,
+    })
+  }
+  await tx.table('games').update(gameId, { schemaVersion: 3 })
+  verify(await load(tx.db, gameId), archive)
 }

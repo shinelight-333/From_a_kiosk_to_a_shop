@@ -1,6 +1,5 @@
 import { batchFor, businessStopped } from '@shared/recovery'
 import { validRuleInput, type AutomationRule } from '@shared/automation'
-import { DEFAULT_MAXIMUM } from '@shared/target'
 import { deliver, evaluateRule } from './automation'
 import { openSecond, transferMoney } from './network'
 import type { PlayerAction, Visit } from '@shared/economy'
@@ -12,8 +11,7 @@ import { isStore, stockForMorning, UPGRADE_COST } from '@domain/development/stor
 import { tariff, withdraw } from '@domain/finance/kiosk'
 import type { MorningPlan } from '../ports/save'
 import { changeBatchPrice, completeRecovery, giveBack, receive } from './recovery'
-import { minimumPurchase, serial, snapshot, type Entry, type Transaction } from '../journal/ledger'
-import { prepareDemand, resetAdaptation } from '../adaptation/history'
+import { minimumPurchase, serial, snapshot, type Transaction } from '../journal/ledger'
 
 export function checkout(tx: Transaction, visit: Visit) {
   const day = tx.day
@@ -42,7 +40,7 @@ export function checkout(tx: Transaction, visit: Visit) {
   }
 }
 
-function closeDay(tx: Transaction, history: readonly Entry[]) {
+function closeDay(tx: Transaction) {
   const day = tx.day
   day.gameTimeMs = 120_000
   const recovery = day.recovery
@@ -62,8 +60,6 @@ function closeDay(tx: Transaction, history: readonly Entry[]) {
   day.isPaused = false
   day.gameTimeMs = 0
   completeRecovery(tx)
-  // В последний день партия может закрыться до записи наблюдений.
-  prepareDemand(tx, history, recovery ? { storeId: recovery.storeId ?? day.storeId, maintenanceWaived: free } : undefined)
   tx.event({ type: 'day_closed', ...(recovery ? { recoveryDay: true as const } : {}) }, 'system')
 }
 
@@ -79,9 +75,8 @@ function settle(tx: Transaction, free: boolean) {
   if (amount > 0) tx.post({ type: 'maintenance_payment', amount }, 'system', -amount, -amount)
 }
 
-export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan, history: readonly Entry[] = []) {
+export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan) {
   const day = tx.day
-  if (action.name === 'reset_adaptation') return resetAdaptation(tx, action)
   if (action.name === 'transfer_money') return transferMoney(tx, action)
   if (action.name === 'open_second_store') return openSecond(tx, action)
   if (action.name === 'accept_consignment') return receive(tx, action.storeId)
@@ -159,8 +154,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       const previous = rules.find(r => r.storeId === point.storeId && r.productId === productId)
       const rule: AutomationRule = {
         ...settings, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
-        storeId: point.storeId, mode: settings.mode ?? 'fixed', enabled: action.name === 'enable_automation_rule',
-        ...(settings.mode === 'adaptive' ? { maximumTarget: settings.maximumTarget ?? DEFAULT_MAXIMUM } : {}),
+        storeId: point.storeId, mode: 'fixed', enabled: action.name === 'enable_automation_rule',
         createdDay: previous?.createdDay ?? day.day, updatedDay: day.day,
         ...(previous?.copiedFrom ? { copiedFrom: previous.copiedFrom } : {}),
         ...(previous?.lastEvaluationId ? { lastEvaluationId: previous.lastEvaluationId } : {}),
@@ -207,7 +201,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       day.speed = action.speed
       break
     case 'finish_trading':
-      closeDay(tx, history)
+      closeDay(tx)
       break
     case 'upgrade_to_store': {
       const { upgrade, bankrupt } = snapshot(day)

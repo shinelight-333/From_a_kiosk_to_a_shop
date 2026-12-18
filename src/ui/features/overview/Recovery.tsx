@@ -205,8 +205,6 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
         'Содержание ' + money(charge) + ' в день.'}</p>
       {!game.bankrupt && waiting}
       {r && <>
-        {game.isStore && <p>Данные для адаптации сохранены{game.second ? ' в обоих магазинах' : ''}.
-          Пока идёт восстановление, спрос записывается только в историю, в том числе после окончания льготы.</p>}
         <strong>Чистые оборотные средства · {money(game.netAssets)} из {money(target)}</strong>
         <progress value={Math.max(0, game.netAssets)} max={target} aria-label="Цель восстановления" />
         <small>Кассы + стоимость своего товара − долг. Личные деньги и партия в расчёт не входят.</small>

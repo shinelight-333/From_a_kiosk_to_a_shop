@@ -4,7 +4,6 @@ import type { GameSnapshot } from '@contracts/economy'
 import type { SimulationState } from '@shared/economy'
 import { useGame } from '../../store/morning'
 import { money } from '../overview/play'
-import { DemandChart } from '../automation/DemandChart'
 import { Balance, Card, days, RecordLine, Sheet, signed } from './Documents'
 import { Chips, Filters } from './Filters'
 import s from './Journal.module.css'
@@ -114,14 +113,9 @@ function Pages({ filter, read, open, limit }: {
     move(items)
     if (!mobile) top.current?.scrollIntoView({ block: 'start' })
   }
-  const latest = !mobile && filter.view === 'adaptation' && filter.products.length === 1 && filter.storeId
-    ? page.rows.find(row => row.observations?.length) : undefined
   const records = page.rows.map(row => <RecordLine key={row.id} row={row} open={open} />)
   return <div ref={top}>
-    {latest?.observations ? <div className={s.history}>
-      <section><h3>Расчёт за день {latest.day}</h3><DemandChart rows={latest.observations} /></section>
-      <div>{records}</div>
-    </div> : records}
+    {records}
     <div className={s.pager}>
       {!mobile && <>
         <button disabled={waiting || cursors.length === 1} onClick={() => navigate(cursors.slice(0, -1))}>Назад</button>
