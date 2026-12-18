@@ -54,6 +54,7 @@ export type Operation = Header & Document & {
 
 export type EventData =
   | AdaptationEvent
+  | { type: 'waiting_reset', previous: import('@shared/waiting').WaitDay[] }
   | { type: 'rule_deleted', productId: AutomationRule['productId'], rule: AutomationRule }
   | { type: 'rule_checked', productId: AutomationRule['productId'], rule: AutomationRule,
       parentEventId: string, evaluation: Forecast, supplyId?: string }
@@ -89,6 +90,7 @@ export interface Branch {
 }
 
 export interface Day extends Accounts, Levels {
+  waiting?: import('@shared/waiting').Waiting
   ruleDefaults?: RuleDefaults
   automationRules?: AutomationRule[]
   pendingRuleChecks?: PendingRuleCheck[]

@@ -1,3 +1,4 @@
+import { totals } from '@shared/waiting'
 import { branches } from '@shared/network'
 import type { MorningPlan, SavedGame } from '@application/ports/save'
 import { stockForMorning } from '@domain/development/store-upgrade'
@@ -20,14 +21,16 @@ export function prepareMorning(save: SavedGame): MorningPlan {
   const discount = resume('supplier_offers')
   const offers = firstDayOffers(stockForMorning(save.day.stock, save.day), () => 500 * (1 + discount(3)),
     save.day.discountFrom !== undefined && save.day.day + 1 >= save.day.discountFrom)
-  const plan = planVisits(resume('attendance_store_001'), resume('customers_store_001'), !!save.day.storeOpeningDay)
+  const plan = planVisits(resume('attendance_store_001'), resume('customers_store_001'), !!save.day.storeOpeningDay,
+    totals(save.day.waiting?.[save.day.storeId]?.days))
     .map(visit => ({ ...visit, id: 'day_' + (save.day.day + 1) + '_' + visit.id }))
   for (const { storeId } of branches(save.day)) {
     // У каждой точки независимые потоки.
     for (const streamId of ['attendance_' + storeId, 'customers_' + storeId]) {
       if (!random.some(row => row.streamId === streamId)) random.push({ streamId, ...randomStream().state })
     }
-    const other = planVisits(resume('attendance_' + storeId), resume('customers_' + storeId), true)
+    const other = planVisits(resume('attendance_' + storeId), resume('customers_' + storeId), true,
+      totals(save.day.waiting?.[storeId]?.days))
     plan.push(...other.map(v => ({ ...v, storeId, id: 'day_' + (save.day.day + 1) + '_' + storeId + '_' + v.id })))
     // Стабильная сортировка сохраняет при равенстве порядок точек, затем номер визита.
     plan.sort((a, b) => a.serviceTimeMs - b.serviceTimeMs)

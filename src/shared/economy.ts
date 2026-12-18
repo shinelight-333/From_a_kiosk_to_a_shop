@@ -78,6 +78,7 @@ export interface CartItem {
 
 // Суммы на входе проверяются до проведения команды. Все цены в копейках.
 export type PlayerAction =
+  | { name: 'reset_waiting', storeId: string, expectedRevision: number }
   | { name: 'edit_automation_rules', edit: RuleEdit, expectedRevision: number }
   | { name: 'disable_automation_rule', storeId: string, ruleId: string }
   | { name: 'delete_automation_rule', storeId: string, ruleId: string }
@@ -119,6 +120,7 @@ export interface CustomerRequest {
 }
 
 export interface StoreRoute {
+  choice?: import('./waiting').Choice
   entrance: number
   departments: number[]
   joined: number

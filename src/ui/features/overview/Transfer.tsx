@@ -11,14 +11,15 @@ interface Props extends Pick<Play, 'command'> {
   game: GameSnapshot
   disabled: boolean
   initial?: number
+  destination?: number
   reverse?: boolean
   suggestedAmount?: number
 }
 
-export function Transfer({ game, disabled, command, suggestedAmount, reverse = false, initial = reverse ? 1 : 0 }: Props) {
+export function Transfer({ game, disabled, command, suggestedAmount, reverse = false, initial = reverse ? 1 : 0, destination = initial ? 0 : 1 }: Props) {
   const [opened, open] = useState(false)
   const [source, setSource] = useState(initial)
-  const [target, setTarget] = useState(initial ? 0 : 1)
+  const [target, setTarget] = useState(destination)
   const [text, edit] = useState('')
   const [error, fail] = useState('')
   const [done, finish] = useState<{ id: string, label: string }>()
@@ -54,7 +55,7 @@ export function Transfer({ game, disabled, command, suggestedAmount, reverse = f
   }
   return <>
     <button className={s.launch} onClick={() => {
-      setSource(initial); setTarget(initial ? 0 : 1); edit(suggestedAmount ? String(suggestedAmount / 100) : ''); fail(''); finish(undefined); open(true)
+      setSource(initial); setTarget(destination); edit(suggestedAmount ? String(suggestedAmount / 100) : ''); fail(''); finish(undefined); open(true)
     }}>{suggestedAmount ? 'Подготовить перевод на ' + money(suggestedAmount) : 'Перевод между магазинами'}</button>
     {opened && <Popup title="Перевод между магазинами" close={() => open(false)} busy={busy} cancel={done ? 'Готово' : 'Отмена'}
       primary={!done && <button className={s.submit} disabled={!valid || busy || disabled} onClick={submit}>

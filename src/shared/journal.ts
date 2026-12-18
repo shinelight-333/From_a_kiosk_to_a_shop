@@ -17,6 +17,7 @@ export const views = {
 
 export const sources = { player: 'Игрок', system: 'Система', customer: 'Покупатель', automation: 'Автозакупка' }
 export const titles = {
+  waiting_reset: 'Сброс истории ожидания',
   adaptation_calculated: 'Расчёт спроса',
   adaptation_reset: 'Сброс адаптации',
   rule_deleted: 'Удаление автозакупки',

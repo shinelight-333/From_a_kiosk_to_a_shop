@@ -1,3 +1,5 @@
+import { recordDay, totals, type Waiting, type WaitStats } from '@shared/waiting'
+import type { SimulationState } from '@shared/economy'
 import { distribution, expansions, STORE_IDS, working } from '@shared/network'
 import { batchQuantity, recoveryGoals } from '@shared/recovery'
 import { advance } from '@domain/development/levels'
@@ -15,7 +17,7 @@ import { changePrice } from '@domain/inventory/stock'
 import { financials, withdraw } from '@domain/finance/kiosk'
 import { expect, it } from 'vitest'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
-import { recoverSimulation, simulatePeriod, type SimulationControl } from '@application/simulation/day'
+import { recoverSimulation, serveUntil, simulatePeriod, type SimulationControl } from '@application/simulation/day'
 import { progress } from '@worker/simulation'
 import type { Delta } from '@application/ports/save'
 import { validateSave } from '@application/persistence/validate'
@@ -2472,4 +2474,208 @@ it('Р8. Три открытия, восстановление из журнал
   expect(report.verified).toBe(true)
   expect(game.period(1, win.day - 1).stores).toHaveLength(4)
   expect(game.reconciliation().ok).toBe(true)
+})
+
+it('Р9. ТЗ-08. Одинаковая очередь, разные средние, неполные данные и окно трёх дней', () => {
+  const request = [visit('one', [['milk', 1]]), visit('two', [['milk', 1]])]
+  const slowFirst = { ms: [12, 15], visits: [2, 3] } satisfies WaitStats
+  const slowSecond = { ms: [8, 15], visits: [2, 3] } satisfies WaitStats
+  const route = (stats: WaitStats) => withRoutes(request, stats).map(v => v.route!.lane)
+  expect(route(slowFirst)).toEqual([1, 0])
+  expect(route(slowSecond)).toEqual([0, 1])
+  expect(route({ ms: [10, 15], visits: [2, 3] })).toEqual([0, 1])
+  expect(route({ ms: [5, 0], visits: [1, 0] })).toEqual([0, 1])
+  let book: Waiting = {}
+  for (const day of [1, 3, 4, 5]) {
+    const plan = withRoutes(request, slowFirst)
+    plan[0]!.route!.checkout += day
+    book = recordDay(book, day, plan)
+  }
+  expect(book[FIRST]!.days.map(d => d.day)).toEqual([3, 4, 5])
+  expect(totals(book[FIRST]!.days)).toEqual({ visits: [3, 3], ms: [0, 12] })
+})
+
+it('Р9. История отказов и чеков, загрузка, сброс без пересмотра дня и независимость магазинов', () => {
+  const game = openNetwork(networkEvening())
+  const plan = [FIRST, SECOND].flatMap(storeId => withRoutes(Array.from({ length: 5 }, (_, i) =>
+    ({ ...visit('queue_' + storeId + i, [['water', 1]]), serviceTimeMs: 6000 + i * 1000, storeId }))))
+    .sort((a, b) => a.serviceTimeMs - b.serviceTimeMs)
+  nextNetwork(game, plan)
+  game.command('configured', { ...milkRule, storeId: SECOND })
+  game.command('buy_once', { name: 'purchase_products', storeId: SECOND, items: [
+    { productId: 'water', supplierId: 'city_warehouse', quantity: 1, expectedUnitPrice: 2000 }] })
+  tradeDay(game)
+  const day = game.snapshot()
+  const samples = day.waiting![SECOND]!.days
+  expect(samples).toEqual([{ day: day.day, visits: [3, 2], ms: [4160, 2080] }])
+  const entries = game.delta(0).entries
+  const row = entries.find(e => e.storeId === SECOND && e.type === 'sale')!
+  expect(journalCard(entries, row.id, entries.length)?.facts).toContainEqual(['Очереди № 1 / № 2', '0 / 0'])
+  const restored = restoreKiosk(game.progress(), { history: entries, commands: [] })
+  const random = ['attendance_store_001','customers_store_001','attendance_store_002','customers_store_002','supplier_offers']
+    .map(streamId => ({ streamId, version: 'xoshiro128ss-v1', initialSeed: [1,2,3,4], currentState: [5,6,7,8] }))
+  const morning = prepareMorning({ ...restored.progress(), savedAt: new Date().toISOString(), random })
+  restored.command('queue_morning', { name: 'next_morning' }, morning)
+  const before = restored.snapshot()
+  const reset = { name: 'reset_waiting', expectedRevision: before.revision, storeId: SECOND } as const
+  const result = restored.command('reset', reset)
+  expect(result.status).toBe('accepted')
+  expect(restored.command('reset', reset)).toEqual(result)
+  const after = restored.snapshot()
+  expect(after.waiting![FIRST]).toEqual(before.waiting![FIRST])
+  expect(after.waiting![SECOND]).toEqual({ days: [], basis: totals(samples) })
+  expect(restored.progress().plan).toEqual(morning.plan)
+  expect(after).toEqual({ ...before, waiting: after.waiting, revision: before.revision + 1,
+    lastEventSequence: before.lastEventSequence + 1 })
+  expect(restored.delta(before.lastEventSequence).entries).toMatchObject([{ type: 'waiting_reset', previous: samples }])
+  const copy = restoreKiosk(restored.progress(), { history: restored.delta(0).entries, commands: [] })
+  expect(copy.snapshot()).toEqual(after)
+  expect(copy.reconciliation().ok).toBe(true)
+  expect(copy.command('stale_reset', { ...reset, storeId: FIRST }).status).toBe('refused')
+  const validated = { ...copy.progress(), savedAt: new Date().toISOString(), random: morning.random }
+  validateSave(validated)
+  validated.plan[0]!.route!.choice!.queues[0]++
+  expect(() => validateSave(validated)).toThrow(/касс/)
+})
+
+it('Р9. Пять магазинов, ×1, ×2, ×5, завершение, симуляция и пауза после визита дают одинаковый итог', async () => {
+  const base = fiveStores()
+  tradeDay(base)
+  const plan = STORE_IDS.flatMap(storeId => withRoutes(Array.from({ length: 8 }, (_, i) => ({
+    ...visit('r9_' + storeId + '_' + i, [['water', 1]]), storeId, serviceTimeMs: 6000 + i * 1000,
+  })))).sort((a, b) => a.serviceTimeMs - b.serviceTimeMs)
+  nextNetwork(base, plan)
+  expect(base.command('enable_all', { name: 'edit_automation_rules', expectedRevision: base.snapshot().revision,
+    edit: { action: 'enable', scope: 'common', stores: [...STORE_IDS], products: ['water'],
+      patch: { threshold: 1, initialTarget: 2, cashReserve: 0 } } }).status).toBe('accepted')
+  const clone = (game = base) => restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  const start = base.lastEventSequence()
+  const result = (game: typeof base) => {
+    const { day, waiting, earnedOn, victory, automationRules, supplyCount } = game.snapshot()
+    return { day, waiting, earnedOn, victory, automationRules, supplyCount,
+      report: game.period(day, day), operations: game.delta(start).entries.map(e => ({
+        type: e.type, id: e.id, storeId: e.storeId, cash: 'sequence' in e ? e.cashDelta : 0,
+        visit: 'visit' in e ? e.visit : undefined, items: 'items' in e ? e.items : undefined,
+      })) }
+  }
+  const quick = clone()
+  tradeDay(quick)
+  const expected = result(quick)
+  expect(expected.report.visitors).toBe(40)
+  expect(expected.report.receipts).toBe(40)
+  expect(expected.report.verified).toBe(true)
+  for (const speed of [1, 2, 5] as const) {
+    const game = clone()
+    game.command('go', { name: 'start_trading' })
+    game.command('speed', { name: 'set_game_speed', speed })
+    const clock = new TradingClock()
+    clock.begin(0, speed, 0)
+    for (let ms = 1000; ms <= DAY_MS / speed; ms += 1000) await serveUntil(game, clock.at(ms), async () => {})
+    game.command('close', { name: 'finish_trading' })
+    expect(result(game)).toEqual(expected)
+  }
+  const game = clone()
+  const writes: Delta[] = []
+  const save = async (delta: Delta) => { writes.push(delta) }
+  const stop = { stopId: '', confirmed(run: SimulationState) {
+    if (run.processedVisits === 10) stop.stopId = 'pause_10'
+  } }
+  const noMorning = () => { throw Error('Лишнее утро') }
+  await simulatePeriod(game, 'r9_run', { name: 'start_simulation', days: 1,
+    expectedRevision: game.snapshot().revision, confirmed: true }, save, noMorning, stop)
+  const pause = writes.at(-1)!.simulation!
+  expect(pause).toMatchObject({ status: 'paused', processedVisits: 10, receipts: 10, supplies: 5 })
+  expect(simulationReport(game.progress().day, game.delta(0).entries, pause)).toMatchObject({ issues: [], visits: 10 })
+  const copy = clone(game)
+  await simulatePeriod(copy, 'resume_r9', { name: 'resume_simulation', simulationId: pause.id,
+    expectedRevision: pause.revision, mode: 'simulation' }, save, noMorning, undefined, pause)
+  const final = simulationReport(copy.progress().day, copy.delta(0).entries, writes.at(-1)!.simulation!)
+  expect(final.checks.every(c => c.difference === 0)).toBe(true)
+  expect(final.stores.reduce((n, p) => n + p.cash - p.openingCash, 0)).toBe(final.closing.cash - final.opening.cash)
+  expect(result(copy)).toEqual(expected)
+}, 45000)
+
+it('Р9. Симуляция показывает три награды одного дня и оставляет оплату магазина игроку', async () => {
+  const plan = Array.from({ length: 100 }, (_, i) => ({ ...visit('bonus_' + i, [['milk', 1]]),
+    serviceTimeMs: 2000 + i * 1000 }))
+  const game = createKiosk('levels_period', plan)
+  game.command('price', { name: 'set_retail_price', productId: 'milk', price: 12000 })
+  game.command('buy', { name: 'purchase_products', items: [{ productId: 'milk', quantity: 100,
+    supplierId: 'city_warehouse', expectedUnitPrice: 6000 }] })
+  const writes: Delta[] = []
+  await simulatePeriod(game, 'several', { name: 'start_simulation', days: 2, confirmed: true,
+    expectedRevision: game.snapshot().revision }, async d => { writes.push(d) }, () =>
+    ({ offers: firstDayOffers(game.snapshot().stock), plan: [], random: [] }))
+  const report = simulationReport(game.progress().day, game.delta(0).entries, writes.at(-1)!.simulation!)
+  expect(report.rewards).toEqual([2, 3, 4].map(level => ({ day: 1, level })))
+  expect(report.issues).toEqual([])
+  expect(game.snapshot()).toMatchObject({ day: 2, isStore: false, invested: 0, upgrade: { eligible: true } })
+})
+
+it('Р9. Симуляция останавливается при банкротстве всей сети, сохраняет помощь и паузу правил', async () => {
+  const game = fiveStores()
+  expect(game.command('before_stop', { name: 'edit_automation_rules', expectedRevision: game.snapshot().revision,
+    edit: { action: 'enable', scope: 'common', stores: [...STORE_IDS], products: ['water'],
+      patch: { threshold: 1, initialTarget: 2, cashReserve: 1000000000 } } }).status).toBe('accepted')
+  tradeDay(game)
+  for (const storeId of STORE_IDS) {
+    const state = game.snapshot()
+    const cash = [state, ...working(state)].find(p => p.storeId === storeId)!.cashBalance
+    const amount = Math.min(state.withdrawalLimit, cash)
+    if (amount) expect(game.command('withdraw_' + storeId, { name: 'withdraw_money', storeId,
+      amount, confirmRisk: true }).status).toBe('accepted')
+  }
+  expect(game.snapshot().bankrupt).toBe(false)
+  const writes: Delta[] = []
+  const save = async (delta: Delta) => { writes.push(delta) }
+  const morning = () => ({ random: [], offers: firstDayOffers(game.snapshot().stock, () => 500, true),
+    plan: STORE_IDS.flatMap(id => withRoutes([{ ...visit(id + '_help_' + game.snapshot().day, [['water', 1]]), storeId: id }])) })
+  const result = await simulatePeriod(game, 'bankruptcy', { name: 'start_simulation', days: 30, confirmed: true,
+    expectedRevision: game.snapshot().revision }, save, morning)
+  expect(result.simulation?.stopReason).toBe('bankrupt')
+  expect(result.simulation?.completedDays).toBeLessThan(30)
+  expect(simulationReport(game.progress().day, game.delta(0).entries, writes.at(-1)!.simulation!).issues).toEqual([])
+  expect(game.command('receive5', { name: 'accept_consignment', storeId: 'store_005' }).status).toBe('accepted')
+  const snapshot = game.snapshot()
+  expect(snapshot.automationRules!.every(r => !r.enabled && !!r.pausedByRecovery)).toBe(true)
+  const stop = { stopId: '', confirmed(run: SimulationState) {
+    if (run.processedVisits === 5) stop.stopId = 'pause_help'
+  } }
+  await simulatePeriod(game, 'help_period', { name: 'start_simulation', days: 2, confirmed: true,
+    expectedRevision: snapshot.revision }, save, morning, stop)
+  const paused = writes.at(-1)!.simulation!
+  const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  await simulatePeriod(copy, 'help_continue', { name: 'resume_simulation', simulationId: paused.id,
+    expectedRevision: paused.revision, mode: 'simulation' }, save, () => ({
+    ...morning(), plan: withRoutes([{ ...visit('help_next', [['water', 1]]), storeId: 'store_005' }]),
+  }), undefined, paused)
+  const report = simulationReport(copy.progress().day, copy.delta(0).entries, writes.at(-1)!.simulation!)
+  expect(report).toMatchObject({ issues: [], receipts: 2, accrued: 0, supplierPayments: 4000, supplies: 0 })
+  expect(copy.snapshot().recovery?.grace).toBe(0)
+  expect(copy.snapshot().automationRules).toEqual(snapshot.automationRules)
+  nextNetwork(copy)
+  const settings = { ...fixedMilk, productId: 'water' as const, threshold: 1, initialTarget: 2, cashReserve: 0 }
+  expect(copy.command('save_paused', { name: 'save_automation_rule', storeId: FIRST, settings }).status).toBe('accepted')
+  const before = copy.snapshot()
+  expect(before.automationRules!.find(r => r.storeId === FIRST)?.pausedByRecovery).toBe(snapshot.recovery!.id)
+  expect(copy.command('resume_first', { name: 'enable_automation_rule', storeId: FIRST, settings,
+    expectedRevision: before.revision }).status).toBe('accepted')
+  expect(copy.delta(before.lastEventSequence).entries).toMatchObject([{ type: 'rule_saved', evaluation: { result: 'cash' } }])
+  expect(copy.snapshot().automationRules!.filter(r => r.pausedByRecovery)).toHaveLength(4)
+  expect(copy.reconciliation().ok).toBe(true)
+}, 30000)
+
+it('Р9. Собрать остатки из пяти касс можно только с учётом долгов и окна переводов', () => {
+  const point = (cashBalance: number, maintenanceDebt = 0) => ({ cashBalance, maintenanceDebt,
+    purchasedToday: false, stock: [], activationDay: 1 })
+  const day = { ...point(300), day: 9, phase: 'morning', recovery: null, second: point(600, 100),
+    others: [point(500, 300), point(500), point(600)] }
+  expect(purchaseFunding(day, 2000).available).toBe(2000)
+  expect(businessStopped(day, 2000)).toBe(false)
+  day.others[2]!.cashBalance--
+  expect(businessStopped(day, 2000)).toBe(true)
+  day.others[2]!.cashBalance++
+  day.others[0]!.purchasedToday = true
+  expect(businessStopped(day, 2000)).toBe(true)
+  expect(businessStopped({ ...day, phase: 'evening' }, 2000)).toBe(false)
 })

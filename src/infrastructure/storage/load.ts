@@ -1,3 +1,4 @@
+import { recordDay, WAIT_DAYS, type Waiting } from '@shared/waiting'
 import { storeActivity } from './store-activity'
 import { FIRST, isNetworkMode } from '@shared/network'
 import { checkFormat, SAVE_VERSION, type Location } from './format'
@@ -275,6 +276,19 @@ export async function load(db: Dexie, gameId: string, version: 2 | 3 = SAVE_VERS
   if (levels.earnedOn?.length === 8 && !game.business.levelsVersion) {
     levels.earnedOn = legacyLevels((await readArchive(db, gameId)).history, day).earnedOn
   }
+  // В старой партии берём только закрытые дни с реальными маршрутами.
+  // Основа плана уже начавшегося дня остаётся прежней до следующего утра.
+  let waiting: Waiting | undefined = game.business.waiting
+  if (opened && waiting === undefined) {
+    waiting = {}
+    const closedDays = await db.table('gameEvents').where('[gameId+type+day+eventSequence]')
+      .between([gameId, 'day_closed', storeOpeningDay, 0], [gameId, 'day_closed', day, Infinity])
+      .reverse().limit(WAIT_DAYS).toArray()
+    for (const closed of closedDays.reverse()) {
+      const customers = await db.table('customerVisits').where('[gameId+day]').equals([gameId, closed.day]).toArray()
+      waiting = recordDay(waiting, closed.day, customers.filter(row => row.outcome))
+    }
+  }
   const { phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence } = game
   const { cashBalance, maintenanceDebt, paidReceiptCount, supplyCount } = store
   const { nextVisit, closed, revenue, accrued, costOfGoodsSold } = progress
@@ -288,7 +302,7 @@ export async function load(db: Dexie, gameId: string, version: 2 | 3 = SAVE_VERS
     ...(isNetworkMode(mode) ? { mode } : {}),
     ...(activity ? { activity } : {}),
     ...(needsAudit ? { needsAudit } : {}),
-    day: { ...levels, gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
+    day: { ...levels, ...(waiting !== undefined ? { waiting } : {}), gameId, day, storeId, phase, revision, gameTimeMs, lastOperationSequence, lastEventSequence,
       ...(game.business.ruleDefaults !== undefined ? { ruleDefaults: game.business.ruleDefaults } : {}),
       ...(automationRules.length ? { automationRules } : {}),
       ...(pendingRuleChecks.length ? { pendingRuleChecks } : {}),

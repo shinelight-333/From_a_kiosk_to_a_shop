@@ -1,3 +1,4 @@
+import { WaitingButton } from './Waiting'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { skipDelivery, useGame } from '../../store/morning'
 import { Notices } from '../automation/Notices'
@@ -173,6 +174,7 @@ export function Morning({ snapshot, controls, Scene, command, disabled, demo, ne
   return <main className={k.day + ' ' + s.shop}>
     <KioskBar game={snapshot} stock={browse} tools={<>
       {network ? network.tools : controls}
+      <WaitingButton game={network?.business ?? snapshot} initial={snapshot.storeId} command={command} disabled={disabled} />
       <button onClick={() => open()}>Закупить товары</button>
       <button onClick={() => open(-1, true)}>Цены</button>
     </>} />

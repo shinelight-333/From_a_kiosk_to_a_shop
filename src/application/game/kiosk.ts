@@ -177,7 +177,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
     let tx = new Transaction(current, commandId, mode)
     let refusal: Refusal | undefined
     try {
-      execute(tx, action, morning)
+      execute(tx, action, morning, visits)
     } catch (error) {
       if (!(error instanceof Refusal || error instanceof RangeError)) throw error
       refusal = error instanceof Refusal ? error : new Refusal('number_out_of_range')

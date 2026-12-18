@@ -1,3 +1,4 @@
+import { preference, type WaitStats } from './waiting'
 import type { ProductId } from './product'
 
 export const departments = [
@@ -15,7 +16,8 @@ export const names: Record<ProductId, string> = {
 export const level = (n: number) => n >= 21 ? 4 : n >= 10 ? 3 : n >= 5 ? 2 : n > 0 ? 1 : 0
 export const labels = ['Нет товара', 'Мало', 'Немного', 'Средний запас', 'Много']
 
-export function shorterLane(lengths: [number, number]) {
+export function shorterLane(lengths: [number, number], past?: WaitStats) {
   if (Math.min(...lengths) >= 4) return null
+  if (lengths[0] === lengths[1] && past && preference(past) === 'second') return 1
   return lengths[0] <= lengths[1] ? 0 : 1
 }

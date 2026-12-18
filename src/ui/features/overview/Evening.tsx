@@ -1,3 +1,4 @@
+import { WaitingButton } from './Waiting'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PeriodReport } from '@shared/finance'
 import { JournalLink } from '../journal/Journal'
@@ -44,6 +45,7 @@ export function Evening({ development, tools, notices, next, network, ...props }
         {!r ? <p role="status">Подводим итоги…</p> : tab === 'Товары' ? <Statistics game={game} /> :
           tab === 'Визиты' ? <div className={s.visits}>
             <strong>Обработано визитов · {r.visitors}</strong>
+            <WaitingButton game={game} command={props.command} disabled={props.disabled} />
             <JournalLink {...bounds} view="sales">Чеки · {r.receipts} ›</JournalLink>
             <JournalLink {...bounds} types={['visit_refused']}>Без покупки · {r.visitors - r.receipts} ›</JournalLink>
             <JournalLink {...bounds} types={['sale','visit_refused']}>Все визиты дня ›</JournalLink>

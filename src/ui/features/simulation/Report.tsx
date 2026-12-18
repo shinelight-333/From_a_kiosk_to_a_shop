@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { SimulationProgress } from '@shared/economy'
+import { levels } from '@shared/levels'
 import type { RunReport } from '@shared/simulation-report'
 import { decisions, type Selection } from '@shared/journal'
 import { JournalContext, RunJournal } from '../journal/Journal'
@@ -36,7 +37,9 @@ function Finance({ run, report: r }: Details) {
       <h3>Магазин № {index + 1}</h3>
       <Row label="Чеков / визитов">{count(point.receipts)} / {count(point.visits)}</Row>
       <Row label="Операционная прибыль">{signed(point.profit)}</Row>
+      <Row label="Касса на начало">{money(point.openingCash)}</Row>
       <Row label="Касса на конец">{money(point.cash)}</Row>
+      <Row label="Изменение денег">{signed(point.cash - point.openingCash)}</Row>
       <RunJournal run={run} storeId={point.storeId}>Журнал магазина № {index + 1}</RunJournal>
     </section>)}
   </>
@@ -126,7 +129,15 @@ export function SimulationReport({ game, run, close }: {
       <Row label={partial ? 'Промежуточная прибыль' : 'Операционная прибыль'}>{signed(report.operatingProfit)}</Row>
       <small>{requested} · {report.stores.length > 1 ? 'Магазинов · ' + report.stores.length : game.isStore ? 'Магазин' : 'Ларёк'} · {ok ? 'Сверка 5 из 5' : 'Требуется проверка'}</small>
     </div>
+    {!!report.rewards.length && <section className={s.note} aria-label="Награды за период">
+      <strong>Награды за период</strong>
+      {report.rewards.map(({ level, day }) => {
+        const [title, , reward] = levels[level - 1]!
+        return <div key={level}>День {day} · Ур. {level} · <b>{title}</b><br />{reward}</div>
+      })}
+    </section>}
     <div className={s.figures}>
+      <Row label="Изменение денег">{signed(report.closing.cash - report.opening.cash)}</Row>
       <Row label="Визиты">{count(report.visits)}</Row>
       <Row label="Оплаченные чеки">{count(report.receipts)}</Row>
       <Row label="Без покупки">{count(report.refused)}</Row>

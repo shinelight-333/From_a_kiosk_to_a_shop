@@ -27,7 +27,8 @@ export interface RunReport {
   paid: number
   opening: { cash: number, inventory: number, debt: number }
   closing: RunReport['opening']
-  stores: { storeId: string, visits: number, receipts: number, profit: number, cash: number }[]
+  rewards: { level: number, day: number }[]
+  stores: { storeId: string, openingCash: number, visits: number, receipts: number, profit: number, cash: number }[]
   rules: Record<Forecast['result'], number>
   checks: RunCheck[]
   issues: string[]

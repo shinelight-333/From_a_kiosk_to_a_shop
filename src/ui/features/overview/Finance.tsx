@@ -1,3 +1,4 @@
+import { WaitingButton } from './Waiting'
 import { numberOf, working } from '@shared/network'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
@@ -196,6 +197,7 @@ export function Finance({ game, disabled, report, history, command }: FinancePro
         {period === 'range' && <label>По <input inputMode="numeric" value={to} onChange={e => setTo(e.target.value)} /></label>}
         <button>Применить</button>
       </form>}
+      {game.isStore && <WaitingButton game={game} disabled={disabled} command={command} />}
       {game.second && <div className={s.networkTools}>
         <button onClick={() => { detail(false); compare(!comparison) }}>{comparison ? 'К отчёту сети' : 'Сравнить магазины'}</button>
         <Transfer game={game} disabled={disabled || data?.verified === false} command={command} />

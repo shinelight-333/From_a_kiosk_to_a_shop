@@ -1,3 +1,4 @@
+import { recordDay, totals } from '@shared/waiting'
 import { branches, working } from '@shared/network'
 import { advance } from '@domain/development/levels'
 import { batchFor, businessStopped } from '@shared/recovery'
@@ -44,7 +45,7 @@ export function checkout(tx: Transaction, visit: Visit) {
   }
 }
 
-function closeDay(tx: Transaction) {
+function closeDay(tx: Transaction, visits: Visit[]) {
   const day = tx.day
   day.gameTimeMs = 120_000
   const recovery = day.recovery
@@ -66,6 +67,7 @@ function closeDay(tx: Transaction) {
   completeRecovery(tx)
   advance(day, day.day, day.paidReceiptCount, day.priorProfit + day.revenue - day.costOfGoodsSold - day.accrued,
     false, false, working(day).length + 1)
+  if (day.storeOpeningDay) day.waiting = recordDay(day.waiting ?? {}, day.day, visits)
   tx.event({ type: 'day_closed', ...(recovery ? { recoveryDay: true as const } : {}) }, 'system')
 }
 
@@ -81,8 +83,19 @@ function settle(tx: Transaction, free: boolean) {
   if (amount > 0) tx.post({ type: 'maintenance_payment', amount }, 'system', -amount, -amount)
 }
 
-export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan) {
+export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan, visits: Visit[] = []) {
   const day = tx.day
+  if (action.name === 'reset_waiting') {
+    const point = [day, ...working(day)].find(p => p.storeId === action.storeId)
+    const state = day.waiting?.[action.storeId]
+    if (!point || !state?.days.length || day.phase === 'trading' || action.expectedRevision !== day.revision - 1) {
+      throw new Refusal('waiting_unavailable')
+    }
+    tx.point = point
+    day.waiting = { ...day.waiting, [action.storeId]: { ...state, days: [] } }
+    tx.event({ type: 'waiting_reset', previous: state.days })
+    return
+  }
   if (action.name === 'transfer_money') return transferMoney(tx, action)
   if (action.name === 'expand_network') return expandNetwork(tx, action)
   if (action.name === 'open_second_store') return openSecond(tx, action)
@@ -108,6 +121,13 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     day.offers = structuredClone(morning.offers)
     day.isPaused = false
     day.gameTimeMs = 0
+    if (day.storeOpeningDay) {
+      const previous = day.waiting
+      day.waiting = Object.fromEntries([day, ...working(day)].map(point => {
+        const days = previous?.[point.storeId]?.days ?? []
+        return [point.storeId, { days, basis: totals(days) }]
+      }))
+    }
     if (day.storeOpeningDay === day.day || branches(day).some(p => p.activationDay === day.day)) {
       advance(day, day.day, day.paidReceiptCount, day.priorProfit, true, !!day.second, working(day).length + 1)
     }
@@ -173,6 +193,8 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
         ...settings, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
         storeId: point.storeId, mode: 'fixed', enabled: action.name === 'enable_automation_rule',
         createdDay: previous?.createdDay ?? day.day, updatedDay: day.day,
+        ...(action.name === 'save_automation_rule' && previous?.pausedByRecovery ?
+          { pausedByRecovery: previous.pausedByRecovery } : {}),
         ...(previous?.copiedFrom ? { copiedFrom: previous.copiedFrom } : {}),
         ...(previous?.lastEvaluationId ? { lastEvaluationId: previous.lastEvaluationId } : {}),
       }
@@ -218,7 +240,7 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
       day.speed = action.speed
       break
     case 'finish_trading':
-      closeDay(tx)
+      closeDay(tx, visits)
       break
     case 'upgrade_to_store': {
       const { upgrade, bankrupt } = snapshot(day)

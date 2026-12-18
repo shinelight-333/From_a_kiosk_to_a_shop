@@ -54,7 +54,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
     player: { personalBalance }, business: { locations: [...locations(state.second),
       ...(state.others ?? []).map(({ storeId, activationDay }) => ({ storeId, activationDay }))], victory: state.victory,
-      levelsVersion: 2, earnedOn: state.earnedOn, discountFrom: state.discountFrom,
+      waiting: state.waiting, levelsVersion: 2, earnedOn: state.earnedOn, discountFrom: state.discountFrom,
       ...(state.ruleDefaults ? { ruleDefaults: state.ruleDefaults } : {}),
       stage: state.second ? 'network' : isStore(state) ? 'store' : 'kiosk',
       recoveryId: state.recovery?.id, regularDays: state.regularDays },

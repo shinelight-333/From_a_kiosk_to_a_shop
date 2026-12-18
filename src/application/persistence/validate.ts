@@ -2,6 +2,7 @@ import { batchQuantity, recoveryStage } from '@shared/recovery'
 import { validSimulationDays, type SimulationState } from '@shared/economy'
 import { ruleFields, validDefaults, validSettings } from '@shared/automation'
 import { branches, expansions, numberOf, working, STORE_IDS, MINIMUM, SECOND } from '@shared/network'
+import { sameStats, validStats, WAIT_DAYS } from '@shared/waiting'
 import { storeRoutes } from '@domain/customers/store-routes'
 import { ALGORITHM_VERSION, calculateWindow, WINDOW_DAYS } from '@domain/adaptation/target'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
@@ -228,14 +229,31 @@ export function validateSave(save: SavedGame) {
       visit.requests.every(item => catalog.some(row => row.id === item.productId) &&
         natural(item.requestedQuantity) && item.requestedQuantity > 0 && item.requestedQuantity <= 3 && natural(item.maxUnitPrice))),
   'Повреждён план визитов.')
+  if (day.waiting !== undefined) {
+    intact(store && day.waiting && typeof day.waiting === 'object' && !Array.isArray(day.waiting),
+      'История ожидания доступна только в магазине.')
+    for (const [id, state] of Object.entries(day.waiting)) {
+      const opening = id === day.storeId ? day.storeOpeningDay : active.find(p => p.storeId === id)?.activationDay
+      intact(opening && state && Array.isArray(state.days) && state.days.length <= WAIT_DAYS &&
+        (state.basis === undefined || validStats(state.basis)) &&
+        Array.from(state.days).every((row, i) => validStats(row, 1) && natural(row.day) &&
+          row.day >= opening && row.day <= day.day - Number(!closed) && (!i || row.day > state.days[i - 1]!.day)),
+      'Повреждена история ожидания в магазине.')
+    }
+  }
   if (store) {
     const groups = [day, ...active].map(p => plan.filter(v => (v.storeId ?? day.storeId) === p.storeId))
     for (const group of groups) {
       intact(group.length >= 100 && group.length <= 140, 'Неверное количество покупателей магазина.')
-      const routes = storeRoutes(group)
+      const basis = day.waiting?.[group[0]!.storeId ?? day.storeId]?.basis
+      const routes = storeRoutes(group, basis)
       intact(group.every(({ route }, i) => {
         const expected = routes[i]!
-        return route && route.entrance === expected.entrance && route.joined === expected.joined &&
+        const info = route?.choice
+        const choice = expected.choice!
+        return (info ? Array.isArray(info.queues) && info.queues.length === 2 &&
+          info.queues.every((v, j) => v === choice.queues[j]) && sameStats(info.past, choice.past) :
+          info === undefined && !basis) && route && route.entrance === expected.entrance && route.joined === expected.joined &&
           route.lane === expected.lane && route.checkout === expected.checkout &&
           Array.isArray(route.departments) && route.departments.length === expected.departments.length &&
           route.departments.every((stop, index) => stop === expected.departments[index])

@@ -79,7 +79,7 @@ export function simulationReport(day: Day, history: Entry[], run: SimulationStat
       compare(quantity, label + ' · под реализацию', consigned, batch?.items.find(i => i.productId === item.id)?.quantity ?? 0)
       compare(inventory, label, owned?.cost ?? 0, item.ownedTotalCost)
     }
-    stores.push({ storeId: point.storeId, visits: row.visitors, receipts: row.receipts,
+    stores.push({ storeId: point.storeId, openingCash: before.cash, visits: row.visitors, receipts: row.receipts,
       profit: row.operatingProfit, cash: after.cash })
   }
   const checks = [cash, quantity, inventory, debt, balance]
@@ -88,7 +88,11 @@ export function simulationReport(day: Day, history: Entry[], run: SimulationStat
     const actual = group.rows.reduce((sum, r) => sum + r.actual, 0)
     group.rows.unshift({ label: 'Вся сеть', expected, actual })
   }
-  return { visits, receipts, refused: visits - receipts, supplies, operations, entries: entries.length, priorVisits,
+  // Срез по границам журнала исключает награды, полученные до старта в тот же день.
+  const rewards = current.earnedOn.slice(prior.earnedOn.length).map((earned, i) => ({
+    level: prior.earnedOn.length + i + 1, day: earned,
+  }))
+  return { rewards, visits, receipts, refused: visits - receipts, supplies, operations, entries: entries.length, priorVisits,
     firstDayVisits, lastDayVisits, opening, closing, stores, rules, checks, issues, differentDays: [],
     revenue: current.revenue - prior.revenue, purchases: current.purchases - prior.purchases,
     supplierPayments: current.supplierPayments - prior.supplierPayments,

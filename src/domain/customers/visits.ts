@@ -40,7 +40,7 @@ function pick<T extends Weights>(weights: T, draw: Draw) {
   throw new RangeError('Недопустимые веса')
 }
 
-export function planVisits(attendance: Draw, draw: Draw, store = false): Visit[] {
+export function planVisits(attendance: Draw, draw: Draw, store = false, past?: import('@shared/waiting').WaitStats): Visit[] {
   const count = store ? 100 + attendance(41) : 50 + attendance(21)
   const first = store ? 6000 : 3000
   const interval = (118_000 - first) / (count - 1)
@@ -69,5 +69,5 @@ export function planVisits(attendance: Draw, draw: Draw, store = false): Visit[]
     })
     return { id: 'visit_' + String(index + 1).padStart(3, '0'), customerType, serviceTimeMs, requests }
   })
-  return store ? withRoutes(plan) : plan
+  return store ? withRoutes(plan, past) : plan
 }

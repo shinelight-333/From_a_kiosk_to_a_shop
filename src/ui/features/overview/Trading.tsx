@@ -1,3 +1,4 @@
+import { ChoiceInfo } from './Waiting'
 import { labelOf } from '@shared/network'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
@@ -55,6 +56,7 @@ function Visit({ row, open }: { row: Outcome, open?: () => void }) {
     <h3>{result(row)}</h3>
     <p>Запрос и результат · {clock(row.time)}</p>
     {row.route && <p>{row.storeId && labelOf(row.storeId) + ' · '}{path(row)} → Касса {row.route.lane + 1} → Выход</p>}
+    {row.route?.choice && <ChoiceInfo choice={row.route.choice} />}
     {row.items.map(i => <div key={i.productId} className={s.line}>
       <strong>{names[i.productId]} ×{i.requestedQuantity}</strong>
       <span>{i.purchasedQuantity > 0 && 'Куплено ' + i.purchasedQuantity + ' шт. '}
@@ -334,6 +336,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
       {'items' in detail ? visit(detail) : <><p>Запрос · {wishes(detail)}</p>
         {completed ? visit(completed) :
           <>{detail.route && <p>{path(detail)} → Касса {detail.route.lane + 1}. До оплаты товар не резервируется.</p>}
+            {detail.route?.choice && <ChoiceInfo choice={detail.route.choice} />}
             <p>Окончательный результат будет известен после расчёта.</p></>}</>}
     </Popup>}
     {detail === 'history' && <Popup title="История визитов" close={close}>

@@ -1,3 +1,4 @@
+import { WaitingButton } from './Waiting'
 import { batchFor } from '@shared/recovery'
 import { useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
@@ -146,6 +147,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
         </div>)}
         <div className={s.tools}><Transfer game={game} command={command} disabled={disabled} />
           {morning && <button onClick={() => configure('network')}>Автозакупки сети · Включено {points.reduce((n, p) => n + p.active, 0)}</button>}
+          <WaitingButton game={game} command={command} disabled={disabled} />
           {!morning && finance}
         </div>
       </section>

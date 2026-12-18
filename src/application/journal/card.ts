@@ -1,3 +1,4 @@
+import { average, explainChoice, totals } from '@shared/waiting'
 import { decisions, type JournalCard } from '@shared/journal'
 import { fallbacks } from '@shared/automation'
 import { DEFAULT_MAXIMUM, WEIGHT_SUM, WINDOW_DAYS } from '@shared/target'
@@ -76,7 +77,16 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
   if ('visit' in e) {
     facts.push(['Визит', e.visit.id], ['Результат', e.type === 'visit_refused' ? 'Без покупки' :
       e.visit.outcome === 'full_purchase' ? 'Полная покупка' : 'Частичная покупка'])
-    if (e.visit.route) facts.push(['Касса', '№ ' + (e.visit.route.lane + 1)])
+    const route = e.visit.route
+    if (route) {
+      facts.push(['Касса', '№ ' + (route.lane + 1)], ['Ожидание', (route.checkout - route.joined) + ' мс'])
+      if (route.choice) {
+        const { queues, past } = route.choice
+        facts.push(['Очереди № 1 / № 2', queues.join(' / ')],
+          ['Среднее до визита', [average(past, 0), average(past, 1)].join(' / ')],
+          ['Почему эта касса', explainChoice(route.choice)])
+      }
+    }
     for (const i of e.visit.requests) requests.push({
       product: i.productId, requested: i.requestedQuantity, sold: i.purchasedQuantity, limit: i.maxUnitPrice,
       reason: reasons[i.status] ?? i.status, offers: i.offers.map(o => ({
@@ -84,6 +94,13 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     })
   }
   switch (e.type) {
+    case 'waiting_reset': {
+      const past = totals(e.previous)
+      facts.push(['Магазин', labelOf(e.storeId)], ['Дни до сброса', e.previous.map(row => row.day).join(', ')],
+        ['Среднее у кассы № 1', average(past, 0)], ['Среднее у кассы № 2', average(past, 1)],
+        ['После сброса', 'Накопление начнётся со следующего закрытия дня. Маршруты текущего дня сохранены.'])
+      break
+    }
     case 'adaptation_reset':
       facts.push(['Область', e.scope === 'network' ? 'Вся сеть' : e.scope === 'store' ? 'Весь магазин' : 'Один товар'],
         ['Новые наблюдения', 'С первого полного обычного дня после дня ' + e.resetThroughDay],

@@ -48,6 +48,7 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
     }
     if (observations.length) label += ' · Спрос по дням ' + observations.map(o => o.demandQuantity).join(', ')
   }
+  else if (e.type === 'waiting_reset') label = 'Удалено дней из расчёта · ' + e.previous.length
   else if (e.type === 'adaptation_reset') {
     label = e.scope === 'product' ? names[e.affected[0]!.productId] :
       e.scope === 'store' ? 'Весь магазин' : 'Вся сеть'
@@ -69,7 +70,7 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
   else if ('productId' in e) label = names[e.productId as ProductId]
   else if ('batchId' in e) label = e.batchId
   else if (e.type === 'command_refused') label = refusal(e.reason)
-  if ('expansionId' in e || 'transferId' in e || e.storeId !== 'store_001' || e.type === 'adaptation_reset') {
+  if ('expansionId' in e || 'transferId' in e || e.storeId !== 'store_001' || e.type === 'waiting_reset' || e.type === 'adaptation_reset') {
     label = 'Магазин ' + numberOf(e.storeId) + (label ? ' · ' + label : '')
   }
   return { id: e.id, storeId: e.storeId, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
@@ -78,6 +79,7 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
 
 function refusal(code: string) {
   const messages: Record<string, string> = {
+    waiting_unavailable: 'Проверьте магазин и дату перед сбросом ожидания',
     stale_adaptation: 'Подтвердите сброс по актуальным данным',
     invalid_scope: 'Проверьте область сброса',
     stale_rule: 'Данные изменились. Повторите расчёт автозакупки',

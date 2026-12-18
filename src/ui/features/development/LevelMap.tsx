@@ -1,25 +1,10 @@
 import { useRef } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
-import { DISCOUNT_PROFIT, LOCAL_RECEIPTS } from '@shared/levels'
+import { levels, DISCOUNT_PROFIT, LOCAL_RECEIPTS } from '@shared/levels'
 import { branches, expansions, VICTORY, working, MINIMUM, CASH_TARGET, PROFIT_TARGET } from '@shared/network'
 import { money } from '../overview/play'
 import k from '../overview/Kiosk.module.css'
 import s from './Development.module.css'
-
-const levels = [
-  ['Начинающий торговец', 'Новая игра', 'Ларёк, 10 000 ₽, 6 товаров и автозакупки'],
-  ['Первый покупатель', 'Первый оплаченный чек', 'Бронзовая звезда'],
-  ['Местный торговец', '50 чеков', 'Праздничная гирлянда на ларьке'],
-  ['Предприниматель', '100 чеков и 5 000 ₽ прибыли', 'Право открыть магазин № 1'],
-  ['Владелец магазина', 'Открыт магазин № 1', '10 товаров, 5 отделов и 2 кассы'],
-  ['Известный магазин', '15 000 ₽ прибыли', 'Скидка 3% у обоих поставщиков'],
-  ['Успешный бизнесмен', '30 000 ₽ прибыли', 'Право открыть магазин № 2'],
-  ['Владелец сети', 'Открыт магазин № 2', 'Управление сетью и переводы'],
-  ['Городская сеть', '100 000 ₽ прибыли', 'Право открыть магазин № 3'],
-  ['Крупная компания', '3 магазина и 250 000 ₽ прибыли', 'Право открыть магазин № 4'],
-  ['Торговая империя', '4 магазина и 500 000 ₽ прибыли', 'Право открыть магазин № 5'],
-  ['Миллионер', '5 магазинов и 1 000 000 ₽ прибыли', 'Кубок и свободная игра'],
-] as const
 
 function next(game: GameSnapshot) {
   const { earnedOn, paidReceiptCount, upgrade, isStore, cashBalance, maintenanceDebt } = game

@@ -1,55 +1,6 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { ask, button, growKiosk, observe, seed } from './driver'
-
-// Только в изолированной тестовой базе. Ускоряем ранние продажи крупными заказами,
-// оставляя настоящие команды, движения запасов, вложения и журнал. Последний день штатный.
-async function prepareChain(page: Page, id: string) {
-  await page.evaluate(async gameId => {
-    const moduleAt = (path: string) => import('/src/' + path + '.ts')
-    const { database } = await moduleAt('infrastructure/storage/database')
-    const { readArchive, writeDelta } = await moduleAt('infrastructure/storage/records')
-    const { load } = await moduleAt('infrastructure/storage/load')
-    const { restoreKiosk } = await moduleAt('application/game/kiosk')
-    const { prepareMorning } = await moduleAt('infrastructure/random/morning')
-    const db = database(() => { throw Error('Для теста нужна новая база') })
-    await db.open()
-    let save = await load(db, gameId)
-    const game = restoreKiosk(save, await readArchive(db, gameId))
-    let order = 0
-    const run = async (name: string, fields = {}, morning?: { random: unknown[] }) => {
-      const key = 'cmd_fixture_' + ++order
-      const after = game.lastEventSequence()
-      const action = { name, ...fields }
-      const result = game.command(key, action, morning)
-      if (result.status !== 'accepted') throw Error(name + ' · ' + result.reason)
-      const delta = game.delta(after, key)
-      if (morning) delta.morning = morning
-      await db.transaction('rw', db.tables, () => writeDelta(db, delta, save.savedAt, save))
-      save = { ...save, ...game.progress(), random: morning?.random ?? save.random }
-    }
-    await run('upgrade_to_store', { expectedRevision: save.day.revision })
-    for (let i = 0; i < 12 && game.snapshot().upgrade.profit < 110000000; i++) {
-      const morning = prepareMorning(save)
-      const price = morning.offers[0].unitPrice
-      const quantity = Math.floor(save.day.cashBalance / price)
-      morning.plan = [{ ...morning.plan[0], requests: [{ productId: 'water', requestedQuantity: quantity, maxUnitPrice: 4000 }] }]
-      await run('next_morning', {}, morning)
-      if (i === 0) await run('set_retail_price', { productId: 'water', price: 4000 })
-      await run('purchase_products', { items: [{ productId: 'water', quantity, expectedUnitPrice: price, supplierId: 'city_warehouse' }] })
-      await run('start_trading')
-      await run('finish_trading')
-    }
-    await run('open_second_store', { amount: 1500000, expectedRevision: save.day.revision, copyPrices: false })
-    await run('next_morning', {}, prepareMorning(save))
-    await run('save_automation_rule', { storeId: 'store_002', settings: { productId: 'milk',
-      threshold: 2, initialTarget: 8, cashReserve: 0, supplierId: 'city_warehouse', wholesaleFallback: 'skip' } })
-    await run('start_trading')
-    await run('finish_trading')
-    if (!game.reconciliation().ok) throw Error('Не сошлась исходная партия')
-    db.close()
-  }, id)
-  await page.reload()
-}
+import { prepareChain } from './chain-driver'
 
 for (const [width, height] of [[360,640], [390,844], [1440,900]] as const) {
   test('Р8. Открытия, кассы, победа и свободная игра · ' + width, async ({ page }) => {

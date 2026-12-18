@@ -9,6 +9,7 @@ import { validEdit, validRuleInput, type AutomationRule, type RuleDefaults } fro
 import { PROTOCOL_VERSION, type ShelfItem } from './worker-messages'
 
 export interface GameSnapshot extends Levels {
+  waiting?: import('@shared/waiting').Waiting
   ruleDefaults?: RuleDefaults
   automationRules?: AutomationRule[]
   gameId: string
@@ -120,6 +121,8 @@ function action(value: unknown): value is PlayerAction {
   if ('storeId' in value && !isStoreId(value.storeId)) return false
   if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
   switch (value.name) {
+    case 'reset_waiting':
+      return fields(value, 'storeId', 'expectedRevision') && isStoreId(value.storeId) && positive(value.expectedRevision)
     case 'edit_automation_rules':
       return fields(value, 'edit', 'expectedRevision') && validEdit(value.edit) && positive(value.expectedRevision)
     case 'delete_automation_rule':

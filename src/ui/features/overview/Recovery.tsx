@@ -116,10 +116,24 @@ function FundingNotice({ game, command, disabled }: Props) {
   const { transfer } = purchaseFunding(game, minimum)
   const empty = stores.find(p => !p.batch && !p.own && p.cashBalance < minimum)
   if (!empty) return null
-  if (stores.length > 2) return <section className={s.recovery}>
-    <strong>{empty.title} · на воду не хватает {money(minimum - empty.cashBalance)}</strong>
-    <Transfer game={game} disabled={disabled} command={command} />
-  </section>
+  if (stores.length > 2) {
+    // Собираем недостающую сумму по одному разрешённому переводу за раз.
+    const pool = stores.filter(p => !p.maintenanceDebt && p.cashBalance).sort((a, b) => b.cashBalance - a.cashBalance)
+    const split = stores.every(p => !p.batch && !p.own && p.cashBalance < minimum)
+    const receiver = split ? stores.filter(p => p.maintenanceDebt).sort((a, b) => b.cashBalance - a.cashBalance)[0] ??
+      pool[0] : empty
+    const donor = pool.find(p => p !== receiver)
+    if (!receiver || !donor) return null
+    const due = minimum - receiver.cashBalance
+    const part = Math.min(due, donor.cashBalance)
+    return <section className={s.recovery}>
+      <strong>{receiver.title} · на воду не хватает {money(due)}</strong>
+      <p>Из № {numberOf(donor.storeId)} в № {numberOf(receiver.storeId)} · {money(part)}.
+        {part < due && ' После перевода останется собрать ' + money(due - part) + '.'}</p>
+      <Transfer game={game} disabled={disabled} command={command} initial={stores.indexOf(donor)}
+        destination={stores.indexOf(receiver)} suggestedAmount={part} />
+    </section>
+  }
   const sender = stores.find(p => p.storeId !== empty.storeId)!
   const split = transfer && stores.every(p => !p.batch && !p.own)
   const reverse = split ? transfer.reverse : sender.storeId === SECOND
@@ -232,8 +246,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       {open && <Popup title={title} close={() => show(false)} busy={busy} cancel="Отмена">
         {game.bankrupt && !wait ? <>
           <strong>{units} шт. · Предоплата 0 ₽</strong>
-          {game.isStore && <p>Сохранённые дни и цели останутся на месте.
-            Восстановительные дни не войдут в расчёт{game.second ? ' всех магазинов' : ''}.</p>}
+          {game.isStore && <p>Цели закупок сохранятся. Ожидание у касс учитывается и во время восстановления.</p>}
           {game.automationRules?.some(rule => rule.enabled) && <section>
             <p>До приёмки приостановим включённые автозакупки, чтобы поставка не вызвала расходов.
               Утром можно включить нужные правила по отдельности.</p>

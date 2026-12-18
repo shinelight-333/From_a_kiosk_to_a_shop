@@ -69,3 +69,13 @@
   .field input { font-size:1rem }
   .actions { padding-bottom:max(.45rem,env(safe-area-inset-bottom)) }
 }
+
+@media (min-width:64rem) {
+  .figures { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 1.5em; font-size:.9em }
+  .figures .row { border-bottom:1px solid var(--line); padding:.38em 0; flex-wrap:wrap }
+  .figures .row strong { margin-left:auto }
+  .links { grid-template-columns:1fr 1.25fr 1.55fr }
+  .links button:last-child { grid-column:auto }
+  .body:has(.figures) .content { gap:.6em; padding:0 }
+  .body:has(.figures) .note { margin-top:0 }
+}
