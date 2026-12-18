@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
-const baseURL = 'http://127.0.0.1:5173'
+const port = Number(process.env.PLAYWRIGHT_PORT ?? 5173)
+const baseURL = 'http://127.0.0.1:' + port
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -12,7 +13,7 @@ export default defineConfig({
     { name: 'mobile', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   ],
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 5173 --strictPort',
+    command: 'npm run dev -- --host 127.0.0.1 --port ' + port + ' --strictPort',
     url: baseURL,
   },
 })

@@ -16,6 +16,7 @@ import { prepareMorning } from '@infrastructure/random/morning'
 import { randomStream } from '@infrastructure/random/xoshiro'
 import { readJournal } from './journal'
 import { database } from '@infrastructure/storage/database'
+import { SAVE_VERSION } from '@infrastructure/storage/format'
 import { SaveStore } from '@infrastructure/storage/save-store'
 import { alive, owns, registerSession, type Owner } from '@infrastructure/session/ownership'
 import { commitBatch, createHandler } from './message-handler'
@@ -36,7 +37,12 @@ function describe(error: unknown) {
 
 export function persistentWorker(notify: Notify) {
   const sessionId = crypto.randomUUID()
-  const db = database()
+  const db = database((save, archive) => {
+    validateSave(save)
+    if (save.needsAudit || !balanced(save) || !restoreKiosk(save, archive).reconciliation().ok) {
+      throw new SaveError('corrupt', 'Сохранение не сходится с журналом. Обновление отменено.')
+    }
+  })
   let store: SaveStore
   let current: Session | null = null
   let kiosk: Kiosk | null = null
@@ -154,7 +160,7 @@ export function persistentWorker(notify: Notify) {
     db.on('blocked', () => status('Закройте другие вкладки с игрой, чтобы обновить хранилище.'))
     db.on('versionchange', () => stop(new SaveError('version', 'Обновите страницу для работы с новой версией базы.')))
     await db.open()
-    if (db.verno !== 1) throw new SaveError('version', 'Приложение не поддерживает эту версию базы.')
+    if (db.verno !== SAVE_VERSION) throw new SaveError('version', 'Приложение не поддерживает эту версию базы.')
     store = new SaveStore(db, { tabId, sessionId })
     await registerSession(sessionId)
     status('Восстановление игры…')

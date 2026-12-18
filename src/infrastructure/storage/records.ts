@@ -4,6 +4,7 @@ import Dexie from 'dexie'
 import { arrivalTime } from '@shared/economy'
 import type { Archive, Delta, SavedGame } from '@application/ports/save'
 import { SaveError } from '@application/ports/save'
+import { locations, RULES_VERSION, SAVE_VERSION } from './format'
 
 // Все функции записи вызываются только внутри транзакции активной игры.
 export function rows(db: Dexie, table: string, id: string) {
@@ -47,11 +48,13 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
       items: previous.day.recovery.items.map(i => ({ ...i, quantity: 0 })) })
   }
   await db.table('games').put({
-    id: gameId, schemaVersion: 1, rulesVersion: '1.0.0', status: 'active', savedAt,
+    id: gameId, schemaVersion: SAVE_VERSION, rulesVersion: RULES_VERSION, status: 'active', savedAt,
     ...(delta.simulation && delta.simulation.status !== 'returned' ? { simulationId: delta.simulation.id } : {}),
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
-    player: { personalBalance }, business: { stage: state.second ? 'network' : isStore(state) ? 'store' : 'kiosk', recoveryId: state.recovery?.id, regularDays: state.regularDays },
+    player: { personalBalance }, business: { locations: locations(state.second),
+      stage: state.second ? 'network' : isStore(state) ? 'store' : 'kiosk',
+      recoveryId: state.recovery?.id, regularDays: state.regularDays },
   })
   await db.table('stores').put({ gameId, id: storeId, status: 'active', cashBalance,
     maintenanceDebt, paidReceiptCount, supplyCount })

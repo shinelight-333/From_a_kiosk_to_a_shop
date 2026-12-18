@@ -1,5 +1,7 @@
 import { storeActivity } from './store-activity'
-import { isNetworkMode } from '@shared/network'
+import { FIRST, isNetworkMode } from '@shared/network'
+import { checkFormat, SAVE_VERSION, type Location } from './format'
+import type { Owner } from '../session/ownership'
 import { goals } from '@shared/finance'
 import { INVESTMENT, OPENING, SECOND, START_TRANSFER } from '@shared/network'
 import { withRoutes } from '@domain/customers/store-routes'
@@ -51,18 +53,30 @@ async function loadAdaptation(db: Dexie, gameId: string): Promise<AdaptationStat
   return updateAdaptation([], recent.reverse())
 }
 
+export async function loadOwner(db: Dexie, gameId: string): Promise<Owner> {
+  const owner: Owner = await db.table('activeSessions').get(gameId)
+  check(owner?.gameId === gameId && owner.sessionId && owner.tabId && Number.isSafeInteger(owner.ownershipVersion),
+    'Не удалось определить право записи.')
+  return owner
+}
+
 export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   const game = await db.table('games').get(gameId)
   check(game?.id === gameId && game.status === 'active', 'Активная игра не найдена.')
-  if (game.schemaVersion !== 1 || game.rulesVersion !== '1.0.0') {
-    throw new SaveError('version', 'Для этого сохранения нужна совместимая версия игры.')
-  }
+  checkFormat(game, SAVE_VERSION)
   check(game.player && ['kiosk', 'store', 'network'].includes(game.business?.stage), 'Нет данных игрока или точки.')
-  const storeId = 'store_001'
+  const points: Location[] = game.business.locations
+  check(Array.isArray(points) && points[0]?.storeId === FIRST && points[0].activationDay === 1,
+    'Не найдена первая точка прохождения.')
+  const storeId = points[0]!.storeId
   const day = game.currentDay
   const expansion = await db.table('expansions').get([gameId, 'upgrade_to_store'])
   const network = await db.table('expansions').get([gameId, OPENING])
-  const active = network && day >= network.activationDay
+  const branch = points.find(point => point?.storeId === SECOND)
+  check(points.length === (network ? 2 : 1) && (!network || (branch &&
+    Number.isSafeInteger(branch.activationDay) && branch.activationDay === network.activationDay)),
+  'Список точек не совпадает с оплаченными открытиями.')
+  const active = branch && day >= branch.activationDay
   let pendingCopies: AutomationRule[] = []
   const storeOpeningDay = expansion?.activationDay
   const opened = storeOpeningDay !== undefined && day >= storeOpeningDay
@@ -78,8 +92,9 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
         expansion.confirmationDay === day), 'Не удалось подтвердить вложение в магазин.')
   }
   const stores = await rows(db, 'stores', gameId).toArray()
-  const store = stores[0]
-  check(stores.length === (network ? 2 : 1) && store.id === storeId && store.status === 'active', 'Нарушена связь с ларьком.')
+  const store = stores.find(point => point.id === storeId)
+  check(stores.length === points.length && store?.status === 'active',
+    'Нарушена связь с ларьком.')
   const progress = await db.table('storeDayStates').get([gameId, storeId, day])
   const cart = await db.table('purchaseCarts').get([gameId, storeId])
   check(progress && cart?.day === day, 'Нет данных дня или корзины.')
@@ -96,8 +111,8 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
   stock.sort((a, b) => PRODUCT_IDS.indexOf(a.productId) - PRODUCT_IDS.indexOf(b.productId))
   check(stock.every(item => item.storeId === storeId && item.id === item.productId), 'Ошибка привязки полок.')
   let second
-  if (network) {
-    const other = stores[1]
+  if (network && branch) {
+    const other = stores.find(point => point.id === branch.storeId)
     const transfer = await db.table('transfers').get([gameId, START_TRANSFER])
     const otherDay = await db.table('storeDayStates').get([gameId, SECOND, day])
     readChecks(otherDay?.pendingRuleChecks, SECOND)
@@ -105,7 +120,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
       otherDay.purchasedToday === other?.purchasedToday, 'Неверное состояние дня второй точки.')
     const otherCart = await db.table('purchaseCarts').get([gameId, SECOND])
     const status = active ? 'active' : 'pending'
-    check(opened && other?.id === SECOND && other.status === status && network.status === status &&
+    check(opened && other?.status === status && network.status === status &&
       network.confirmationDay >= storeOpeningDay && network.activationDay === network.confirmationDay + 1 &&
       network.sourceStoreId === storeId && network.targetStoreId === SECOND && network.investmentAmount === INVESTMENT &&
       (active ? !network.pendingGameId : network.pendingGameId === gameId && game.phase === 'evening' && day === network.confirmationDay) &&
@@ -128,7 +143,7 @@ export async function load(db: Dexie, gameId: string): Promise<SavedGame> {
     }
     const shelves = inventory.filter(i => i.storeId === SECOND)
     shelves.sort((a, b) => PRODUCT_IDS.indexOf(a.productId) - PRODUCT_IDS.indexOf(b.productId))
-    second = { storeId: SECOND, activationDay: network.activationDay, transfer: transfer.amount,
+    second = { storeId: branch.storeId, activationDay: branch.activationDay, transfer: transfer.amount,
       copyPrices: network.copyPrices, cashBalance: other.cashBalance, maintenanceDebt: other.maintenanceDebt,
       purchasedToday: other.purchasedToday, cart: otherCart.items,
       stock: shelves.map(({ id, name, unit, availableFromStage, basePurchasePrice, initialRetailPrice, retailPrice,

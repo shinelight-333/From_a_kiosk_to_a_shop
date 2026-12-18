@@ -4,7 +4,7 @@ import type Dexie from 'dexie'
 import { SaveError, type Delta, type SavedGame } from '@application/ports/save'
 import { assign, owns, verifyOwner, type Owner, type Identity } from '../session/ownership'
 import { active, createRecords, readArchive, rows, writeDelta } from './records'
-import { load } from './load'
+import { load, loadOwner } from './load'
 
 const changed = () => new SaveError('stale', 'Сохранение изменилось в другой вкладке. Загрузите его заново.')
 
@@ -26,11 +26,7 @@ export class SaveStore {
     return db.transaction('r', db.tables, async () => {
       const id = await active(db)
       if (!id) return null
-      const owner: Owner = await db.table('activeSessions').get(id)
-      if (!owner || !owner.sessionId || !owner.tabId || !Number.isSafeInteger(owner.ownershipVersion)) {
-        throw new SaveError('corrupt', 'Не удалось определить право записи.')
-      }
-      return { owner, save: await load(db, id) }
+      return { owner: await loadOwner(db, id), save: await load(db, id) }
     })
   }
 
