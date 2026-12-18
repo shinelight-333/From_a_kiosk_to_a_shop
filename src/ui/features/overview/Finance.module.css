@@ -40,8 +40,8 @@
 .finance button.metric:hover { text-decoration:underline; color:#176040 }
 .finance dialog { color:var(--ink) }
 @media(min-width:47.01rem) {
-  .finance[data-evening=true] { display:grid; grid-template-columns:1.55fr 1fr; gap:4vw; padding:1.2rem 0; align-items:start }
-  .finance[data-evening=true] .end { background:#eff3ea; padding:1rem 1.6rem 1.6rem; border-radius:1.4rem }
+  .finance[data-evening=true] { display:grid; grid-template-columns:1.55fr 1fr; grid-template-rows:auto 1fr; column-gap:4vw; padding:1.2rem 0; align-items:start }
+  .finance[data-evening=true] > .end { grid-area:1 / 2 / span 2; background:#eff3ea; padding:1rem 1.6rem 1.6rem; border-radius:1.4rem }
   .finance[data-evening=true] .line { padding:.72rem 0 }
   .finance[data-evening=true] .hero { padding:1.3rem 1.6rem }
   .finance[data-evening=true] .wide { padding:1rem }
@@ -49,7 +49,8 @@
 @media(max-width:47rem) {
   .finance[data-evening=true] .line { padding:.27rem 0 }
   .finance[data-evening=true] .hero { margin:.4rem 0 }
-  .finance[data-evening=true] h3 { margin:.6rem 0 .25rem }
+  .finance[data-evening=true] > .end > h3 { display:none }
+  .finance[data-evening=true] > .breakdown { margin-top:.85rem; padding-top:.5rem; border-top:1px solid var(--line) }
 }
 .networkTools { display:flex; align-items:center; gap:.4rem; margin:.5rem 0; flex-wrap:wrap }
 .networkTools>button { flex:1 1 9rem; font-size:.9rem; background:#e4efe2; color:var(--ink); padding:.75rem; border-radius:.85rem }

@@ -66,15 +66,22 @@ button.link { padding:.48rem .7rem; font-size:.93rem }
 .check { grid-template-columns:1.45fr 1fr 1fr 1fr }
 .check small { display:none }
 .pager { padding:.7rem 0; position:sticky; bottom:0; background:var(--paper) }
+/* Под поиск с кнопкой оставляем целую строку, когда все поля не помещаются рядом. */
+@media (max-width:68rem) {
+  .tools { display:grid; grid-template-columns:minmax(0,1fr) auto auto }
+  .tools:has(> select + select) { grid-template-columns:auto minmax(0,1fr) auto auto }
+  .tools input { grid-area:1 / 1 / 2 / -2; width:100% }
+  .tools button:first-of-type { grid-area:1 / -2 / 2 / -1 }
+  .tools select { min-width:0; width:100% }
+}
 @media (max-width:47rem) {
   .sheet,.sheet[data-wide=true] { width:100%; height:100dvh; max-height:100dvh; border-radius:0; font-size:.92rem }
   .sheet header,.body { padding:.7rem 1rem }
   .sheet h2 { font-size:1.12rem }
   .sheet button,.sheet input,.sheet select { padding:.54rem .63rem }
-  .tools { display:grid; grid-template-columns:1fr auto auto; gap:.4rem }
-  .tools input { grid-column:1/3; grid-row:1 }
-  .tools button:first-of-type { grid-column:3; grid-row:1 }
-  .tools select { min-width:0; width:100% }
+  .tools { gap:.4rem }
+  .tools:has(> select + select) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .tools:has(> select + select) > :is(select,button[type=button]) { grid-column:span 2 }
   .totals { grid-template-columns:1fr 1fr; gap:.65rem .4rem; padding:.8rem }
   .sheet .record { grid-template-columns:1fr auto; gap:.35rem; padding:.8rem .1rem }
   .record span:first-child,.record span:nth-child(3) { font-size:.85em; color:var(--muted) }

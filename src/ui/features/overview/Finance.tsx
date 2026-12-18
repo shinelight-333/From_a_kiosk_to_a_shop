@@ -153,7 +153,16 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
   const r = data
   const charge = game.dailyMaintenance * (game.second && game.day >= game.second.activationDay ? 2 : 1)
   const live = r?.end === today && game.phase !== 'evening'
-  return <section className={s.finance} data-evening={!comparison && game.phase === 'evening'}>
+  const evening = !comparison && game.phase === 'evening'
+  const breakdown = r && r.start === start && r.end === end && <div className={s.breakdown}>
+    <Line label="Выручка" link={{ ...bounds, view: 'sales' }}>{money(r.revenue)}</Line>
+    <Line label="Себестоимость продаж" link={{ ...bounds, view: 'sales' }}>{money(r.costOfGoodsSold)}</Line>
+    <Line label="Валовая прибыль" link={{ ...bounds, view: 'sales' }}>{money(r.grossProfit)}</Line>
+    <Line label="Начислено за содержание" link={{ ...bounds, view: 'expenses' }}>{money(r.accrued)}</Line>
+    <Line label="Выведено за период" link={{ ...bounds, view: 'withdrawals' }}>{money(r.withdrawn)}</Line>
+    <button className={s.wide} onClick={() => show('more')}>Все расчёты →</button>
+  </div>
+  return <section className={s.finance} data-evening={evening}>
     <div>
       <div className={s.line}>
         <JournalLink start={start} end={end}>Журнал →</JournalLink>
@@ -211,16 +220,11 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
           percent(game.grossProfit, charge) + '. ' + (game.grossProfit < charge ?
             'Не хватает ' + money(charge - game.grossProfit) :
             'После содержания ' + money(game.grossProfit - charge))}</p>}
-        <Line label="Выручка" link={{ ...bounds, view: 'sales' }}>{money(r.revenue)}</Line>
-        <Line label="Себестоимость продаж" link={{ ...bounds, view: 'sales' }}>{money(r.costOfGoodsSold)}</Line>
-        <Line label="Валовая прибыль" link={{ ...bounds, view: 'sales' }}>{money(r.grossProfit)}</Line>
-        <Line label="Начислено за содержание" link={{ ...bounds, view: 'expenses' }}>{money(r.accrued)}</Line>
-        <Line label="Выведено за период" link={{ ...bounds, view: 'withdrawals' }}>{money(r.withdrawn)}</Line>
-        <button className={s.wide} onClick={() => show('more')}>Все расчёты →</button>
+        {!evening && breakdown}
         </>}
       </>}
     </div>
-    {!comparison && r && r.start === start && r.end === end && <div className={s.end}>
+    {!comparison && r && r.start === start && r.end === end && <section className={s.end} aria-label="На конец периода">
       <h3>На конец периода</h3>
       <Line label={game.second && end >= game.second.activationDay - 1 ? 'Кассы сети' :
         game.storeOpeningDay && game.storeOpeningDay <= end ? 'Касса магазина' : 'Касса ларька'} link={{ ...bounds, view: 'finance' }}>{money(r.closing.cash)}</Line>
@@ -236,7 +240,8 @@ export function Finance({ game, disabled, report, history, command, nextMorning 
       </Popup>}
       {mode === 'personal' && <Personal game={game} disabled={disabled || r.verified === false}
         command={command} history={history} withdrawals={r.withdrawals} close={() => show(null)} />}
-    </div>}
+    </section>}
+    {evening && breakdown}
   </section>
 }
 

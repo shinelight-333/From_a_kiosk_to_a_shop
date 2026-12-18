@@ -65,6 +65,39 @@ async function reportScreen(area: Locator, name: string, ...actions: Locator[]) 
   expect.soft(clipped, name + ' · ширина окна и подписей').toEqual([])
 }
 
+async function networkJournalScreen(journal: Locator) {
+  if (test.info().config.metadata.screenStep !== '22.4') return
+  await expect(journal.getByLabel('Итоги всех страниц')).toContainText('Выручка периода')
+  await expect(journal.getByRole('button', { name: /receipt_\d+/ }).first()).toBeVisible()
+  const store = journal.getByLabel('Точка журнала')
+  const view = journal.getByLabel('Представление журнала')
+  const search = journal.getByLabel('Поиск по журналу')
+  const reset = journal.getByRole('button', { name: 'Сбросить', exact: true })
+  await reportScreen(journal, 'second-sales', store, view, search, reset,
+    journal.getByRole('button', { name: 'Найти', exact: true }),
+    journal.getByRole('button', { name: 'Фильтры', exact: true }))
+
+  // Видимость рамки поля не гарантирует, что внутри помещается выбранное значение.
+  for (const field of [store, view, search]) {
+    const { label, available, needed } = await field.evaluate(node => {
+      const style = getComputedStyle(node)
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.font = style.font
+      const label = node instanceof HTMLSelectElement ? node.selectedOptions[0]!.text : (node as HTMLInputElement).placeholder
+      const arrow = node instanceof HTMLSelectElement ? 18 : 0
+      const available = node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - arrow
+      return { label, available, needed: ctx.measureText(label).width }
+    })
+    expect.soft(available, 'Помещается подпись «' + label + '»').toBeGreaterThanOrEqual(needed)
+  }
+  const lines = await reset.evaluate(node => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    return range.getClientRects().length
+  })
+  expect.soft(lines, '«Сбросить» в одну строку').toBe(1)
+}
+
 async function checkViewport(page: Page, name: string, ...actions: Locator[]) {
   await page.screenshot({ path: test.info().outputPath(name + '-viewport.png') })
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name).toBe(true)
@@ -2355,8 +2388,7 @@ test('18.5. Перевод, откат, журнал, сравнение за п
   await click('Конверсия −')
   await compare.getByRole('button', { name: /^Выручка · Магазин № 2/ }).click()
   await expect(page.getByLabel('Точка журнала')).toHaveValue('store_002')
-  await reportScreen(page.getByRole('dialog', { name: 'Журнал', exact: true }), 'second-sales',
-    page.getByLabel('Точка журнала'), page.getByLabel('Поиск по журналу'), button(page, 'Фильтры'))
+  await networkJournalScreen(page.getByRole('dialog', { name: 'Журнал', exact: true }))
   await esc()
   await select.selectOption('all')
   await expect(compare.getByRole('heading', { name: /Сравнение · дни 1–/ })).toBeVisible()
