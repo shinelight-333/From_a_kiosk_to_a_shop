@@ -10,9 +10,17 @@
 Скриншоты интерфейса
 
 • Стартовый экран (1366×768): 
-• Карта торговой сети (1440×900): 
+<img width="1366" height="768" alt="1366-start" src="https://github.com/user-attachments/assets/05383c87-bffd-4e2c-9f24-57eb21e49738" />
+
+• Карта торговой сети (1440×900):
+<img width="1440" height="900" alt="1440-map" src="https://github.com/user-attachments/assets/92ba50bc-2c45-4d98-aecb-bfddd7ca9cb0" />
+
 • Итоги недельной симуляции: 
+<img width="1440" height="900" alt="week" src="https://github.com/user-attachments/assets/a1722ac9-bd0e-482d-a949-ebfddbc8d7a7" />
+
 • Адаптивный интерфейс на мобильном экране (390px): 
+<img width="390" height="844" alt="390-filter" src="https://github.com/user-attachments/assets/76f0eea4-a35c-496d-9c92-9234c0fd93d0" />
+
 
 Быстрый старт
 
@@ -22,7 +30,7 @@ git clone https://github.com/shinelight-333/From_a_kiosk_to_a_shop.git
 cd From_a_kiosk_to_a_shop
 npm ci
 npm run dev
-Используйте код с осторожностью.
+
 После запуска откройте в браузере локальный адрес Vite (http://localhost:5173).
 
 Ключевые инженерные решения
@@ -50,7 +58,6 @@ npm run lint        # Проверка ESLint и границ импортов �
 npm test            # 168 unit-тестов экономики, правил и симуляции (Vitest)
 npm run build       # Сборка production-бандла в папку dist/
 npm run preview     # Локальный просмотр собранного приложения
-Используйте код с осторожностью.
 
 Запуск E2E-тестов (Playwright)
 
@@ -59,7 +66,6 @@ bash
 set "PLAYWRIGHT_CHANNEL=chrome"
 set "PLAYWRIGHT_PORT=5300"
 npm run test:e2e -- --project=desktop --workers=2 tests/e2e/acceptance.spec.ts
-Используйте код с осторожностью.
 
 Игровая механика
 
