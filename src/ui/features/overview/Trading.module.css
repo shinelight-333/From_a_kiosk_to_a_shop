@@ -236,3 +236,5 @@ button.last:enabled:hover { background:#fafff3 }
 .offer summary { cursor:pointer; padding:.75rem 0; font-weight:700; color:#116446 }
 .offer .line { display:flex; flex-wrap:wrap; justify-content:space-between; border-top:1px solid #d5dfd9; padding:.5rem 0 }
 .recovery .aid,.popup .aid { width:100%; margin-top:.75rem; background:#116446; padding:.9rem; color:white; border-radius:.85rem; font-weight:700 }
+.help { display:grid; gap:.3rem; margin:.85rem 0 1rem }
+.help .aid { margin-top:.45rem }

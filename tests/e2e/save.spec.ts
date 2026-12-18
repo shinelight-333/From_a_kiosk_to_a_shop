@@ -107,6 +107,8 @@ async function bankruptcyScreen(page: Page, stage: 'kiosk' | 'store' | 'network'
   if (test.info().config.metadata.screenStep !== '22.5') return
   // Причина может занимать две строки. Проверка попадания по кнопке неприменима к пустому месту между ними.
   await expect.soft(page.getByText(/^На воду за/)).toBeInViewport({ ratio: 1 })
+  const units = { kiosk: 60, store: 100, network: 180 }[stage]
+  await expect.soft(page.getByText(units + ' шт. · Предоплата 0 ₽', { exact: true })).toBeInViewport({ ratio: 1 })
   await recoveryScreen(page, stage + '-stop', 'Товар под реализацию')
   // Вечером в ларьке отчёт встроен в страницу, у магазинов он открывается отдельно.
   if (stage !== 'kiosk') await button(page, 'Финансы').click()
@@ -2700,7 +2702,8 @@ test('18.7. П69, П71, П120. Банкротство сети, выбор вт�
   await click('Товар под реализацию')
   await radios.last().check()
   const confirm = button(page, 'Принять 180 шт. в магазин № 2')
-  await confirm.scrollIntoViewIfNeeded()
+  // При минимальной прокрутке округление до пикселя оставляло край кнопки за границей окна.
+  await confirm.evaluate(node => node.scrollIntoView({ block: 'center' }))
   await expect(confirm).toBeInViewport({ ratio: 1 })
   await screen(page, 'confirm18-7')
   await confirm.click()

@@ -162,6 +162,11 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
   const gross = offer.reduce((n, i) => n + i.amount * i.initialRetailPrice, 0)
   const payout = offer.reduce((n, i) => n + i.amount * i.basePurchasePrice, 0)
   const destination = game.second ? 'магазин № ' + (selected === SECOND ? 2 : 1) : game.isStore ? 'магазин' : 'ларёк'
+  const action = allowed && <button className={s.aid} disabled={disabled || busy} onClick={() => {
+    select(game.second && game.second.maintenanceDebt < game.maintenanceDebt ? SECOND : game.storeId)
+    show(true)
+  }}>{title}</button>
+  const waiting = wait && <p>Повторная помощь доступна с утра дня {r.eligibleDay} при банкротстве. Срок льготы не продлевается.</p>
   function confirm() {
     if (sending.current || disabled || !allowed) return
     sending.current = true
@@ -180,6 +185,13 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       {game.bankrupt && <>
         <strong>На воду за 20 ₽ не хватает {money(2000 - available)}.</strong>
         <p>Полки пусты, поставок в пути нет. Время остановлено, новых расходов нет.</p>
+        <div className={s.help}>
+          {wait ? waiting : <>
+            <strong>{units} шт. · Предоплата 0 ₽</strong>
+            <span>Платите только за проданное.</span>
+          </>}
+          {action}
+        </div>
         {game.second && <p>В одной кассе можно собрать {money(available)}.
           Магазин с долгом не может отправлять переводы.</p>}
       </>}
@@ -191,8 +203,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       </div>)}
       <p>Льготных дней · {grace}. {grace ? 'Содержание 0 ₽ вместо ' + money(charge) + '. Старый долг сохраняется.' :
         'Содержание ' + money(charge) + ' в день.'}</p>
-      {game.bankrupt && !wait && <p>Можно принять {units} шт. без предоплаты. За проданные товары вы рассчитаетесь с поставщиком из выручки.</p>}
-      {wait && <p>Повторная помощь доступна с утра дня {r.eligibleDay} при банкротстве. Срок льготы не продлевается.</p>}
+      {!game.bankrupt && waiting}
       {r && <>
         {game.isStore && <p>Данные для адаптации сохранены{game.second ? ' в обоих магазинах' : ''}.
           Пока идёт восстановление, спрос записывается только в историю, в том числе после окончания льготы.</p>}
@@ -213,10 +224,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
         </details>}
         {count > 0 && !allowed && <small>После закупки вернуть остаток можно вечером.</small>}
       </>}
-      {allowed && <button className={s.aid} disabled={disabled || busy} onClick={() => {
-        select(game.second && game.second.maintenanceDebt < game.maintenanceDebt ? SECOND : game.storeId)
-        show(true)
-      }}>{title}</button>}
+      {!game.bankrupt && action}
       {open && <Popup title={title} close={() => show(false)} busy={busy} cancel="Отмена">
         {game.bankrupt && !wait ? <>
           <strong>{units} шт. · Предоплата 0 ₽</strong>

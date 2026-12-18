@@ -87,7 +87,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
         </div>
         {right === null ? left : <div className={s.body}><section className={s.card}>{left}</section>
           <section className={s.info}>{right}</section></div>}
-        <footer className={s.actions} data-primary={!!primary}>{secondary}{primary}</footer>
+        <footer className={s.actions} data-primary={!!primary && !game?.bankrupt}>{secondary}{primary}</footer>
       </main>
     </div>
   }
@@ -203,8 +203,9 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const development = <Development key={game.day} game={game} disabled={busy || readOnly} command={command} Scene={Scene} />
   const access = <FinanceButton {...finance} />
   const aid = <>
-    {result}
+    {!game.bankrupt && result}
     <RecoveryPanel game={game} report={report} command={command} disabled={busy || readOnly} />
+    {game.bankrupt && result}
     {game.isStore && <PausedRules game={game} command={command} disabled={busy || readOnly} />}
   </>
   const restart = !readOnly && button('Новая игра', () => { setFromStop(true); setPage('reset') }, true)
