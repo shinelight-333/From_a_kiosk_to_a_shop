@@ -1,5 +1,5 @@
 import { compareStores } from './comparison'
-import { SECOND } from '@shared/network'
+import { numberOf, FIRST, SECOND } from '@shared/network'
 import { CATALOG } from '@domain/catalog'
 import type { PeriodReport } from '@shared/finance'
 import type { Day, Entry } from '../journal/ledger'
@@ -20,7 +20,10 @@ export function periodReport(day: Day, history: Entry[], start: number, end: num
     const after = through.closing.stock.find(i => i.productId === item.id)
     return {
       id: item.id, retail: Number(item.initialRetailPrice),
-      ...(through.networkDay ? { secondRetail: Number(item.initialRetailPrice),
+      ...(through.networkDay ? { shelves: through.activations.map((_, i) => ({
+        quantity: through.points[i]!.stock.find(row => row.productId === item.id)?.quantity ?? 0,
+        price: Number(item.initialRetailPrice),
+      })), secondRetail: Number(item.initialRetailPrice),
         secondClosing: through.points[1]!.stock.find(i => i.productId === item.id)?.quantity ?? 0 } : {}),
       opening: before?.quantity ?? 0,
       openingCost: before?.cost ?? 0, closing: after?.quantity ?? 0, cost: after?.cost ?? 0,
@@ -36,12 +39,17 @@ export function periodReport(day: Day, history: Entry[], start: number, end: num
     if (e.type === 'withdrawal') withdrawals.push({ day: e.day, storeId: e.storeId, sequence: e.sequence,
       amount: e.amount, cashAfter: e.cashAfter, personalAfter: e.personalAfter })
     if (e.day > end) continue
-    if (e.type === 'network_created' && e.copyPrices) for (const row of goods) row.secondRetail = row.retail
+    if (e.type === 'network_created' && e.copyPrices) for (const row of goods) {
+      if (e.storeId === SECOND) row.secondRetail = row.retail
+      if (row.shelves) row.shelves[numberOf(e.storeId) - 1]!.price = row.shelves[numberOf(e.sourceStoreId ?? FIRST) - 1]!.price
+    }
     if (e.type === 'price_changed' || e.type === 'consignment_price_changed') {
       const row = goods.find(i => i.id === e.productId)!
-      if (e.type === 'price_changed' && e.storeId === SECOND) row.secondRetail = e.after
-      else if (e.type === 'price_changed') row.retail = e.after
-      else row.batchPrice = e.after
+      if (e.type === 'price_changed') {
+        if (row.shelves) row.shelves[numberOf(e.storeId) - 1]!.price = e.after
+        if (e.storeId === SECOND) row.secondRetail = e.after
+        if (e.storeId === FIRST) row.retail = e.after
+      } else row.batchPrice = e.after
     }
     if (e.type === 'consignment_received') for (const i of e.items) {
       const row = goods.find(r => r.id === i.productId)!
@@ -70,7 +78,8 @@ export function periodReport(day: Day, history: Entry[], start: number, end: num
   const balances = ({ cash, debt, personal }: typeof prior.closing) => ({ cash, debt, personal })
   return { start, end,
     ...(through.networkDay && through.consigned.some(i => i.quantity) ? { batchStore: through.batchStore } : {}),
-    ...(day.second ? { stores: compareStores(history, start, end, day.second.activationDay, prior.points, through.points) } : {}),
+    ...(day.second ? { stores: compareStores(history, start, end, day.second.activationDay, prior.points, through.points,
+      (day.others ?? []).filter(p => p.activationDay <= end).map(p => p.activationDay)) } : {}),
     opening: balances(prior.closing), closing: balances(through.closing),
     revenue: through.revenue - prior.revenue, purchases: through.purchases - prior.purchases,
     costOfGoodsSold: through.costOfGoodsSold - prior.costOfGoodsSold,

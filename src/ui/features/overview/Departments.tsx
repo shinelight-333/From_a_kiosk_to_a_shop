@@ -3,7 +3,7 @@ import type { GameSnapshot } from '@contracts/economy'
 import type { Outcome } from '@contracts/world'
 import type { ProductId } from '@shared/product'
 import { departments, level, labels, names } from '@shared/hall'
-import { SECOND } from '@shared/network'
+import { working } from '@shared/network'
 import { fallbacks } from '@shared/automation'
 import { JournalLink } from '../journal/Journal'
 import { StatisticsButton, useSales } from './SalesStatistics'
@@ -36,7 +36,7 @@ export function Departments({ game, history, focus, configure, trading, morning,
   const [failure, fail] = useState(false)
   const yesterday = game.phase === 'morning'
   const day = yesterday ? game.day - 1 : game.day
-  const previous = useSales(game.storeId, day, yesterday && day >= (game.storeId === SECOND ? game.second!.activationDay : 1) ? day : 0)
+  const previous = useSales(game.storeId, day, yesterday && day >= (working(game).find(p => p.storeId === game.storeId)?.activationDay ?? 1) ? day : 0)
   const dept = departments[focus]
   const groups = dept ? [dept] : departments
   const rows = groups.flatMap(group => group.ids.map(id => {

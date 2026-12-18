@@ -1,17 +1,17 @@
 import type { StoreReport } from '@shared/finance'
-import { SECOND } from '@shared/network'
+import { numberOf } from '@shared/network'
 import type { Entry } from '../journal/ledger'
 import type { replay } from './replay'
 
 type Point = ReturnType<typeof replay>['points'][number]
 
 export function compareStores(history: Entry[], start: number, end: number, activationDay: number,
-  before: Point[], after: Point[]): [StoreReport, StoreReport] {
-  const opening = [1, activationDay]
+  before: Point[], after: Point[], extra: number[] = []): [StoreReport, StoreReport, ...StoreReport[]] {
+  const opening = [1, activationDay, ...extra]
   const firstShopDay = history.find(e => e.type === 'store_upgraded')?.day ?? activationDay
   const recent = history.filter(e => e.type === 'day_closed' && e.day <= end).slice(-3)
-  const since = [firstShopDay, activationDay]
-  const visits = [0, 0]
+  const since = [firstShopDay, activationDay, ...extra]
+  const visits = opening.map(() => 0)
   function point(index: number): StoreReport {
     const prior = before[index]!
     const now = after[index]!
@@ -21,14 +21,15 @@ export function compareStores(history: Entry[], start: number, end: number, acti
       withdrawn: 0, supplierPayments: 0, incoming: 0, outgoing: 0,
       inventory: now.stock.reduce((sum, item) => sum + item.cost, 0) }
   }
-  const stores: [StoreReport, StoreReport] = [point(0), point(1)]
+  const stores: [StoreReport, StoreReport, ...StoreReport[]] = [point(0), point(1), ...extra.map((_, i) => point(i + 2))]
   for (const e of history) {
-    const index = e.storeId === SECOND ? 1 : 0
+    const index = numberOf(e.storeId) - 1
+    if (!stores[index]) continue
     if ('visit' in e && e.day >= since[index]! && recent.some(d => d.day === e.day)) {
       visits[index] = visits[index]! + 1
     }
     if (e.day < start || e.day > end) continue
-    const row = stores[index]
+    const row = stores[index]!
     if ('visit' in e) row.visitors++
     switch (e.type) {
       // Одно общее начало торговли, включая дни без чеков. Вечер открытия не считается.

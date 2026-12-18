@@ -1,3 +1,4 @@
+import { branches } from '@shared/network'
 import type { GameSnapshot } from '@contracts/economy'
 import { validSimulationDays } from '@shared/economy'
 import { batchFor } from '@shared/recovery'
@@ -26,7 +27,7 @@ export function storageForecast(estimate: { usage?: number, quota?: number } | u
 
 export function supplies(game: GameSnapshot) {
   const rules = game.automationRules?.filter(rule => rule.enabled) ?? []
-  const points = game.second ? [game, game.second] : [game]
+  const points = [game, ...branches(game)]
   const stock = points.flatMap((point, index) => point.stock.map(item => {
     const batch = batchFor(game.recovery, point.storeId)?.items.find(row => row.productId === item.id)?.quantity ?? 0
     return {

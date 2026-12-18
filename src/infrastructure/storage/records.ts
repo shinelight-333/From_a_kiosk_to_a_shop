@@ -1,4 +1,4 @@
-import { OPENING, SECOND, START_TRANSFER } from '@shared/network'
+import { branches, expansionId, working, OPENING, SECOND, START_TRANSFER } from '@shared/network'
 import { isStore } from '@domain/development/store-upgrade'
 import Dexie from 'dexie'
 import { arrivalTime } from '@shared/economy'
@@ -52,8 +52,9 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     ...(delta.simulation && delta.simulation.status !== 'returned' ? { simulationId: delta.simulation.id } : {}),
     currentDay: day, phase, gameTimeMs, revision, lastOperationSequence, lastEventSequence,
     checkpointReason: reason, speed: state.speed, isPaused: state.isPaused,
-    player: { personalBalance }, business: { locations: locations(state.second),
-      earnedOn: state.earnedOn, discountFrom: state.discountFrom,
+    player: { personalBalance }, business: { locations: [...locations(state.second),
+      ...(state.others ?? []).map(({ storeId, activationDay }) => ({ storeId, activationDay }))], victory: state.victory,
+      levelsVersion: 2, earnedOn: state.earnedOn, discountFrom: state.discountFrom,
       ...(state.ruleDefaults ? { ruleDefaults: state.ruleDefaults } : {}),
       stage: state.second ? 'network' : isStore(state) ? 'store' : 'kiosk',
       recoveryId: state.recovery?.id, regularDays: state.regularDays },
@@ -74,25 +75,26 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
     if (old && JSON.stringify(old) === JSON.stringify(item)) continue
     await db.table('stockPositions').put({ gameId, storeId, productId: item.id, ...item })
   }
-  if (state.second) {
-    const other = state.second
+  for (const [index, other] of branches(state).entries()) {
+    const prior = previous && branches(previous.day)[index]
+    const id = other.storeId
     const active = day >= other.activationDay
-    await db.table('storeDayStates').put({ gameId, day, storeId: SECOND, isTradingDay: active && phase !== 'morning',
-      pendingRuleChecks: state.pendingRuleChecks?.filter(task => task.storeId === SECOND) ?? [],
-      purchasedToday: other.purchasedToday, ...(delta.stores ? { summary: delta.stores[1] } : {}) })
-    await db.table('stores').put({ gameId, id: SECOND, status: active ? 'active' : 'pending',
+    await db.table('storeDayStates').put({ gameId, day, storeId: id, isTradingDay: active && phase !== 'morning',
+      pendingRuleChecks: state.pendingRuleChecks?.filter(task => task.storeId === id) ?? [],
+      purchasedToday: other.purchasedToday, ...(delta.stores ? { summary: delta.stores[index + 1] } : {}) })
+    await db.table('stores').put({ gameId, id: id, status: active ? 'active' : 'pending',
       cashBalance: other.cashBalance, maintenanceDebt: other.maintenanceDebt, purchasedToday: other.purchasedToday })
-    if (!previous?.day.second || delta.morning || JSON.stringify(previous.day.second.cart) !== JSON.stringify(other.cart)) {
-      await db.table('purchaseCarts').put({ gameId, day, storeId: SECOND, items: other.cart })
+    if (!prior || delta.morning || JSON.stringify(prior.cart) !== JSON.stringify(other.cart)) {
+      await db.table('purchaseCarts').put({ gameId, day, storeId: id, items: other.cart })
     }
     for (const item of other.stock) {
-      const old = previous?.day.second?.stock.find(i => i.id === item.id)
+      const old = prior?.stock.find(i => i.id === item.id)
       if (!old || JSON.stringify(item) !== JSON.stringify(old)) {
-        await db.table('stockPositions').put({ gameId, storeId: SECOND, productId: item.id, ...item })
+        await db.table('stockPositions').put({ gameId, storeId: id, productId: item.id, ...item })
       }
     }
     if (delta.morning && day === other.activationDay) {
-      const count = await db.table('expansions').update([gameId, OPENING], { status: 'active', pendingGameId: undefined })
+      const count = await db.table('expansions').update([gameId, index === 0 ? OPENING : expansionId(index + 2)], { status: 'active', pendingGameId: undefined })
       if (!count) throw new SaveError('corrupt', 'Не найдено открытие сети.')
     }
   }
@@ -134,16 +136,27 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
       }
     }
     if (entry.type === 'transfer_in') {
-      const out = entries[0]
+      const out = entries[entries.indexOf(entry) - 1]
       if (out?.type !== 'transfer_out' || out.transferId !== entry.transferId) {
         throw new SaveError('corrupt', 'Не найдено списание по переводу.')
       }
       await db.table('transfers').add({ gameId, id: entry.transferId, day, fromStoreId: entry.fromStoreId,
-        toStoreId: entry.toStoreId, amount: entry.amount, outgoingId: out.id, incomingId: entry.id })
+        toStoreId: entry.toStoreId, amount: entry.amount, ...(entry.expansionId ? { expansionId: entry.expansionId } : {}), outgoingId: out.id, incomingId: entry.id })
     }
     if (entry.type === 'network_created') {
       if (entry.copiedRules?.length) {
         await db.table('automationRules').bulkAdd(entry.copiedRules.map(rule => ({ gameId, ...rule })))
+      }
+      if (entry.balances) {
+        const payments = entries.filter(e => e.type === 'development_investment')
+        const transfers = entries.filter(e => e.type === 'transfer_out')
+        await db.table('expansions').add({ gameId, id: entry.expansionId, type: 'expand_network',
+          sourceStoreId: entry.sourceStoreId, targetStoreId: entry.storeId, confirmationDay: day,
+          activationDay: entry.activationDay, investmentAmount: payments.reduce((n, e) => n + e.amount, 0),
+          investmentOperationIds: payments.map(e => e.id),
+          transferIds: transfers.map(e => 'transferId' in e ? e.transferId : ''),
+          copyPrices: entry.copyPrices, eventId: entry.id, status: 'pending', pendingGameId: gameId })
+        continue
       }
       const [investment, outgoing, incoming] = entries
       if (investment?.type !== 'development_investment' || outgoing?.type !== 'opening_transfer_out' ||
@@ -184,7 +197,7 @@ export async function writeDelta(db: Dexie, delta: Delta, savedAt: string, previ
       await db.table('receipts').add({ ...entry, id: entry.receiptId, operationId: entry.id, visitId: entry.visit.id })
     }
     if (entry.type === 'day_closed') {
-      for (const point of state.second ? [state, state.second] : [state]) {
+      for (const point of [state, ...working(state)]) {
         const operations = entries.filter(row => row.storeId === point.storeId && 'sequence' in row)
         await db.table('dailySettlements').add({ ...scope, storeId: point.storeId,
           accruedAmount: operations.reduce((n, row) => n + (row.type === 'maintenance_accrual' ? row.amount : 0), 0),

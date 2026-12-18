@@ -1,3 +1,4 @@
+import { working } from '@shared/network'
 import { batchFor } from '@shared/recovery'
 import { PRODUCT_IDS } from '@shared/product'
 import { planRules } from '@shared/rule-plan'
@@ -21,7 +22,7 @@ export function queueRuleChecks(tx: Transaction) {
   const { day, entries } = tx
   if (!day.automationRules?.length || day.phase === 'evening') return
   const pending = [...(day.pendingRuleChecks ?? [])]
-  for (const point of day.second ? [day, day.second] : [day]) {
+  for (const point of [day, ...working(day)]) {
     for (const productId of PRODUCT_IDS) {
       const rule = day.automationRules.find(r => r.storeId === point.storeId && r.productId === productId)
       if (!rule?.enabled || pending.some(task => task.ruleId === rule.id)) continue
@@ -55,8 +56,9 @@ export function checkPending(tx: Transaction, task: PendingRuleCheck, alreadyChe
   const rule = day.automationRules?.find(r => r.id === task.ruleId && r.storeId === task.storeId)
   if (!rule?.enabled || day.phase === 'evening') return
   if (task.storeId !== day.storeId) {
-    if (day.second?.storeId !== task.storeId || day.day < day.second.activationDay) throw new RangeError('Точка закрыта')
-    tx.point = day.second
+    const target = working(day).find(p => p.storeId === task.storeId)
+    if (!target) throw new RangeError('Точка закрыта')
+    tx.point = target
   }
   evaluateRule(tx, rule, task.parentEventId)
 }
@@ -96,7 +98,7 @@ export function editRules(tx: Transaction, edit: RuleEdit, expectedRevision: num
   for (const row of plan.rows) {
     if (!row.changed) continue
     const { previous, storeId, productId, enabled, exceptions } = row
-    tx.point = storeId === day.storeId ? day : day.second!
+    tx.point = storeId === day.storeId ? day : working(day).find(p => p.storeId === storeId)!
     const rule: AutomationRule = {
       ...previous, ...row.values, id: previous?.id ?? serial('rule', day.lastEventSequence + 1),
       productId, storeId, enabled, exceptions, mode: 'fixed',

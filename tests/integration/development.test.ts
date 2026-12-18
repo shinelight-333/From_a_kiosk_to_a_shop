@@ -1,3 +1,5 @@
+import { distribution, expansions, STORE_IDS, working } from '@shared/network'
+import { batchQuantity, recoveryGoals } from '@shared/recovery'
 import { advance } from '@domain/development/levels'
 import { prepareMorning } from '@infrastructure/random/morning'
 import { fixedRule, validRuleInput, type AutomationRule } from '@shared/automation'
@@ -2335,4 +2337,139 @@ it('Р7. У старой действующей сети утро и докум�
   expect(state.offers.find(o => o.productId === 'water' && o.minimumQuantity === 1)?.unitPrice).toBe(1940)
   expect(state.invested).toBe(prior.invested)
   expect(restored.reconciliation().ok).toBe(true)
+})
+
+it('Р8. Каждая граница открытия и победа требуют нужного числа работающих магазинов', () => {
+  for (const step of expansions) {
+    const levels = { earnedOn: Array<number>(step.level - 1).fill(1) }
+    advance(levels, 2, 1000, step.profit - 1, true, true, step.count - 1)
+    advance(levels, 2, 1000, step.profit, true, true, step.count - 2)
+    expect(levels.earnedOn).toHaveLength(step.level - 1)
+    advance(levels, 3, 1000, step.profit, true, true, step.count - 1)
+    expect(levels.earnedOn).toHaveLength(step.level)
+    const minimum = [step.cost + 500000 * step.count, ...Array<number>(step.count - 2).fill(0)]
+    expect(distribution(minimum)?.balances).toEqual(Array(step.count).fill(500000))
+    minimum[0]!--
+    expect(distribution(minimum)).toBeUndefined()
+  }
+  const levels = { earnedOn: Array<number>(11).fill(1) }
+  advance(levels, 2, 1000, 100000000, true, true, 4)
+  advance(levels, 3, 1000, 99999999, true, true, 5)
+  expect(levels.earnedOn).toHaveLength(11)
+  advance(levels, 4, 1000, 100000000, true, true, 5)
+  advance(levels, 5, 1200, 102000000, true, true, 5)
+  expect(levels).toMatchObject({ victory: { day: 4, receipts: 1000, profit: 100000000 } })
+  expect(levels.earnedOn).toHaveLength(12)
+})
+
+it('Р8. Ручное распределение, вклады из нескольких касс и единая помощь', () => {
+  expect(distribution([3500000, 4000000], [1000000, 500000, 1000000])).toMatchObject({
+    payments: [{ index: 1, amount: 3500000 }, { index: 0, amount: 1500000 }],
+    transfers: [{ from: 0, to: 2, amount: 1000000 }],
+  })
+  expect(distribution([3500000, 4000000], [1000001, 499999, 1000000])).toBeUndefined()
+  expect(distribution([3500000, 4000000], [1000001, 500000, 1000000])).toBeUndefined()
+  for (const count of [3, 4, 5]) {
+    expect(starterOrder.reduce((n, [id]) => n + batchQuantity(id, 'network', count), 0)).toBe(90 * count)
+    expect(recoveryGoals('network', count)).toEqual({ target: count * 150000, charge: count * 70000 })
+    expect(recoveryReady('network', count * 150000, 0, 1, true, count)).toBe(false)
+    expect(recoveryReady('network', count * 150000, count * 70000, 0, false, count)).toBe(true)
+  }
+})
+
+// Ускоренный спрос только в тестовом плане. Все кассы, продажи и вложения проводятся командами.
+function richNetwork() {
+  const game = openNetwork(networkEvening())
+  for (let d = 11; d < 23 && game.snapshot().upgrade.profit < 105000000; d++) {
+    const quantity = Math.floor(game.snapshot().cashBalance / 1940)
+    const plan = [visit('large_' + d, [['water', quantity]])]
+    game.command('next_rich_' + d, { name: 'next_morning' }, { plan, random: [],
+      offers: firstDayOffers(game.snapshot().stock, () => 500, true) })
+    expect(game.command('bulk_' + d, { name: 'purchase_products', items: [{ productId: 'water',
+      quantity, supplierId: 'city_warehouse', expectedUnitPrice: 1940 }] }).status).toBe('accepted')
+    tradeDay(game)
+    const state = game.snapshot()
+    if (state.second!.cashBalance < 100000) game.command('feed_' + d, transfer(game, 300000))
+  }
+  expect(game.snapshot().earnedOn).toHaveLength(9)
+  return game
+}
+
+function fiveStores() {
+  let game = richNetwork()
+  for (const step of expansions) {
+    const state = game.snapshot()
+    const cash = [state, ...working(state)].map(p => p.cashBalance)
+    const plan = distribution(cash)!
+    const action = { name: 'expand_network', balances: plan.balances, expectedRevision: state.revision,
+      sourceStoreId: SECOND, copyRules: true, copyPrices: true } as const
+    const id = 'open_' + step.count
+    const result = game.command(id, action)
+    expect(result.status).toBe('accepted')
+    expect(game.command(id, action)).toEqual(result)
+    expect(game.snapshot().earnedOn).toHaveLength(step.level)
+    const history = game.delta(0).entries
+    game = restoreKiosk(game.progress(), { history, commands: [] })
+    expect(game.reconciliation().ok).toBe(true)
+    game.command('advance_' + step.count, { name: 'next_morning' }, { plan: [], random: [],
+      offers: firstDayOffers(state.stock, () => 1000, true) })
+    expect(working(game.snapshot())).toHaveLength(step.count - 1)
+    if (step.count < 5) tradeDay(game)
+  }
+  return game
+}
+
+it('Р8. Общая партия в магазин № 5 и два дня льготы на всю сеть', () => {
+  const game = fiveStores()
+  tradeDay(game)
+  for (const storeId of STORE_IDS) {
+    const state = game.snapshot()
+    const cash = [state, ...working(state)].find(p => p.storeId === storeId)!.cashBalance
+    const amount = Math.min(state.withdrawalLimit, cash)
+    if (amount) expect(game.command('withdraw_' + storeId, { name: 'withdraw_money', storeId,
+      amount, confirmRisk: true }).status).toBe('accepted')
+  }
+  for (let i = 0; i < 20 && !game.snapshot().bankrupt; i++) {
+    nextNetwork(game)
+    tradeDay(game)
+  }
+  expect(game.snapshot().bankrupt).toBe(true)
+  expect(game.command('help5', { name: 'accept_consignment', storeId: 'store_005' }).status).toBe('accepted')
+  const batch = game.snapshot().recovery!
+  expect(batch).toMatchObject({ storeId: 'store_005', grace: 2 })
+  expect(batch.items.reduce((sum, item) => sum + item.quantity, 0)).toBe(450)
+  expect(game.command('help_again', { name: 'accept_consignment', storeId: FIRST }).status).toBe('refused')
+  const copy = restoreKiosk(game.progress(), { history: game.delta(0).entries, commands: [] })
+  for (const charge of [0, 0, 350000]) {
+    nextNetwork(copy)
+    tradeDay(copy)
+    expect(copy.snapshot().accrued).toBe(charge)
+  }
+  expect(copy.reconciliation().ok).toBe(true)
+})
+
+it('Р8. Три открытия, восстановление из журнала, 50 правил, переводы, симуляция, сверка и кубок', async () => {
+  const game = fiveStores()
+  const win = game.snapshot()
+  expect(win.earnedOn).toHaveLength(12)
+  expect(win.invested).toBe(37500000)
+  expect(win.withdrawalLimit).toBe(win.priorProfit - 37500000)
+  expect(game.command('cross', { name: 'transfer_money', expectedRevision: win.revision,
+    fromStoreId: 'store_004', toStoreId: 'store_005', amount: 12345 }).status).toBe('accepted')
+  expect(game.command('rules', { name: 'edit_automation_rules', expectedRevision: game.snapshot().revision,
+    edit: { action: 'enable', scope: 'common', stores: [...STORE_IDS], products: win.stock.map(i => i.id),
+      patch: { threshold: 1, initialTarget: 2, cashReserve: 0 } } }).status).toBe('accepted')
+  expect(game.snapshot().automationRules).toHaveLength(50)
+  expect(working(game.snapshot()).every(p => p.stock.every(i => i.quantity === 2))).toBe(true)
+  const run = await simulatePeriod(game, 'five', { name: 'start_simulation', days: 1, confirmed: true,
+    expectedRevision: game.snapshot().revision }, async () => {}, () => { throw Error('Лишнее утро') })
+  expect(run.status).toBe('accepted')
+  expect(game.snapshot()).toMatchObject({ victory: win.victory, accrued: 350000 })
+  const report = game.period(1, win.day)
+  expect(report.stores).toHaveLength(5)
+  expect(report.stores!.reduce((n, p) => n + p.closingCash, 0)).toBe(report.closing.cash)
+  expect(report.stores!.reduce((n, p) => n + p.operatingProfit, 0)).toBe(report.operatingProfit)
+  expect(report.verified).toBe(true)
+  expect(game.period(1, win.day - 1).stores).toHaveLength(4)
+  expect(game.reconciliation().ok).toBe(true)
 })

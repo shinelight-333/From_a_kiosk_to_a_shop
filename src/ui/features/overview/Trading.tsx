@@ -1,3 +1,4 @@
+import { labelOf } from '@shared/network'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { AccountRow, Customer, Outcome, Street } from '@contracts/world'
@@ -53,7 +54,7 @@ function Visit({ row, open }: { row: Outcome, open?: () => void }) {
   return <section className={s.visit}>
     <h3>{result(row)}</h3>
     <p>Запрос и результат · {clock(row.time)}</p>
-    {row.route && <p>{row.storeId === 'store_002' && 'Магазин 2 · '}{path(row)} → Касса {row.route.lane + 1} → Выход</p>}
+    {row.route && <p>{row.storeId && labelOf(row.storeId) + ' · '}{path(row)} → Касса {row.route.lane + 1} → Выход</p>}
     {row.items.map(i => <div key={i.productId} className={s.line}>
       <strong>{names[i.productId]} ×{i.requestedQuantity}</strong>
       <span>{i.purchasedQuantity > 0 && 'Куплено ' + i.purchasedQuantity + ' шт. '}
@@ -128,7 +129,7 @@ export function History({ history, day, number, operation, close, storeId, first
       <strong>День {date}</strong>
       <button disabled={date === day} onClick={() => choose(date + 1)}>Позже →</button>
     </div>
-    {storeId && <strong>{storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1'} · </strong>}
+    {storeId && <strong>{labelOf(storeId)} · </strong>}
     <JournalLink start={first} end={day} {...(storeId ? { storeId } : {})}>Журнал</JournalLink>
     <DayRecords key={date} storeId={storeId} history={history} day={date} {...(date === day && number ? { number } : {})}
       {...(date === day && operation ? { operation } : {})} />
@@ -320,7 +321,7 @@ export function Trading({ game, street, total, save, goal, network, disabled, Sc
     {detail === 'finish' && <Popup title="Завершить день?" close={close} busy={!!busy}
       cancel={resume ? 'Вернуться к торговле' : 'Остаться на паузе'}>
       <p>На паузе · {processed} из {planned}. Осталось визитов — {planned - processed}.</p>
-      <p>Обслужим остальных покупателей, учтём содержание {game.second ? 'обоих магазинов' : game.isStore ? 'магазина' : 'ларька'} и откроем итоги дня.</p>
+      <p>Обслужим остальных покупателей, учтём содержание {game.second ? 'всех магазинов' : game.isStore ? 'магазина' : 'ларька'} и откроем итоги дня.</p>
       <button disabled={!!busy} onClick={() => {
         setBusy('Подводим итоги…')
         command({ name: 'finish_trading' }, () => setBusy(''))

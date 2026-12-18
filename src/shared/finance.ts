@@ -44,7 +44,7 @@ export interface StoreReport {
 
 export interface PeriodReport {
   batchStore?: string
-  stores?: [StoreReport, StoreReport]
+  stores?: [StoreReport, StoreReport, ...StoreReport[]]
   start: number
   end: number
   opening: { cash: number, debt: number, personal: number }
@@ -69,7 +69,7 @@ export interface PeriodReport {
   goods: {
     id: import('./product').ProductId
     opening: number, openingCost: number, closing: number, cost: number, retail: number
-    secondRetail?: number, secondClosing?: number
+    secondRetail?: number, secondClosing?: number, shelves?: { quantity: number, price: number }[]
     sold: number, purchased: number, revenue: number, costOfGoodsSold: number
     batchOpening: number, batch: number, batchPrice: number, payout: number
   }[]

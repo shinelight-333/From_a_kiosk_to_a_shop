@@ -148,3 +148,18 @@
   .dialog footer:has(.quote) button { font-size:.94em; padding:.66em .32em; min-height:44px }
   .quote { display:block; grid-column:1/-1; text-align:center; font-size:.94em; font-weight:700; margin-bottom:.16em }
 }
+
+.splitRow { display:flex; align-items:center; justify-content:space-between; padding:.38em 0; gap:.3em }
+.splitRow input, .choices select { width:46%; padding:.58em; border:1px solid #679280; border-radius:.6em; background:white; color:var(--ink); font:inherit }
+.choices select { width:100%; margin-top:.4em }
+.splitRow + .back { font-size:1em; border-radius:.6em; padding:.65em 1em }
+
+.victory { width:min(94vw,35rem); max-height:94dvh; text-align:center; color:#fff9dd; padding:clamp(1rem,4vw,2rem); background:radial-gradient(ellipse at 50% 20%,#397843,#0d402f 52%,#062f26); border:3px solid #e8ba63; border-radius:1.75rem; box-shadow:0 10px 40px #001c16ab }
+.victory::backdrop { background:#041f18c9; backdrop-filter:blur(4px) }
+.victory>div { font-size:clamp(4rem,14dvh,8rem); filter:drop-shadow(0 0 18px #ffcf4488) }
+.victory h1 { font:900 clamp(2.2rem,7vw,3.8rem)/1.1 'Segoe UI Black',sans-serif; color:#ffdf7b; margin:.1em 0 }
+.victory p { margin:.6em 0 1em }
+.victory section { display:grid; grid-template-columns:1fr 1.4fr; background:#fff3d4; color:#163e30; border-radius:1rem; padding:.9rem .3rem; gap:.9rem .3rem; font-size:clamp(.85rem,2vw,1.08rem) }
+.victory b { display:block; font-size:1.15em; margin-top:.16em }
+.victory button { display:block; margin:1em auto 0; width:100%; padding:.85em; font-weight:900; background:#ffdf7b; color:#143b28; border-radius:.9em }
+.victory button:last-child { background:none; color:inherit; margin-top:.25em }

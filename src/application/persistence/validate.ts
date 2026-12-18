@@ -1,7 +1,7 @@
 import { batchQuantity, recoveryStage } from '@shared/recovery'
 import { validSimulationDays, type SimulationState } from '@shared/economy'
 import { ruleFields, validDefaults, validSettings } from '@shared/automation'
-import { MINIMUM, SECOND } from '@shared/network'
+import { branches, expansions, numberOf, working, STORE_IDS, MINIMUM, SECOND } from '@shared/network'
 import { storeRoutes } from '@domain/customers/store-routes'
 import { ALGORITHM_VERSION, calculateWindow, WINDOW_DAYS } from '@domain/adaptation/target'
 import { INITIAL_CAPITAL } from '@domain/finance/kiosk'
@@ -106,25 +106,31 @@ export function validateSave(save: SavedGame) {
   intact(Array.isArray(day.earnedOn), 'Не найдена история уровней.')
   const store = snapshot(day).isStore
   const catalog = store ? CATALOG : CATALOG.filter(row => row.availableFromStage === 'kiosk')
-  const other = day.second
-  const network = other && day.day >= other.activationDay
-  intact(day.ruleDefaults === undefined || validDefaults(day.ruleDefaults, other ? [day.storeId, SECOND] : [day.storeId]),
+  const all = [day, ...branches(day)]
+  const active = working(day)
+  const network = active.length > 0
+  intact(all.length <= 5 && all.every((p, i) => p.storeId === STORE_IDS[i]) &&
+    (day.others ?? []).every((p, i) => p.investment === expansions[i]?.cost &&
+      p.activationDay > branches(day)[i]!.activationDay && all.slice(0, i + 2).some(s => s.storeId === p.sourceStoreId)),
+  'Неверный список магазинов.')
+  intact(day.ruleDefaults === undefined || validDefaults(day.ruleDefaults, all.map(p => p.storeId)),
     'Повреждены общие настройки автозакупок.')
   if (save.adaptationStates) validateAdaptation(save)
   const pairs = new Set<string>()
   const ids = new Set<string>()
   for (const rule of day.automationRules ?? []) {
+    const other = branches(day).find(p => p.storeId === rule.storeId)
     const copied = rule.copiedFrom !== undefined
     const kioskProduct = CATALOG.some(p => p.id === rule.productId && p.availableFromStage === 'kiosk')
     const opening = rule.storeId === day.storeId ? (kioskProduct && rule.mode === 'fixed' ? 1 : day.storeOpeningDay) :
-      rule.storeId === SECOND && other ? other.activationDay - (copied ? 1 : 0) : undefined
+      other ? other.activationDay - (copied ? 1 : 0) : undefined
     const key = rule.storeId + '/' + rule.productId
     intact((store || kioskProduct) && opening !== undefined && validSettings(rule) && typeof rule.enabled === 'boolean' &&
       (rule.exceptions === undefined || (Array.isArray(rule.exceptions) &&
         new Set(rule.exceptions).size === rule.exceptions.length && Array.from(rule.exceptions).every(f => ruleFields.includes(f)))) &&
-      (!copied || (rule.storeId === SECOND && typeof rule.copiedFrom === 'string' &&
-        !!rule.copiedFrom && rule.id === rule.copiedFrom + '_copy' && rule.createdDay === opening)) &&
-      (rule.storeId !== SECOND || network || (copied && !rule.enabled && !rule.lastEvaluationId && !rule.pausedByRecovery)) &&
+      (!copied || (other && typeof rule.copiedFrom === 'string' &&
+        !!rule.copiedFrom && rule.id === rule.copiedFrom + '_copy' + (rule.storeId === SECOND ? '' : numberOf(rule.storeId)) && rule.createdDay === opening)) &&
+      (!other || other.activationDay <= day.day || (copied && !rule.enabled && !rule.lastEvaluationId && !rule.pausedByRecovery)) &&
       (rule.pausedByRecovery === undefined || (!rule.enabled && typeof rule.pausedByRecovery === 'string' &&
         /^recovery_\d+$/.test(rule.pausedByRecovery))) &&
       (rule.retryAvailableCash === undefined || (rule.enabled && natural(rule.retryAvailableCash))) &&
@@ -146,16 +152,18 @@ export function validateSave(save: SavedGame) {
     'Нарушена связь ожидающей проверки с правилом.')
     queued.add(task.ruleId)
   }
-  if (other) {
-    intact(store && other.storeId === SECOND && natural(other.activationDay) && natural(other.cashBalance) &&
+  for (const other of branches(day)) {
+    const origin = day.others?.find(p => p.storeId === other.storeId)?.sourceStoreId ?? day.storeId
+    const source = all.find(p => p.storeId === origin)!
+    intact(store && natural(other.activationDay) && natural(other.cashBalance) &&
       natural(other.maintenanceDebt) && natural(other.transfer) && other.transfer >= MINIMUM &&
-      typeof other.copyPrices === 'boolean' && (network || (day.phase === 'evening' &&
+      typeof other.copyPrices === 'boolean' && (other.activationDay <= day.day || (day.phase === 'evening' &&
         day.day + 1 === other.activationDay && other.cashBalance <= other.transfer && !other.maintenanceDebt &&
         !other.purchasedToday && !other.cart.length && other.stock.every(i => !i.quantity &&
-          i.retailPrice === (other.copyPrices ? day.stock.find(p => p.id === i.id)?.retailPrice : i.initialRetailPrice)))),
-    'Не удалось восстановить вторую точку.')
+          i.retailPrice === (other.copyPrices ? source.stock.find(p => p.id === i.id)?.retailPrice : i.initialRetailPrice)))),
+    'Не удалось восстановить магазин № ' + numberOf(other.storeId) + '.')
   }
-  for (const point of other ? [day, other] : [day]) {
+  for (const point of all) {
     try { validateCart(point.stock, point.cart) } catch { throw new SaveError('corrupt', 'Повреждена корзина.') }
     intact(point.stock.length === catalog.length, 'Не удалось восстановить все полки.')
     for (const product of catalog) {
@@ -173,16 +181,17 @@ export function validateSave(save: SavedGame) {
   if (recovery) {
     const stage = recoveryStage(store, !!network)
     intact((recovery.storeId === undefined || recovery.storeId === day.storeId ||
-      (network && recovery.storeId === SECOND)) && recovery.id && recovery.batchId && natural(recovery.grace) && recovery.grace <= 2 &&
+      active.some(p => recovery.storeId === p.storeId)) && recovery.id && recovery.batchId && natural(recovery.grace) && recovery.grace <= 2 &&
       natural(recovery.eligibleDay) && natural(recovery.idleDays) && typeof recovery.soldToday === 'boolean' &&
       recovery.items.length === catalog.length && catalog.every(product => recovery.items.some(i =>
-        i.productId === product.id && natural(i.quantity) && i.quantity <= (recovery.storeId ? batchQuantity(product.id, stage) : 10) &&
+        i.productId === product.id && natural(i.quantity) && i.quantity <= (recovery.storeId ? batchQuantity(product.id, stage, active.length + 1) : 10) &&
         i.payout === product.basePurchasePrice && natural(i.price) && i.price >= i.payout &&
         i.price * 10 >= product.initialRetailPrice * 9 && i.price * 10 <= product.initialRetailPrice * 11)),
     'Нарушена целостность партии под реализацию.')
   }
   const { earnedOn, discountFrom } = day
-  intact(earnedOn[0] === 1 && earnedOn.length <= 8 &&
+  intact(earnedOn[0] === 1 && earnedOn.length <= 12 && (earnedOn.length === 12) === !!day.victory &&
+    (earnedOn.length < 12 || (active.length === 4 && day.victory?.day === earnedOn[11])) &&
     Array.from(earnedOn).every((date, i) => natural(date) && date >= (earnedOn[i - 1] ?? 1) && date <= day.day) &&
     (earnedOn.length >= 5) === !!(day.storeOpeningDay && day.storeOpeningDay <= day.day) &&
     (earnedOn.length >= 8) === !!(day.second && day.second.activationDay <= day.day) &&
@@ -208,10 +217,10 @@ export function validateSave(save: SavedGame) {
         (store && day.gameTimeMs === plan[nextVisit - 1]?.serviceTimeMs &&
           day.gameTimeMs === plan[nextVisit]?.serviceTimeMs))
       : day.gameTimeMs === 0), 'Нарушена позиция в очереди покупателей.')
-  intact(plan.length >= (store ? 100 : 50) && plan.length <= (network ? 280 : store ? 140 : 70) && new Set(plan.map(row => row.id)).size === plan.length &&
+  intact(plan.length >= (store ? 100 : 50) && plan.length <= (store ? (1 + active.length) * 140 : 70) && new Set(plan.map(row => row.id)).size === plan.length &&
     plan.every((visit, index) => visit.id && natural(visit.serviceTimeMs) &&
-      (!visit.storeId || (network && visit.storeId === SECOND)) &&
-      !(plan[index - 1]?.storeId === SECOND && !visit.storeId && plan[index - 1]?.serviceTimeMs === visit.serviceTimeMs) &&
+      (!visit.storeId || active.some(p => p.storeId === visit.storeId)) &&
+      !((plan[index - 1]?.storeId ?? '') > (visit.storeId ?? '') && plan[index - 1]?.serviceTimeMs === visit.serviceTimeMs) &&
       visit.serviceTimeMs > 0 && (store ? visit.serviceTimeMs >= (plan[index - 1]?.serviceTimeMs ?? 0)
         : visit.serviceTimeMs > (plan[index - 1]?.serviceTimeMs ?? 0)) && visit.serviceTimeMs <= 118000 &&
       visit.requests.length > 0 && visit.requests.length <= 3 &&
@@ -220,7 +229,7 @@ export function validateSave(save: SavedGame) {
         natural(item.requestedQuantity) && item.requestedQuantity > 0 && item.requestedQuantity <= 3 && natural(item.maxUnitPrice))),
   'Повреждён план визитов.')
   if (store) {
-    const groups = network ? [plan.filter(v => !v.storeId), plan.filter(v => v.storeId === SECOND)] : [plan]
+    const groups = [day, ...active].map(p => plan.filter(v => (v.storeId ?? day.storeId) === p.storeId))
     for (const group of groups) {
       intact(group.length >= 100 && group.length <= 140, 'Неверное количество покупателей магазина.')
       const routes = storeRoutes(group)
@@ -234,7 +243,7 @@ export function validateSave(save: SavedGame) {
     }
   } else intact(plan.every(visit => !visit.route), 'В ларьке обнаружен маршрут магазина.')
   for (const id of ['attendance_store_001', 'customers_store_001', 'supplier_offers',
-    ...(network ? ['attendance_' + SECOND, 'customers_' + SECOND] : [])]) {
+    ...active.flatMap(p => ['attendance_' + p.storeId, 'customers_' + p.storeId])]) {
     const state = random.find(row => row.streamId === id)
     if (state && state.version !== 'xoshiro128ss-v1') {
       throw new SaveError('version', 'Для генератора покупателей нужна совместимая версия игры.')

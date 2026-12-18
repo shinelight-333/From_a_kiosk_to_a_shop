@@ -1,3 +1,4 @@
+import { working } from '@shared/network'
 import { batchFor, batchQuantity, recoveryReady, recoveryStage } from '@shared/recovery'
 import { isStore } from '@domain/development/store-upgrade'
 import { position, Refusal } from '@domain/inventory/stock'
@@ -12,11 +13,12 @@ export function receive(tx: Transaction, storeId?: string) {
   }
   if (day.second && (!storeId || day.day < day.second.activationDay)) throw new Refusal('wrong_store')
   if (storeId && storeId !== day.storeId) {
-    if (storeId !== day.second?.storeId) throw new Refusal('wrong_store')
-    tx.point = day.second
+    const recipient = working(day).find(p => p.storeId === storeId)
+    if (!recipient) throw new Refusal('wrong_store')
+    tx.point = recipient
   }
   const stage = recoveryStage(isStore(day), !!day.second)
-  const items = tx.point.stock.map(i => ({ productId: i.id, quantity: batchQuantity(i.id, stage),
+  const items = tx.point.stock.map(i => ({ productId: i.id, quantity: batchQuantity(i.id, stage, working(day).length + 1),
     payout: i.basePurchasePrice, price: i.initialRetailPrice }))
   const batchId = serial('batch', ++day.supplyCount)
   const recoveryId = old?.id ?? serial('recovery', day.supplyCount)
@@ -29,7 +31,7 @@ export function receive(tx: Transaction, storeId?: string) {
     if (!previous.enabled) return previous
     const rule = { ...previous, enabled: false, updatedDay: day.day, pausedByRecovery: recoveryId }
     delete rule.retryAvailableCash
-    tx.point = rule.storeId === day.storeId ? day : day.second!
+    tx.point = rule.storeId === day.storeId ? day : working(day).find(p => p.storeId === rule.storeId)!
     tx.event({ type: 'rule_saved', productId: rule.productId, rule }, 'system')
     return rule
   })
@@ -41,8 +43,8 @@ export function giveBack(tx: Transaction) {
   const day = tx.day
   const recovery = day.recovery
   if (!recovery || !recovery.items.some(i => i.quantity) || day.phase === 'trading' ||
-    (day.phase === 'morning' && (day.purchasedToday || day.second?.purchasedToday))) throw new Refusal('return_unavailable')
-  if (day.second && recovery.storeId === day.second.storeId) tx.point = day.second
+    (day.phase === 'morning' && (day.purchasedToday || working(day).some(p => p.purchasedToday)))) throw new Refusal('return_unavailable')
+  tx.point = working(day).find(p => p.storeId === recovery.storeId) ?? day
   tx.post({ type: 'consignment_returned', batchId: recovery.batchId,
     items: recovery.items.filter(i => i.quantity) }, 'player', 0)
   recovery.items = recovery.items.map(i => ({ ...i, quantity: 0 }))
@@ -67,10 +69,10 @@ export function completeRecovery(tx: Transaction) {
   const day = tx.day
   if (!day.recovery || day.recovery.items.some(i => i.quantity)) return
   const { netAssets, isStore: store } = snapshot(day)
-  const cash = day.cashBalance + (day.second?.cashBalance ?? 0)
-  const debt = day.maintenanceDebt + (day.second?.maintenanceDebt ?? 0)
-  const own = day.stock.some(i => i.quantity) || !!day.second?.stock.some(i => i.quantity)
-  if (!recoveryReady(recoveryStage(store, !!day.second), netAssets, cash, debt, own)) return
+  const cash = day.cashBalance + working(day).reduce((n, p) => n + p.cashBalance, 0)
+  const debt = day.maintenanceDebt + working(day).reduce((n, p) => n + p.maintenanceDebt, 0)
+  const own = day.stock.some(i => i.quantity) || working(day).some(p => p.stock.some(i => i.quantity))
+  if (!recoveryReady(recoveryStage(store, !!day.second), netAssets, cash, debt, own, working(day).length + 1)) return
   // Обычные ценники всё время хранятся на собственных позициях.
   tx.event({ type: 'recovery_completed' }, 'system')
   day.recovery = null

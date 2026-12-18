@@ -1,7 +1,7 @@
 import { LevelHistory } from '@domain/development/levels'
 import { batchQuantity, recoveryReady, recoveryStage, type RecoveryStage } from '@shared/recovery'
 import { CATALOG } from '@domain/catalog'
-import { FIRST, INVESTMENT, MINIMUM, OPENING, SECOND, START_TRANSFER } from '@shared/network'
+import { branches, distribution, expansionId, working, STORE_IDS, FIRST, INVESTMENT, MINIMUM, OPENING, START_TRANSFER } from '@shared/network'
 import type { ProductId } from '@shared/product'
 import { kopecks } from '@shared/money'
 import { costOfSale } from '@domain/inventory/stock'
@@ -13,6 +13,9 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   type Stock = Map<ProductId, { quantity: number, cost: number }>
   const first = { cash: 0, debt: 0, stock: new Map() as Stock }
   const second = { cash: 0, debt: 0, stock: new Map() as Stock }
+  const points = [first, second, ...STORE_IDS.slice(2).map(() => ({ cash: 0, debt: 0, stock: new Map() as Stock }))]
+  const activations = [1]
+  let expansionEnd = 0
   let networkDay = 0, transfer = 0, copyPrices = false
   let pending: Extract<Entry, { fromStoreId: string }> | undefined
   let purchasedDay = 0, startedDay = 0
@@ -25,6 +28,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   let batchStage: RecoveryStage | undefined
   let eligibleDay = 0, idleDays = 0, soldToday = false
   let due: { id: string, amount: number } | null = null
+  let totalInvested = 0
   let supplierPayments = 0, invested = 0
   let storeOpeningDay: number | undefined
   let opened = false, closedDay = 0, totalReceipts = 0, profit = 0
@@ -35,22 +39,55 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   const articles = new Set<string>()
   const balances = () => {
     const stock: Stock = new Map(first.stock)
-    for (const [id, item] of second.stock) {
+    for (const other of points.slice(1)) for (const [id, item] of other.stock) {
       const current = stock.get(id)
       stock.set(id, { quantity: (current?.quantity ?? 0) + item.quantity, cost: (current?.cost ?? 0) + item.cost })
     }
-    return { cash: first.cash + second.cash, debt: first.debt + second.debt, personal,
+    return { cash: points.reduce((n, p) => n + p.cash, 0), debt: points.reduce((n, p) => n + p.debt, 0), personal,
       stock: Array.from(stock, ([productId, item]) => ({ productId, ...item })) }
   }
   let opening = balances()
 
   const levels = new LevelHistory()
   let candidateSequence = 0
-  for (const entry of entries) {
+  for (const [offset, entry] of entries.entries()) {
     levels.record(entry)
     if (!issues.size) candidateSequence = entry.eventSequence
-    const branch = entry.storeId === SECOND
-    const point = branch ? second : first
+    const index = STORE_IDS.findIndex(id => id === entry.storeId)
+    const branch = index > 0
+    const point = points[index] ?? first
+    const expanding = 'expansionId' in entry && !!entry.expansionId && entry.expansionId !== OPENING
+    if (expanding && offset >= expansionEnd) {
+      // Сверяем каждое списание и обе стороны переводов с расчётом до начала вложения.
+      const end = entries.findIndex((e, i) => i >= offset && e.type === 'network_created')
+      const event = entries[end]
+      const count = activations.length + 1
+      const plan = event?.type === 'network_created' && event.balances &&
+        distribution(points.slice(0, count - 1).map(p => p.cash), event.balances)
+      if (!plan || event?.type !== 'network_created' || event.activationDay !== entry.day + 1 ||
+        event.storeId !== STORE_IDS[count - 1] || !STORE_IDS.slice(0, count - 1).some(id => id === event.sourceStoreId) ||
+        entry.day < activations.at(-1)! || closedDay !== entry.day || recovering || points.some(p => p.debt) ||
+        levels.earnedOn.length < plan.step.level) issues.add('expansion')
+      else {
+        const expected = [
+          ...plan.payments.map(p => ({ type: 'development_investment', index: p.index, amount: p.amount })),
+          ...plan.transfers.flatMap(t => [{ type: 'transfer_out', index: t.from, amount: t.amount },
+            { type: 'transfer_in', index: t.to, amount: t.amount }]),
+        ]
+        if (end - offset !== expected.length || entries.slice(offset, end + 1).some((row, i) => {
+          const line = expected[i]
+          return !('expansionId' in row) || row.expansionId !== expansionId(count) ||
+            row.day !== entry.day || row.phase !== 'evening' || row.commandId !== event.commandId ||
+            (line && (row.storeId !== STORE_IDS[line.index] || row.type !== line.type ||
+              !('amount' in row) || row.amount !== line.amount)) ||
+            (row.type === 'development_investment' && row.activationDay !== event.activationDay)
+        })) issues.add('expansion')
+        expansionEnd = end + 1
+        activations.push(event.activationDay)
+      }
+    }
+    if (index < 0 || (index > 1 && (!activations[index] || (entry.day < activations[index]! &&
+      !expanding && entry.type !== 'withdrawal')))) issues.add('store')
     let { cash, debt } = point
     const { stock } = point
     if (branch && (!networkDay || (entry.day < networkDay &&
@@ -62,11 +99,11 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         !('transferId' in entry) || entry.transferId !== START_TRANSFER ||
         branch !== (nextOpeningEvent !== 1)) issues.add('opening_pair')
       nextOpeningEvent = (nextOpeningEvent + 1) % 4
-    } else if ('expansionId' in entry && 'transferId' in entry) issues.add('opening_pair')
+    } else if (!expanding && 'expansionId' in entry && 'transferId' in entry) issues.add('opening_pair')
     if (pending && entry.type !== 'transfer_in') issues.add('transfer_pair')
     if (entry.type === 'purchase') purchasedDay = entry.day
     if (entry.type === 'trading_started') startedDay = entry.day
-    if (entry.type === 'network_created') {
+    if (entry.type === 'network_created' && !expanding) {
       if (entry.activationDay !== networkDay) issues.add('activation')
       copyPrices = entry.copyPrices
     }
@@ -100,7 +137,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
       const total = balances()
       const net = total.cash - total.debt + total.stock.reduce((sum, i) => sum + i.cost, 0)
       if (!recovering || Array.from(consigned.values()).some(i => i.quantity) ||
-        (batchStage && !recoveryReady(batchStage, net, total.cash, total.debt, total.stock.some(i => i.quantity)))) {
+        (batchStage && !recoveryReady(batchStage, net, total.cash, total.debt, total.stock.some(i => i.quantity), activations.length))) {
         issues.add('recovery')
       }
       recovering = false
@@ -145,7 +182,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         for (const i of entry.items) {
           const product = catalog.find(p => p.id === i.productId)
           // У старых поставок без отметки стадии было по десять единиц каждого товара.
-          if (!product || consigned.has(i.productId) || i.quantity !== (entry.stage ? batchQuantity(i.productId, stage) : 10) ||
+          if (!product || consigned.has(i.productId) || i.quantity !== (entry.stage ? batchQuantity(i.productId, stage, activations.length) : 10) ||
             i.payout !== product.basePurchasePrice || i.price !== product.initialRetailPrice) issues.add('batch')
           consigned.set(i.productId, { quantity: i.quantity, payout: i.payout, price: i.price })
         }
@@ -263,7 +300,8 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         if (!networkDay || entry.day < networkDay || debt || entry.source !== 'player' ||
           (entry.phase === 'evening' ? closedDay !== entry.day :
             entry.phase !== 'morning' || purchasedDay === entry.day || startedDay === entry.day || closedDay >= entry.day) ||
-          entry.fromStoreId !== entry.storeId || entry.toStoreId !== (branch ? FIRST : SECOND) ||
+          entry.fromStoreId !== entry.storeId || entry.toStoreId === entry.storeId || (!expanding && (entry.day < activations.at(-1)! ||
+            !STORE_IDS.slice(0, activations.length).some(id => id === entry.toStoreId))) ||
           entry.transferId !== 'transfer_' + String(entry.sequence).padStart(3, '0') ||
           !Number.isSafeInteger(entry.amount) || entry.amount <= 0) issues.add('transfer')
         pending = entry
@@ -288,11 +326,18 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         cash += entry.amount
         break
       case 'development_investment': {
+        if (entry.expansionId) totalInvested += entry.amount
+        if (expanding) {
+          cash -= entry.amount
+          if (inPeriod) invested += entry.amount
+          break
+        }
         if (entry.expansionId) {
           if (!opened || networkDay || branch || entry.expansionId !== OPENING || entry.amount !== INVESTMENT ||
             entry.phase !== 'evening' || entry.day !== closedDay || entry.activationDay !== entry.day + 1 ||
             debt || recovering || levels.earnedOn.length < 7) issues.add('network')
           networkDay = entry.activationDay
+          activations.push(networkDay)
           openingCommand = entry.commandId
           nextOpeningEvent = 1
           cash -= entry.amount
@@ -309,8 +354,8 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
         break
       }
       case 'withdrawal':
-        if (first.debt || second.debt || entry.phase !== 'evening' || entry.amount <= 0 || entry.amount > entry.limitBefore ||
-          entry.limitBefore !== Math.min(networkDay ? Infinity : first.cash, profit - personal - (storeOpeningDay ? UPGRADE_COST : 0) - (networkDay ? INVESTMENT : 0)) ||
+        if (points.some(p => p.debt) || entry.phase !== 'evening' || entry.amount <= 0 || entry.amount > entry.limitBefore ||
+          entry.limitBefore !== Math.min(networkDay ? Infinity : first.cash, profit - personal - (storeOpeningDay ? UPGRADE_COST : 0) - totalInvested) ||
           entry.limitBefore - entry.amount !== entry.limitAfter) issues.add('withdrawal')
         if (personal !== entry.personalBefore) issues.add('personal')
         cash -= entry.amount
@@ -330,7 +375,7 @@ export function replay(entries: readonly Entry[], fromSequence = 1) {
   if (due) issues.add('missing_payment')
   const grossProfit = revenue - costOfGoodsSold
   return { earnedOn: levels.earnedOn, opening, closing: balances(), networkDay, transfer, copyPrices,
-    points: [first, second].map(point => ({ cash: point.cash, debt: point.debt,
+    activations, victory: levels.victory, points: points.map(point => ({ cash: point.cash, debt: point.debt,
       stock: Array.from(point.stock, ([productId, item]) => ({ productId, ...item })) })), revenue, purchases, costOfGoodsSold, grossProfit,
     accrued, paid, withdrawn, invested, storeOpeningDay, opened, operatingProfit: grossProfit - accrued,
     firstIssue: issues.size ? candidateSequence : null,
@@ -346,14 +391,17 @@ export function reconcile(day: Day, entries: readonly Entry[]) {
   if (day.earnedOn.length !== result.earnedOn.length ||
     day.earnedOn.some((date, index) => date !== result.earnedOn[index])) issues.push('levels')
   if (day.phase === 'evening' && entries.filter(row => row.day === day.day && row.type === 'maintenance_accrual').length !==
-    Object.keys(TARIFF).length * (day.second && day.second.activationDay <= day.day ? 2 : 1)) issues.push('settlement')
+    Object.keys(TARIFF).length * (working(day).length + 1)) issues.push('settlement')
   if (result.sequence !== day.lastOperationSequence || result.capital !== INITIAL_CAPITAL ||
     entries.length !== day.lastEventSequence || entries.some((row, i) =>
-      row.gameId !== day.gameId || (row.storeId !== day.storeId && row.storeId !== day.second?.storeId) || row.eventSequence !== i + 1)) {
+      row.gameId !== day.gameId || !STORE_IDS.slice(0, result.activations.length).some(id => id === row.storeId) || row.eventSequence !== i + 1)) {
     issues.push('journal')
   }
   if (day.storeOpeningDay !== result.storeOpeningDay ||
     !!(day.storeOpeningDay && day.day >= day.storeOpeningDay) !== result.opened) issues.push('stage')
+  if (day.victory?.day !== result.victory?.day || day.victory?.profit !== result.victory?.profit ||
+    day.victory?.receipts !== result.victory?.receipts || branches(day).length + 1 !== result.activations.length ||
+    branches(day).some((p, i) => p.activationDay !== result.activations[i + 1])) issues.push('progress')
   if ((day.second?.activationDay ?? 0) !== result.networkDay || (day.second &&
     (day.second.transfer !== result.transfer || day.second.copyPrices !== result.copyPrices))) issues.push('network')
   if (day.personalBalance !== closing.personal) issues.push('personal')
@@ -382,7 +430,7 @@ export function reconcile(day: Day, entries: readonly Entry[]) {
     result.consigned.some(i => (day.recovery?.items.find(s => s.productId === i.productId)?.quantity ?? 0)
       !== i.quantity)) issues.push('recovery')
   let value = 0
-  for (const [index, point] of [day, day.second].entries()) {
+  for (const [index, point] of [day, ...branches(day)].entries()) {
     if (!point) continue
     const expected = result.points[index]!
     if (point.cashBalance !== expected.cash) issues.push('cash')

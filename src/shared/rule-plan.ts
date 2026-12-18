@@ -1,3 +1,4 @@
+import { working } from './network'
 import { inherited, protectedFields, ruleFields, validEdit, validSettings, type AutomationRule,
   type RuleDefaults, type RuleEdit, type RuleField, type RuleValues } from './automation'
 import { PRODUCT_IDS, type ProductId } from './product'
@@ -17,11 +18,12 @@ interface Business extends Point {
   recovery: Recovery | null
   automationRules?: AutomationRule[]
   ruleDefaults?: RuleDefaults
+  others?: (Point & { activationDay: number })[]
   second?: Point & { activationDay: number }
 }
 
 export function activePoints(game: Business) {
-  return game.second && game.day >= game.second.activationDay ? [game, game.second] : [game]
+  return [game, ...working(game)]
 }
 
 export interface PlannedRule {

@@ -1,3 +1,4 @@
+import { branches } from '@shared/network'
 import type { Levels } from '@shared/levels'
 import { businessStopped, type RecoveryStage } from '@shared/recovery'
 import type { AutomationRule, RuleDefaults } from '@shared/automation'
@@ -15,7 +16,7 @@ import { financials, maintenance, type Accounts, type withdraw, type TARIFF } fr
 type Supply = Omit<ReturnType<typeof purchase>[number], 'positions'>
 type Sale = ReturnType<typeof sale>
 type Document =
-  | { type: 'transfer_out' | 'transfer_in', transferId: string, amount: MoneyKopecks, fromStoreId: string, toStoreId: string }
+  | { type: 'transfer_out' | 'transfer_in', expansionId?: string, transferId: string, amount: MoneyKopecks, fromStoreId: string, toStoreId: string }
   | { type: 'opening_transfer_out' | 'opening_transfer_in', amount: MoneyKopecks, expansionId: string, transferId: string }
   | { type: 'development_investment', expansionId?: string, amount: MoneyKopecks, activationDay: number }
   | { type: 'initial_capital', amount: MoneyKopecks }
@@ -62,7 +63,7 @@ export type EventData =
   | { type: 'command_refused', reason: string, details: Record<string, unknown> }
   | { type: 'price_changed' | 'consignment_price_changed', productId: string, before: number, after: number }
   | { type: 'network_created', expansionId: string, transferId: string, activationDay: number, copyPrices: boolean,
-      copiedRules?: AutomationRule[] }
+      balances?: number[], sourceStoreId?: string, copiedRules?: AutomationRule[] }
   | { type: 'store_upgraded', investmentDay: number }
   | { type: 'day_closed', recoveryDay?: true }
   | { type: 'trading_started' | 'morning_opened' | 'waiting_completed' | 'recovery_completed' }
@@ -91,6 +92,7 @@ export interface Day extends Accounts, Levels {
   ruleDefaults?: RuleDefaults
   automationRules?: AutomationRule[]
   pendingRuleChecks?: PendingRuleCheck[]
+  others?: (Branch & { investment: number, sourceStoreId: string })[]
   second?: Branch
   speed: Speed
   isPaused: boolean
@@ -117,7 +119,7 @@ export function minimumPurchase(day: Day) {
 }
 
 export function snapshot(day: Day) {
-  const all = day.second ? [day, day.second] : [day]
+  const all = [day, ...branches(day)]
   const netAssets = all.reduce((n, point) => n + point.cashBalance - point.maintenanceDebt +
     point.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0), 0)
   // Подтверждённая закупка попадает в запас в той же транзакции. Корзины поставками не считаются.
@@ -144,6 +146,7 @@ export class Transaction {
   constructor(current: Day, readonly commandId: string,
     readonly executionMode: Header['executionMode'] = 'normal') {
     this.day = { ...current, earnedOn: [...current.earnedOn], revision: current.revision + 1, stock: [...current.stock],
+      ...(current.others ? { others: current.others.map(p => ({ ...p, stock: [...p.stock] })) } : {}),
       ...(current.second ? { second: { ...current.second, stock: [...current.second.stock] } } : {}),
       recovery: structuredClone(current.recovery),
       achievements: [...current.achievements] }

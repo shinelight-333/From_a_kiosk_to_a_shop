@@ -6,7 +6,7 @@ import { money, type Play } from './play'
 import type { ProductId } from '@shared/product'
 import type { CartItem } from '@shared/economy'
 import { departments } from '@shared/hall'
-import { SECOND } from '@shared/network'
+import { working } from '@shared/network'
 import { Store } from './Store'
 import s from './Store.module.css'
 import { Welcome } from '../development/Welcome'
@@ -54,12 +54,12 @@ interface Props extends Pick<Play, 'Scene' | 'command'> {
 
 export function Morning({ snapshot, controls, Scene, command, disabled, demo, network, kiosk }: Props) {
   const [inventory, showInventory] = useState(false)
-  const selected = snapshot.storeId === SECOND
+  const selected = working(snapshot).find(p => p.storeId === snapshot.storeId)
   const dismiss = () => network?.dismiss()
   const [catalog, show] = useState<{ index: number, pricing: boolean }>()
   const run = useGame(state => state.feed.deliveries[snapshot.storeId])
   const { cashBalance, dailyMaintenance, day, stock, isStore } = snapshot
-  const [welcome, greet] = useState(!network?.greeted && (selected ? snapshot.second?.activationDay : snapshot.storeOpeningDay) === day &&
+  const [welcome, greet] = useState(!network?.greeted && (selected ? selected.activationDay : snapshot.storeOpeningDay) === day &&
     !snapshot.purchasedToday && !snapshot.cart.length)
   const quantity = (item: GameSnapshot['stock'][number]) => item.quantity + remaining(snapshot, item.id)
   const stocked = stock.filter(item => item.quantity + remaining(snapshot, item.id) > 0).length

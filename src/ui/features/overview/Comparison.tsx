@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import type { PeriodReport, StoreReport } from '@shared/finance'
-import { FIRST, SECOND } from '@shared/network'
+import { STORE_IDS } from '@shared/network'
 import type { Selection } from '@shared/journal'
 import { JournalLink } from '../journal/Journal'
 import { money } from './play'
@@ -24,7 +24,8 @@ export function Comparison({ data }: { data: PeriodReport }) {
     closingCash: closing.cash, debt: closing.debt, inventory: data.goods.reduce((sum, i) => sum + i.cost, 0),
     incoming: 0, outgoing: 0 }
   const difference = a.operatingProfit - b.operatingProfit
-  const columns = [a, b, network]
+  const stores = data.stores!.filter(p => p.opened <= end)
+  const columns = [...stores, network]
   const calculations: Record<string, (r: StoreReport) => string> = {
     'Конверсия': r => r.visitors ? r.receipts + ' ÷ ' + r.visitors + ' × 100%' : 'Нет визитов',
     'Средний чек': r => r.receipts ? money(r.revenue) + ' ÷ ' + r.receipts : 'Нет чеков',
@@ -44,21 +45,21 @@ export function Comparison({ data }: { data: PeriodReport }) {
       <th scope="row">{formula ? <button className={s.formula} aria-expanded={open}
         onClick={() => expand(open ? '' : title)}>{title} {open ? '−' : '+'}</button> : title}</th>
       {columns.map((point, index) => {
-        const label = ['Магазин № 1', 'Магазин № 2', 'Сеть'][index]
-        const selected = index === 2 ? {} : { storeId: index ? SECOND : FIRST }
+        const label = point === network ? 'Сеть' : 'Магазин № ' + (index + 1)
+        const selected = point === network ? {} : { storeId: STORE_IDS[index]! }
         return <td key={index}>{!financial && !point.days ? '—' :
           <JournalLink {...link} {...selected} start={start} end={end} className={s.cell}>
             <span className={s.hidden}>{title} · {label} · </span>{value(point)}
           </JournalLink>}</td>
       })}
     </tr>
-      {open && formula && <tr><td className={s.calculation} colSpan={4}>
-        {columns.map((point, index) => <div key={index}><b>{['№ 1', '№ 2', 'Сеть'][index]}</b>
+      {open && formula && <tr><td className={s.calculation} colSpan={columns.length + 1}>
+        {columns.map((point, index) => <div key={index}><b>{point === network ? 'Сеть' : '№ ' + (index + 1)}</b>
           <span>{financial || point.days ? formula(point) : 'Нет торговых дней'}</span></div>)}
       </td></tr>}
     </Fragment>
   }
-  const header = <thead><tr><th>Показатель</th><th>№ 1</th><th>№ 2</th><th>Сеть</th></tr></thead>
+  const header = <thead><tr><th>Показатель</th>{stores.map((_, i) => <th key={i}>№ {i + 1}</th>)}<th>Сеть</th></tr></thead>
   return <section className={s.compare} aria-label="Сравнение магазинов">
     <div>
       <h3>Сравнение · {start === end ? 'день ' + start : 'дни ' + start + '–' + end}</h3>
@@ -80,7 +81,8 @@ export function Comparison({ data }: { data: PeriodReport }) {
     </div>
     <aside>
       <div className={s.profit}>Операционная прибыль сети<strong>{money(data.operatingProfit)}</strong></div>
-      {b.days ? <div className={s.explain}>
+      {stores.length > 2 ? <div className={s.explain}>{stores.map((p, i) => <p key={i}>
+        № {i + 1} · {p.days} дн. · {money(p.operatingProfit)}</p>)}</div> : b.days ? <div className={s.explain}>
         <b>{difference ? 'У № ' + (difference > 0 ? 1 : 2) + ' на ' + money(Math.abs(difference)) + ' больше прибыли' :
           'Прибыль магазинов одинакова'}</b>
         <p>У № 2 выручка {delta(b.revenue - a.revenue)}, себестоимость {delta(b.costOfGoodsSold - a.costOfGoodsSold)}.

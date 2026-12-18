@@ -1,3 +1,4 @@
+import { labelOf } from '@shared/network'
 import { useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { CartItem, SupplierId } from '@shared/economy'
@@ -114,7 +115,7 @@ export function Catalog({ game, disabled, command, close, delivered, focus, pric
   const blocked = !writable || !!invalid || !cart.length || total > cashBalance
   return <main className={s.root}>
     <header><button onClick={close} disabled={busy}>← Обзор</button>
-      <strong>{game.second ? (game.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') : game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}{game.second && ' · ' + money(cashBalance)}</strong>
+      <strong>{game.second ? labelOf(game.storeId) : game.isStore ? 'Магазин' : 'Ларёк'} · День {game.day}{game.second && ' · ' + money(cashBalance)}</strong>
       <button disabled={busy} onClick={() => { setPrices(!prices); onPricing?.(!prices); review(false); confirmRisk('') }}>
         {prices ? 'Закупка' : 'Цены'}</button>
     </header>

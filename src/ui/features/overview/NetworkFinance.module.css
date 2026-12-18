@@ -74,3 +74,7 @@ button.submit:hover { background:#9f2e12 }
   .compare table button.cell { padding:.35rem 0 }
   .compare h3 { font-size:1rem }
 }
+
+.compare>div,.compare>details { min-width:0; overflow-x:auto }
+.compare table:has(th:nth-child(5)) { min-width:48rem }
+.transfer select { width:100%; padding:.55em; background:#fff8e4; color:var(--ink); border-radius:.6em }

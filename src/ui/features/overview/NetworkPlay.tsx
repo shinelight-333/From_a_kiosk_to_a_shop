@@ -2,7 +2,7 @@ import { batchFor } from '@shared/recovery'
 import { useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { SaveView } from '@contracts/save'
-import { FIRST, SECOND, type NetworkMode } from '@shared/network'
+import { FIRST, working, branches, STORE_IDS, type NetworkMode } from '@shared/network'
 import { kopecks } from '@shared/money'
 import { decisions } from '@shared/journal'
 import { names } from '@shared/hall'
@@ -19,7 +19,7 @@ import { clock, money, type Play } from './play'
 import s from './NetworkPlay.module.css'
 
 type Section = 'hall' | 'buy' | 'prices'
-type Panel = { index: 0 | 1, page: 'sections' | 'alerts' | 'finance' | 'stock' }
+type Panel = { index: number, page: 'sections' | 'alerts' | 'finance' | 'stock' }
 type Props = Omit<Play, 'report'> & {
   view: SaveView
   game: GameSnapshot
@@ -47,7 +47,7 @@ function Stat({ label, value }: { label: string, value: ReactNode }) {
 
 export function NetworkPlay({ view, game, remember, controls, tools, finance, disabled, history, command, Scene }: Props) {
   const net = view.network!
-  const notices = useGame(state => state.feed.notices)
+  const { notices, deliveries } = useGame(state => state.feed)
   const [mode, select] = useState(net.mode)
   const [section, change] = useState<Section>('hall')
   const [initialItem, focusItem] = useState(-1)
@@ -58,11 +58,11 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
   const evening = game.phase === 'evening'
   const trading = game.phase === 'trading'
   const overview = mode === 'network'
-  const points = ([FIRST, SECOND] as const).map((id, i) => {
-    const point = i ? game.second! : game
+  const points = [game, ...working(game)].map((point, i) => {
+    const id = STORE_IDS[i]!
     const activity = net.activity[i]!
     const visits = view.street.history.filter(v => (v.storeId ?? FIRST) === id)
-    const total = i ? net.secondTotal : view.total - net.secondTotal
+    const total = net.totals?.[i] ?? (i ? net.secondTotal : view.total - net.secondTotal)
     const snapshot: GameSnapshot = { ...game, ...point, recovery: batchFor(game.recovery, id),
       revenue: kopecks(activity.revenue), grossProfit: kopecks(activity.gross) }
     const empty = point.stock.filter(item => !item.quantity &&
@@ -88,14 +88,18 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
     if (activity.supplies) alerts.push({ tone: 'info', text: 'Принято поставок · ' + activity.supplies,
       reason: 'На закупки сегодня потрачено ' + money(activity.purchased) })
     if (!alerts.length) alerts.push({ tone: 'info', text: 'Все товары в наличии', reason: 'На полках есть все десять товаров.' })
-    return { id, title: 'Магазин № ' + (i + 1), activity, snapshot, value, visits, total, alerts, active: active.length,
+    const low = point.stock.find(item => item.quantity > 0 && item.quantity < 5)
+    const waiting = deliveries[id]
+    const status = point.maintenanceDebt || point.cashBalance < game.dailyMaintenance ? 'Мало денег' :
+      waiting ? 'Ожидается поставка' : empty.length ? 'Нет товара' : low ? 'Мало товара' : 'Всё в порядке'
+    return { id, status, title: 'Магазин № ' + (i + 1), activity, snapshot, value, visits, total, alerts, active: active.length,
       stocked: point.stock.length - empty.length }
   })
-  const index = mode === SECOND ? 1 : 0
+  const index = Math.max(0, points.findIndex(p => p.id === mode))
   const other = index ? 0 : 1
   const current = points[index]!
   const neighbor = points[other]!
-  const charge = evening ? game.accrued : game.dailyMaintenance * 2
+  const charge = evening ? game.accrued : game.dailyMaintenance * points.length
   function go(id: NetworkMode, next: Section = section, item = -1) {
     focusItem(item)
     show(undefined)
@@ -113,21 +117,46 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
 
   const send = forPoint(current.id)
   const nav = <nav aria-label="Режим просмотра" className={s.nav}>
-    {(['network', FIRST, SECOND] as const).map((id, i) => <button key={id}
-      aria-pressed={mode === id} onClick={() => go(id)}>{i ? 'Магазин № ' + i : 'Сеть'}</button>)}
+    <button aria-pressed={overview} onClick={() => go('network')}>Сеть</button>
+    <select aria-label="Выбрать магазин" value={mode} onChange={event => go(event.target.value as NetworkMode)}>
+      <option value="network">Вся сеть</option>
+      {points.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+    </select>
     <strong className={trading && overview ? s.timer : undefined}>
-      2 магазина · {trading ? clock(game.gameTimeMs) + ' из 02:00' : 'День ' + game.day}
+      {points.length} {points.length === 5 ? 'магазинов' : 'магазина'} · {trading ? clock(game.gameTimeMs) + ' из 02:00' : 'День ' + game.day}
     </strong>
   </nav>
 
   const summary = <section className={s.board} aria-label="Обзор сети">
+    <div className={s.city}>
+      <div className={s.map} aria-label="Карта сети">
+        {points.map((p, i) => <button className={s.pin} key={p.id} data-ok={p.status === 'Всё в порядке'}
+          aria-label={'Карта · ' + p.title + ' · ' + p.status} onClick={() => go(p.id, 'hall')}>
+          <b>{i + 1}</b></button>)}
+      </div>
+      <section className={s.directory}>
+        <h2>Магазины · {points.length}</h2>
+        {points.map((p, i) => <div key={p.id} className={s.storeRow}>
+          <button onClick={() => go(p.id, 'hall')} aria-label={'Перейти · ' + p.title}>
+            {storefront(!!i)} № {i + 1}<b>{money(p.snapshot.cashBalance)} ›</b>
+          </button>
+          <button data-ok={p.status === 'Всё в порядке'} onClick={() => show({ index: i, page:
+            p.status === 'Мало денег' ? 'finance' : 'stock' })}>
+            {p.status === 'Всё в порядке' ? '✓ ' : '! '}{p.status}</button>
+        </div>)}
+        <div className={s.tools}><Transfer game={game} command={command} disabled={disabled} />
+          {morning && <button onClick={() => configure('network')}>Автозакупки сети · Включено {points.reduce((n, p) => n + p.active, 0)}</button>}
+          {!morning && finance}
+        </div>
+      </section>
+    </div>
     <div className={s.totals}>
       <div className={s.balances}>
-        <Stat label="В кассах сети" value={money(game.cashBalance + game.second!.cashBalance)} />
+        <Stat label="В кассах сети" value={money(game.cashBalance + branches(game).reduce((n, p) => n + p.cashBalance, 0))} />
         <Stat label="Содержание за день" value={money(charge)} />
       </div>
       <div className={s.metrics}>
-        <Stat label="Запасы" value={money(points[0]!.value + points[1]!.value)} />
+        <Stat label="Запасы" value={money(points.reduce((n, p) => n + p.value, 0))} />
         <Stat label="Выручка" value={money(game.revenue)} />
         <Stat label="Валовая прибыль" value={money(game.grossProfit)} />
         <Stat label={evening ? 'Результат' : 'Итог дня'} value={money(game.grossProfit - charge)} />
@@ -138,10 +167,10 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
       <button disabled={disabled} onClick={() => command({ name: 'start_trading' })}>
         Начать торговлю в сети <span aria-hidden="true">→</span>
       </button>
-      <span>Общий день начнётся в обоих магазинах.</span>
+      <span>Общий день начнётся во всех магазинах.</span>
     </div>}
     <div className={s.cards}>
-      {([0, 1] as const).map(i => {
+      {points.map((_, i) => {
         const point = points[i]!
         const alert = point.alerts[0]!
         const open = () => show({ index: i, page: 'sections' })
@@ -173,7 +202,6 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
     </div>
     {!evening && <Notices />}
     {morning && <div className={s.automation}>
-      <button onClick={() => configure('network')}>Автозакупки сети · Включено {points[0]!.active + points[1]!.active}</button>
       <StatisticsButton game={game} />
     </div>}
   </section>
@@ -184,7 +212,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
     <span>{neighbor.alerts[0]!.text} ›</span>
   </button>
 
-  function details(i: 0 | 1) {
+  function details(i: number) {
     const point = points[i]!
     return <>
       <Stat label="Касса" value={money(point.snapshot.cashBalance)} />
@@ -222,7 +250,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
           </>}
           <button onClick={() => show({ index: i, page: 'stock' })}>Остатки и дефицит</button>
           {page !== 'finance' && <button onClick={() => show({ index: i, page: 'finance' })}>Финансы магазина</button>}
-          {page === 'finance' && <Transfer game={game} disabled={disabled} command={command} reverse={i === 1} />}
+          {page === 'finance' && <Transfer game={game} disabled={disabled} command={command} initial={i} />}
           <JournalLink storeId={point.id} start={game.day}>Журнал магазина →</JournalLink>
           <CheckHistory storeId={point.id} />
           <small>Включено правил · {point.active}</small>
@@ -247,7 +275,7 @@ export function NetworkPlay({ view, game, remember, controls, tools, finance, di
       command={send} disabled={disabled} demo={() => {}} network={{ business: game, initialItem, navigation: nav, tools, finance, neighbor: aside, section, change,
         greeted, dismiss: () => dismiss(true) }} /> :
       <Trading key={mode} game={current.snapshot} save={tools} Scene={Scene} history={history} disabled={disabled}
-        command={command} total={current.total} street={{ ...view.street, ...(index ? net.secondFloor : {}),
+        command={command} total={current.total} street={{ ...view.street, ...(index ? net.floors?.[index - 1] ?? net.secondFloor : {}),
           history: current.visits }} network={{ navigation: nav, neighbor: aside, total: view.total, processed: view.processed,
           ...(overview ? { overview: summary } : {}) }} />}
     {panel && sheet(panel)}

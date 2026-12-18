@@ -124,7 +124,7 @@ for (const [width, height] of [[360,640], [390,844], [1440,900]] as const) {
     await level(8).click()
     expect(await snapshot()).toEqual(final)
     await page.getByText(/Все уровни и награды/).click()
-    await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(8)
+    await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(12)
     await expect(page.getByRole('dialog')).toContainText('Бронзовая звезда')
     await shot('rewards')
     expect(errors).toEqual([])

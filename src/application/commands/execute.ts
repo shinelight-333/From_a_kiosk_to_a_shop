@@ -1,8 +1,9 @@
+import { branches, working } from '@shared/network'
 import { advance } from '@domain/development/levels'
 import { batchFor, businessStopped } from '@shared/recovery'
 import { inherited, protectedFields, ruleFields, validRuleInput, type AutomationRule } from '@shared/automation'
 import { deliver, editRules, evaluateRule } from './automation'
-import { openSecond, transferMoney } from './network'
+import { expandNetwork, openSecond, transferMoney } from './network'
 import type { PlayerAction, Visit } from '@shared/economy'
 import { kopecks } from '@shared/money'
 import { changePrice, position, Refusal } from '@domain/inventory/stock'
@@ -21,8 +22,9 @@ export function checkout(tx: Transaction, visit: Visit) {
   }
   day.gameTimeMs = visit.serviceTimeMs
   if (visit.storeId && visit.storeId !== day.storeId) {
-    if (visit.storeId !== day.second?.storeId || day.day < day.second.activationDay) throw new RangeError('Точка закрыта')
-    tx.point = day.second
+    const point = working(day).find(p => p.storeId === visit.storeId)
+    if (!point) throw new RangeError('Точка закрыта')
+    tx.point = point
   }
   const result = sale(tx.point.stock, visit, batchFor(day.recovery, tx.point.storeId))
   const { receipt } = result
@@ -53,8 +55,8 @@ function closeDay(tx: Transaction) {
     recovery.soldToday = false
   } else day.regularDays = Math.min(3, day.regularDays + 1)
   settle(tx, free)
-  if (day.second) {
-    tx.point = day.second
+  for (const point of working(day)) {
+    tx.point = point
     settle(tx, free)
     tx.point = day
   }
@@ -62,7 +64,8 @@ function closeDay(tx: Transaction) {
   day.isPaused = false
   day.gameTimeMs = 0
   completeRecovery(tx)
-  advance(day, day.day, day.paidReceiptCount, day.priorProfit + day.revenue - day.costOfGoodsSold - day.accrued)
+  advance(day, day.day, day.paidReceiptCount, day.priorProfit + day.revenue - day.costOfGoodsSold - day.accrued,
+    false, false, working(day).length + 1)
   tx.event({ type: 'day_closed', ...(recovery ? { recoveryDay: true as const } : {}) }, 'system')
 }
 
@@ -81,6 +84,7 @@ function settle(tx: Transaction, free: boolean) {
 export function execute(tx: Transaction, action: PlayerAction, morning?: MorningPlan) {
   const day = tx.day
   if (action.name === 'transfer_money') return transferMoney(tx, action)
+  if (action.name === 'expand_network') return expandNetwork(tx, action)
   if (action.name === 'open_second_store') return openSecond(tx, action)
   if (action.name === 'accept_consignment') return receive(tx, action.storeId)
   if (action.name === 'return_consignment') return giveBack(tx)
@@ -95,17 +99,17 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     day.day++
     day.phase = 'morning'
     day.revenue = day.costOfGoodsSold = day.accrued = kopecks(0)
-    if (day.second) {
-      day.second.cart = []
-      day.second.purchasedToday = false
+    for (const point of branches(day)) {
+      point.cart = []
+      point.purchasedToday = false
     }
     day.cart = []
     day.purchasedToday = false
     day.offers = structuredClone(morning.offers)
     day.isPaused = false
     day.gameTimeMs = 0
-    if (day.storeOpeningDay === day.day || day.second?.activationDay === day.day) {
-      advance(day, day.day, day.paidReceiptCount, day.priorProfit, true, !!day.second)
+    if (day.storeOpeningDay === day.day || branches(day).some(p => p.activationDay === day.day)) {
+      advance(day, day.day, day.paidReceiptCount, day.priorProfit, true, !!day.second, working(day).length + 1)
     }
     if (day.storeOpeningDay === day.day) {
       tx.event({ type: 'store_upgraded', investmentDay: day.day - 1 }, 'system')
@@ -121,8 +125,9 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
   }
 
   if ('storeId' in action && action.storeId && action.storeId !== day.storeId) {
-    if (day.second?.storeId !== action.storeId || (day.day < day.second.activationDay && action.name !== 'withdraw_money')) throw new Refusal('wrong_store')
-    tx.point = day.second
+    const target = branches(day).find(p => p.storeId === action.storeId)
+    if (!target || (day.day < target.activationDay && action.name !== 'withdraw_money')) throw new Refusal('wrong_store')
+    tx.point = target
   }
   const { point } = tx
   switch (action.name) {
@@ -229,7 +234,9 @@ export function execute(tx: Transaction, action: PlayerAction, morning?: Morning
     case 'withdraw_money': {
       const minimum = minimumPurchase(day)
       const cashBalance = point.cashBalance - action.amount
-      const after = point === day ? { ...day, cashBalance } : { ...day, second: { ...day.second!, cashBalance } }
+      const after = point === day ? { ...day, cashBalance } : point === day.second ?
+        { ...day, second: { ...day.second, cashBalance } } :
+        { ...day, others: day.others!.map(p => p === point ? { ...p, cashBalance } : p) }
       const result = withdraw(day, action.amount, !!action.confirmRisk, minimum,
         businessStopped(after, minimum), point.cashBalance)
       const operationId = tx.post({ type: 'withdrawal', ...result }, 'player', -result.amount)

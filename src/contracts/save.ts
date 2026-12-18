@@ -20,7 +20,9 @@ export interface SaveView {
   street: Street
   network?: {
     mode: NetworkMode
-    activity: [StoreActivity, StoreActivity]
+    activity: StoreActivity[]
+    floors?: Pick<Street, 'queue' | 'secondLane' | 'browsing'>[]
+    totals?: number[]
     secondFloor: Pick<Street, 'queue' | 'secondLane' | 'browsing'>
     secondTotal: number
   }

@@ -1,3 +1,4 @@
+import { branches } from '@shared/network'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import type { SaveAction, SaveFailure, SaveView } from '@contracts/save'
 import { JournalLink } from '../journal/Journal'
@@ -7,6 +8,7 @@ import { StatisticsButton } from '../overview/SalesStatistics'
 import { RecoveryPanel } from '../overview/Recovery'
 import { Evening } from '../overview/Evening'
 import { FinanceButton } from '../overview/Finance'
+import { Victory } from '../development/Victory'
 import { Development } from '../development/Development'
 import { NetworkPlay } from '../overview/NetworkPlay'
 import { StartScreen, Icon } from '../overview/Kiosk'
@@ -140,7 +142,7 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
     <button className={s.link} onClick={() => showRecords(true)}>Поставки и визиты</button>
     {records && <History history={history} day={game.day} close={() => showRecords(false)} />}
   </>
-  const cash = <Row label={game.second ? 'Кассы сети' : game.isStore ? 'Касса магазина' : 'Касса ларька'}>{money(game.cashBalance + (game.second?.cashBalance ?? 0))}</Row>
+  const cash = <Row label={game.second ? 'Кассы сети' : game.isStore ? 'Касса магазина' : 'Касса ларька'}>{money(game.cashBalance + branches(game).reduce((n, p) => n + p.cashBalance, 0))}</Row>
   const moment = game.phase === 'evening' ? '02:00' : clock(game.gameTimeMs)
   const visits = <Row label="Обработано визитов">{view.processed} из {view.total}</Row>
   const info = <>
@@ -214,8 +216,10 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   const network = view.network && <NetworkPlay game={game} view={view} command={command} history={history}
     Scene={Scene} disabled={busy || readOnly} remember={send} finance={<FinanceButton {...finance} icon={<Icon name="cash" />} />} tools={<>{game.phase !== 'evening' && development}{access}{simulation}{saveButton}</>}
     controls={<>{quota}{aid}</>} />
+  const trophy = !readOnly && game.victory && <Victory gameId={game.gameId} result={game.victory}
+    restart={() => { setFromStop(true); setPage('reset') }} />
   if (network && (game.phase === 'morning' ||
-    (game.phase === 'trading' && (!view.street.restored || page === 'inspect')))) return network
+    (game.phase === 'trading' && (!view.street.restored || page === 'inspect')))) return <>{network}{trophy}</>
   if (game.phase === 'morning' && page === 'hall') return <Hall Scene={Scene} back={() => setPage('game')} />
   if (game.phase === 'morning') return <Morning snapshot={game} Scene={Scene} command={command}
     disabled={busy || readOnly} demo={() => setPage('hall')}
@@ -229,9 +233,9 @@ export function SaveScreens({ view, pending, error, retry, send, Scene, command,
   if (game.phase === 'evening') {
     const nextMorning = <button disabled={busy || readOnly}
       onClick={() => command({ name: 'next_morning' })}>Следующее утро</button>
-    return <Evening {...finance} development={development} network={network}
+    return <><Evening {...finance} development={development} network={network}
       tools={<>{journal}{simulation}{saveButton}</>} next={game.bankrupt ? restart : nextMorning}
-      notices={<>{quota}{aid}{!!game.automationRules?.length && <><Notices /><CheckHistory /></>}</>} />
+      notices={<>{quota}{aid}{!!game.automationRules?.length && <><Notices /><CheckHistory /></>}</>} />{trophy}</>
   }
 
   if (!view.street.restored || page === 'inspect') return <Trading goal={development} history={history} Scene={Scene} command={command}

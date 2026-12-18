@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
-import { SECOND } from '@shared/network'
+import { branches, numberOf } from '@shared/network'
 import { money } from './play'
 import { Popup } from './Popup'
 import k from './Kiosk.module.css'
@@ -38,10 +38,10 @@ export function KioskBar({ game, tools, stock }: { game: GameSnapshot, tools: Re
   const [settings, show] = useState(false)
   const evening = game.phase === 'evening'
   const network = evening ? game.second : undefined
-  const amount = money(game.cashBalance + (network?.cashBalance ?? 0))
+  const amount = money(game.cashBalance + (network ? branches(game).reduce((n, p) => n + p.cashBalance, 0) : 0))
   return <header className={k.bar}>
     <button className={k.point} data-shop={game.isStore} onClick={stock}><Icon name="kiosk" />
-      {network ? 'Сеть' : game.isStore ? 'Магазин № ' + (game.storeId === SECOND ? 2 : 1) : 'Ларёк'}
+      {network ? 'Сеть' : game.isStore ? 'Магазин № ' + (numberOf(game.storeId)) : 'Ларёк'}
       <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 7l7 7 7-7" /></svg>
     </button>
     <span data-long={game.day > 9}>{evening ? '☾' : <Icon name="sun" />} День {game.day} · {evening ? 'Вечер' : game.phase === 'morning' ? 'Утро' : game.isPaused ? 'Пауза' : 'Торговля'}</span>

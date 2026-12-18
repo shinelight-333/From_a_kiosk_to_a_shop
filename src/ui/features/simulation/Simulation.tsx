@@ -1,3 +1,4 @@
+import { branches } from '@shared/network'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { SaveView } from '@contracts/save'
@@ -150,10 +151,10 @@ export function SimulationSetup({ view, game, close, command, badge }: Props & {
   const remaining = view.total - view.processed
   const time = clock(game.gameTimeMs) + ',' + Math.floor(game.gameTimeMs % 1000 / 100)
   const { stock, enabled, total, risk, empty } = supplies(game)
-  const cash = game.cashBalance + (game.second?.cashBalance ?? 0)
+  const cash = game.cashBalance + branches(game).reduce((n, p) => n + p.cashBalance, 0)
   const balances = <>
     <Row label={game.second ? 'Магазин № 1' : 'В кассе'}>{money(game.cashBalance)}</Row>
-    {game.second && <Row label="Магазин № 2">{money(game.second.cashBalance)}</Row>}
+    {branches(game).map((p, i) => <Row key={p.storeId} label={'Магазин № ' + (i + 2)}>{money(p.cashBalance)}</Row>)}
     {game.isStore && <Row label="Включено правил">{enabled} из {total}</Row>}
   </>
   const label = range && (range.days === 1 ? 'День ' + range.start : 'Дни ' + range.start + '–' + range.end)
@@ -163,7 +164,7 @@ export function SimulationSetup({ view, game, close, command, badge }: Props & {
     <Row label="Осталось визитов">{remaining}</Row>
   </> : null
   const full = range ? range.days - Number(!evening) : 0
-  const visits = (evening ? 0 : remaining) + full * (game.second ? 240 : game.isStore ? 120 : 60)
+  const visits = (evening ? 0 : remaining) + full * (game.second ? 120 * (branches(game).length + 1) : game.isStore ? 120 : 60)
   function proceed() {
     if (!range) return
     if (!review) return setReview(true)
@@ -200,7 +201,7 @@ export function SimulationSetup({ view, game, close, command, badge }: Props & {
         {empty === total && enabled === 0 ? 'Без закупки не будет продаж. Расходы на содержание сохранятся.' :
           risk ? risk.label + ' · ' + risk.quantity + ' шт. без автозакупки.' :
           'Если в кассе не хватит денег, поставка может не состояться.'}
-        {game.cart.length + (game.second?.cart.length ?? 0) > 0 && <div>Товары из корзины не будут куплены автоматически.</div>}
+        {game.cart.length + branches(game).reduce((n, p) => n + p.cart.length, 0) > 0 && <div>Товары из корзины не будут куплены автоматически.</div>}
       </div>
       <Space visits={visits} />
       <div>Текущее сохранение изменится. Остановка сохранит проведённые операции.</div>

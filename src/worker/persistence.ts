@@ -1,4 +1,4 @@
-import { isNetworkMode, SECOND } from '@shared/network'
+import { branches, working, isNetworkMode, SECOND } from '@shared/network'
 import { firstMorning } from '@application/game/first-morning'
 import { DAY_MS, TradingClock } from '@application/clock/trading'
 import { completeChecks, recoverSimulation, serveUntil, simulatePeriod } from '@application/simulation/day'
@@ -64,7 +64,10 @@ export function persistentWorker(notify: Notify) {
     const street = { restored, ...visibleFloor(save),
       history: save?.results?.map(outcome) ?? [] }
     const network: SaveView['network'] = save?.activity && save.day.second && {
-      mode: save.mode ?? (save.day.second.activationDay === save.day.day ? SECOND : 'network'),
+      floors: working(save.day).map(p => visibleFloor(save, p.storeId)),
+      totals: [save.day, ...working(save.day)].map(p => save.plan.filter(v => (v.storeId ?? save.day.storeId) === p.storeId).length),
+      mode: save.mode && (save.mode === 'network' || [save.day, ...working(save.day)].some(p => p.storeId === save.mode))
+        ? save.mode : (save.day.second.activationDay === save.day.day ? SECOND : 'network'),
       activity: save.activity,
       secondFloor: visibleFloor(save, SECOND),
       secondTotal: save.plan.filter(visit => visit.storeId === SECOND).length,
@@ -322,7 +325,8 @@ export function persistentWorker(notify: Notify) {
       const differences = game.compareDays(saved.map(row => ({ day: row.day, summary: row.networkSummary ?? row.summary }))
         .filter(i => i.summary?.throughEventSequence <= through))
       if (day.second) {
-        for (const [id, rows] of [[day.storeId, saved], [SECOND, await stored(SECOND)]] as const) {
+        for (const { storeId: id } of [day, ...branches(day)]) {
+          const rows = id === day.storeId ? saved : await stored(id)
           differences.push(...game.compareDays(rows.filter(row => row.summary?.throughEventSequence <= through), id))
         }
       }

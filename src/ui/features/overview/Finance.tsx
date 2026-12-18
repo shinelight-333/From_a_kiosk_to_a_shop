@@ -1,4 +1,4 @@
-import { SECOND } from '@shared/network'
+import { numberOf, working } from '@shared/network'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import type { Selection } from '@shared/journal'
@@ -34,8 +34,7 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
   const period = { start: r.start, end: r.end }
   const sold = goods.reduce((n, i) => n + i.sold, 0)
   const inventory = goods.reduce((n, i) => n + i.cost, 0)
-  const forecast = goods.reduce((n, i) => n + i.retail * (i.closing - (i.secondClosing ?? 0)) +
-    (i.secondRetail ?? 0) * (i.secondClosing ?? 0) + i.batch * i.batchPrice, 0)
+  const forecast = goods.reduce((n, i) => n + (i.shelves?.reduce((sum, p) => sum + p.price * p.quantity, 0) ?? i.retail * i.closing) + i.batch * i.batchPrice, 0)
   const owed = goods.reduce((n, i) => n + i.batch * i.payout, 0)
   return <>
     <details><summary>Продажи · {r.receipts} чеков</summary>
@@ -78,13 +77,11 @@ function Calculations({ data: r, history }: Pick<Play, 'history'> & { data: Peri
         <JournalLink {...period} products={[i.id]}>{names[i.id]} · {i.opening} → {i.closing} шт.</JournalLink>
         <Line label="Стоимость">{money(i.openingCost)} → {money(i.cost)}</Line>
         <Line label="Куплено / продано всего">{i.purchased} / {i.sold} шт.</Line>
-        {i.secondRetail === undefined ? <Line label="Розница на конец">{money(i.retail)}</Line> : <>
-          <Line label="№ 1 · остаток и цена">{i.closing - (i.secondClosing ?? 0)} шт. · {money(i.retail)}</Line>
-          <Line label="№ 2 · остаток и цена">{i.secondClosing} шт. · {money(i.secondRetail)}</Line>
-        </>}
+        {i.shelves ? i.shelves.map((p, index) => <Line key={index} label={'№ ' + (index + 1) + ' · остаток и цена'}>
+          {p.quantity} шт. · {money(p.price)}</Line>) : <Line label="Розница на конец">{money(i.retail)}</Line>}
         {(i.batchOpening > 0 || i.batch > 0) && <>
           <Line label="Под реализацию">{i.batchOpening} → {i.batch} шт.</Line>
-          {i.batch > 0 && r.batchStore && <Line label="Остаток партии">Магазин № {r.batchStore === SECOND ? 2 : 1}</Line>}
+          {i.batch > 0 && r.batchStore && <Line label="Остаток партии">Магазин № {numberOf(r.batchStore)}</Line>}
           <Line label="Цена / поставщику">{money(i.batchPrice)} / {money(i.payout)}</Line>
         </>}
       </section>)}
@@ -153,7 +150,7 @@ export function Finance({ game, disabled, report, history, command }: FinancePro
   }
   const bounds = { start, end }
   const r = data
-  const charge = game.dailyMaintenance * (game.second && game.day >= game.second.activationDay ? 2 : 1)
+  const charge = game.dailyMaintenance * (working(game).length + 1)
   const live = r?.end === today && game.phase !== 'evening'
   const breakdown = r && r.start === start && r.end === end && <div className={s.breakdown}>
     <Line label="Выручка" link={{ ...bounds, view: 'sales' }}>{money(r.revenue)}</Line>

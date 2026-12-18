@@ -1,5 +1,5 @@
 import type { Recovery } from './economy'
-import { FIRST, transferWindow } from './network'
+import { branches, FIRST, transferWindow } from './network'
 import type { ProductId } from './product'
 
 export function recoveryStage(store: boolean, network: boolean) {
@@ -19,7 +19,19 @@ const quantities: Record<ProductId, [number, number]> = {
   eggs: [9, 16], yogurt: [8, 15], chocolate: [8, 15], tea: [6, 11], cheese: [6, 12],
 }
 
-export function batchQuantity(id: ProductId, stage: RecoveryStage) {
+export function recoveryGoals(stage: RecoveryStage, count: number) {
+  return stage === 'network' ? { target: count * 150_000, charge: count * 70_000 } : goals[stage]
+}
+
+export function batchQuantity(id: ProductId, stage: RecoveryStage, count = 2) {
+  if (stage === 'network' && count > 2) {
+    // Делим целые единицы по накопленной доле, чтобы сумма всегда была ровно 90 на точку.
+    let before = 0
+    for (const [product, pair] of Object.entries(quantities)) {
+      if (product === id) return Math.floor((before + pair[1]) * count / 2) - Math.floor(before * count / 2)
+      before += pair[1]
+    }
+  }
   return stage === 'kiosk' ? 10 : quantities[id][stage === 'network' ? 1 : 0]
 }
 
@@ -28,11 +40,17 @@ export function batchFor(recovery: Recovery | null, storeId: string) {
 }
 
 type Point = { cashBalance: number, maintenanceDebt: number, purchasedToday: boolean }
-type Business = Point & { phase: string, day: number, second?: Point & { activationDay: number } }
+type Business = Point & { phase: string, day: number, second?: Point & { activationDay: number }, others?: (Point & { activationDay: number })[] }
 
 export function purchaseFunding(game: Business, minimum: number) {
   const other = game.second
-  const best = Math.max(game.cashBalance, other?.cashBalance ?? 0)
+  const points = [game, ...branches(game)]
+  const best = Math.max(...points.map(p => p.cashBalance))
+  if (points.length > 2) {
+    const free = points.filter(p => !p.maintenanceDebt).reduce((n, p) => n + p.cashBalance, 0)
+    const debtCash = Math.max(0, ...points.filter(p => p.maintenanceDebt).map(p => p.cashBalance))
+    return { available: transferWindow(game) ? best : free + debtCash, transfer: null }
+  }
   if (!other || transferWindow(game) || (game.maintenanceDebt && other.maintenanceDebt)) {
     return { available: best, transfer: null }
   }
@@ -44,14 +62,14 @@ export function purchaseFunding(game: Business, minimum: number) {
 
 type Inventory = { stock: readonly { quantity: number }[] }
 
-export function businessStopped(game: Business & Inventory & { second?: Inventory & Point & { activationDay: number },
-  recovery: Recovery | null }, minimum: number, confirmedDelivery = false) {
+export function businessStopped(game: Omit<Business, 'others' | 'second'> & Inventory & { second?: Inventory & Point & { activationDay: number },
+  others?: (Inventory & Point & { activationDay: number })[], recovery: Recovery | null }, minimum: number, confirmedDelivery = false) {
   return game.phase !== 'trading' && !confirmedDelivery && !game.stock.some(i => i.quantity) &&
-    !game.second?.stock.some(i => i.quantity) && !game.recovery?.items.some(i => i.quantity) &&
+    !game.second?.stock.some(i => i.quantity) && !game.others?.some(p => p.stock.some(i => i.quantity)) && !game.recovery?.items.some(i => i.quantity) &&
     purchaseFunding(game, minimum).available < minimum
 }
 
-export function recoveryReady(stage: RecoveryStage, net: number, cash: number, debt: number, own: boolean) {
-  const { target, charge } = goals[stage]
+export function recoveryReady(stage: RecoveryStage, net: number, cash: number, debt: number, own: boolean, count = 2) {
+  const { target, charge } = recoveryGoals(stage, count)
   return debt === 0 && net >= target && (own || cash >= charge)
 }

@@ -1,3 +1,4 @@
+import { branches, working } from '@shared/network'
 import { legacyLevels } from '@domain/development/levels'
 import { kopecks } from '@shared/money'
 import type { CommandResult, PlayerAction, SimulationAction, SimulationRequest, SimulationState, Visit } from '@shared/economy'
@@ -67,6 +68,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
   const commands = new Map<string, CommandRecord>(archive.commands)
   const history: Entry[] = structuredClone(archive.history)
   if (day.earnedOn === undefined) Object.assign(day, legacyLevels(history, day.day))
+  else if (day.earnedOn.length === 8) day.earnedOn = legacyLevels(history, day.day).earnedOn
   const checked = new Set(history.filter(e => e.type === 'rule_checked').map(e => e.commandId))
   // В сохранениях 19.2 доступная сумма при пропуске есть только в записи включения.
   for (const rule of day.automationRules ?? []) {
@@ -180,10 +182,8 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       if (!(error instanceof Refusal || error instanceof RangeError)) throw error
       refusal = error instanceof Refusal ? error : new Refusal('number_out_of_range')
       tx = new Transaction(current, commandId, mode)
-      if (action.name === 'transfer_money' && tx.day.second && tx.day.day >= tx.day.second.activationDay &&
-        action.fromStoreId === tx.day.second.storeId) tx.point = tx.day.second
-      if ('storeId' in action && tx.day.second && tx.day.day >= tx.day.second.activationDay &&
-        action.storeId === tx.day.second.storeId) tx.point = tx.day.second
+      const target = action.name === 'transfer_money' ? action.fromStoreId : 'storeId' in action ? action.storeId : undefined
+      tx.point = working(tx.day).find(p => p.storeId === target) ?? tx.day
       if (current.phase === 'morning' && action.name === 'purchase_products' &&
         !['unavailable_product', 'duplicate_product', 'invalid_quantity', 'empty_cart'].includes(refusal.code)) {
         if (!['wrong_store', 'wrong_phase'].includes(refusal.code)) tx.point.cart = action.items
@@ -271,7 +271,7 @@ export function restoreKiosk(progress: Progress, archive: Archive) {
       day: current, nextVisit, closed, entries: history.slice(after),
       ...(current.phase === 'evening' ? {
         summary: dailySummaries(history).get(current.day),
-        ...(current.second ? { stores: [current, current.second].map(point =>
+        ...(current.second ? { stores: [current, ...branches(current)].map(point =>
           dailySummaries(history.filter(e => e.storeId === point.storeId)).get(current.day)) } : {}),
       } : {}),
       command: id ? commands.get(id) ?? null : null,

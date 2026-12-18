@@ -3,7 +3,7 @@ import type { GameSnapshot } from '@contracts/economy'
 import { fallbacks, inherited, validSettings, type AutomationRule, type RuleSettings } from '@shared/automation'
 import { forecast, riskFacts, type Forecast } from '@shared/replenishment'
 import { readAmount } from '@shared/finance'
-import { FIRST, SECOND } from '@shared/network'
+import { FIRST, numberOf, working } from '@shared/network'
 import { batchFor } from '@shared/recovery'
 import type { ProductId } from '@shared/product'
 import { remaining } from '../overview/Recovery'
@@ -24,7 +24,7 @@ interface Props extends Pick<Play, 'command'> {
 }
 
 function pointForRules(business: GameSnapshot, storeId: string): GameSnapshot {
-  const point = storeId === SECOND && business.second ? business.second : business
+  const point = working(business).find(p => p.storeId === storeId) ?? business
   return { ...business, ...point, recovery: batchFor(business.recovery, point.storeId) }
 }
 
@@ -45,7 +45,7 @@ export function PausedRules({ game, command, disabled }: Pick<Props, 'game' | 'c
         'Восстановление завершено.'}</p>
       <p>Настройки сохранены. {morning ? 'Выберите товар и проверьте сумму перед включением.' :
         'Утром можно выбрать, какие правила включить.'} Без вашего подтверждения заказов по этим правилам не будет.</p>
-      {(game.second ? [FIRST, SECOND] : [FIRST]).map((id, i) => {
+      {[FIRST, ...working(game).map(p => p.storeId)].map((id, i) => {
         const rules = paused.filter(r => r.storeId === id)
         const title = (game.isStore ? 'Магазин № ' + (i + 1) : 'Ларёк') + ' · Приостановлено ' + rules.length
         if (!rules.length) return <p key={id}>{title}</p>
@@ -79,7 +79,7 @@ function IndividualRules({ game: business, disabled, command, initial, close, ar
   const [scope, changeScope] = useState(initialStoreId)
   const game = pointForRules(business, scope)
   const network = !!business.second && business.second.activationDay <= business.day
-  const points = network ? [FIRST, SECOND] : [FIRST]
+  const points = [FIRST, ...working(business).map(p => p.storeId)]
   const all = scope === 'network'
   const [selected, select] = useState(initial)
   const [saved, notify] = useState('')
@@ -102,7 +102,7 @@ function IndividualRules({ game: business, disabled, command, initial, close, ar
   return <dialog ref={dialog} className={s.dialog} aria-label="Автозакупки" data-review={review !== undefined}
     onCancel={e => { e.preventDefault(); back() }}>
     <header>
-      <strong>{!game.isStore ? 'Ларёк' : all ? 'Сеть' : 'Магазин № ' + (game.storeId === SECOND ? 2 : 1)}</strong>
+      <strong>{!game.isStore ? 'Ларёк' : all ? 'Сеть' : 'Магазин № ' + (numberOf(game.storeId))}</strong>
       <span>День {game.day} · Утро</span>
     </header>
     <section className={s.body}>
@@ -113,7 +113,7 @@ function IndividualRules({ game: business, disabled, command, initial, close, ar
         </button>
       </div>}
       {network && !product && <nav className={s.scope} aria-label="Правила магазинов">
-        {['network', FIRST, SECOND].map((id, i) => <button key={id} type="button" aria-pressed={scope === id}
+        {['network', ...points].map((id, i) => <button key={id} type="button" aria-pressed={scope === id}
           onClick={() => { changeScope(id); notify('') }}>{i ? 'Магазин № ' + i : 'Сеть'}
           <small>Правил · {business.automationRules?.filter(r => !i || r.storeId === id).length ?? 0}</small>
         </button>)}
@@ -126,7 +126,7 @@ function IndividualRules({ game: business, disabled, command, initial, close, ar
       </div>}
       {review === undefined && scope === initialStoreId && arrival && <div className={s.arrival}>{arrival}</div>}
       {removing && previous && product && <section>
-        <h3>Удалить правило для товара «{product.name}» {game.isStore ? 'в магазине № ' + (game.storeId === SECOND ? 2 : 1) : 'в ларьке'}?</h3>
+        <h3>Удалить правило для товара «{product.name}» {game.isStore ? 'в магазине № ' + (numberOf(game.storeId)) : 'в ларьке'}?</h3>
         <p>Настройки будут удалены. Расчёты, оплаченные поставки, деньги и запасы сохранятся.</p>
         {failed && <p role="alert">Не удалось изменить правило. Проверьте его состояние.</p>}
         <div className={s.actions}>
@@ -147,7 +147,7 @@ function IndividualRules({ game: business, disabled, command, initial, close, ar
             Статистика доступна со дня открытия этой точки.</p>}
           {business.recovery && <p className={s.saved}>Во время восстановления цель остаётся прежней.
             {network && ' Партия под реализацию учитывается только в магазине № ' +
-              (business.recovery.storeId === SECOND ? 2 : 1) + '.'}</p>}
+              (numberOf(business.recovery.storeId ?? FIRST)) + '.'}</p>}
           {previous?.pausedByRecovery && <p className={s.saved}>После получения помощи это правило ждёт вашего решения.
             Можно включить его сейчас или оставить выключенным с сохранением настроек.</p>}
         </Editor>
@@ -163,8 +163,8 @@ function IndividualRules({ game: business, disabled, command, initial, close, ar
         {points.filter(id => all || id === scope).map(id => {
           const point = pointForRules(business, id)
           const local = business.automationRules?.filter(r => r.storeId === id) ?? []
-          return <section key={id} aria-label={'Товары магазина № ' + (id === SECOND ? 2 : 1)}>
-            {network && <h3>Магазин № {id === SECOND ? 2 : 1} · Касса {money(point.cashBalance)} · Включено {local.filter(r => r.enabled).length}</h3>}
+          return <section key={id} aria-label={'Товары магазина № ' + (numberOf(id))}>
+            {network && <h3>Магазин № {numberOf(id)} · Касса {money(point.cashBalance)} · Включено {local.filter(r => r.enabled).length}</h3>}
             <div className={s.list}>
               {point.stock.map(item => {
                 const rule = local.find(r => r.productId === item.id)

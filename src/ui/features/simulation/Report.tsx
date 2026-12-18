@@ -124,7 +124,7 @@ export function SimulationReport({ game, run, close }: {
       {prior && <div className={s.mobile}>{prior}</div>}</div>
     <div className={ok && report.operatingProfit >= 0 ? s.result : s.loss}>
       <Row label={partial ? 'Промежуточная прибыль' : 'Операционная прибыль'}>{signed(report.operatingProfit)}</Row>
-      <small>{requested} · {report.stores.length === 2 ? '2 магазина' : game.isStore ? 'Магазин' : 'Ларёк'} · {ok ? 'Сверка 5 из 5' : 'Требуется проверка'}</small>
+      <small>{requested} · {report.stores.length > 1 ? 'Магазинов · ' + report.stores.length : game.isStore ? 'Магазин' : 'Ларёк'} · {ok ? 'Сверка 5 из 5' : 'Требуется проверка'}</small>
     </div>
     <div className={s.figures}>
       <Row label="Визиты">{count(report.visits)}</Row>

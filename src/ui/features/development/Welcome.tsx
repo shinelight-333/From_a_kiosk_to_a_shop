@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
-import { SECOND, starterOrder } from '@shared/network'
+import { labelOf, working, starterOrder } from '@shared/network'
 import { names } from '@shared/hall'
 import { Popup } from '../overview/Trading'
 import { money, type Play } from '../overview/play'
@@ -14,7 +14,7 @@ export function Welcome({ game, command, disabled, close, catalog, rules }: Pick
   const [pending, lock] = useState(false)
   const [failed, notify] = useState(false)
   const sending = useRef(false)
-  const second = game.storeId === SECOND
+  const second = working(game).find(p => p.storeId === game.storeId)
   const copied = game.automationRules?.filter(rule => rule.storeId === game.storeId && rule.copiedFrom) ?? []
   const items = (second ? starterOrder : recommendation).map(([productId, quantity]) => {
     const offer = game.offers.find(o => o.productId === productId && o.supplierId === 'city_warehouse')!
@@ -32,9 +32,9 @@ export function Welcome({ game, command, disabled, close, catalog, rules }: Pick
       else notify(true)
     })
   }
-  return <Popup title={second ? 'Магазин № 2 открыт' : 'Магазин открыт'} close={close} busy={pending} cancel="Осмотреть зал">
-    {second ? <p>В кассе {money(game.cashBalance)}. Все десять полок пусты. Цены {game.second?.copyPrices ?
-      'скопированы из первого магазина' : 'начальные'}. Содержание двух магазинов — 1&nbsp;400&nbsp;₽ в день.</p> : <>
+  return <Popup title={second ? labelOf(game.storeId) + ' открыт' : 'Магазин открыт'} close={close} busy={pending} cancel="Осмотреть зал">
+    {second ? <p>В кассе {money(game.cashBalance)}. Все десять полок пусты. Цены {second.copyPrices ?
+      'скопированы' : 'начальные'}. Содержание сети — {money(game.dailyMaintenance * (working(game).length + 1))} в день.</p> : <>
     <p>Пять отделов и два кассовых места. Запасы и цены ларька сохранились. Содержание — 700&nbsp;₽ в день.</p>
     <h3>Четыре новые полки пока пусты</h3></>}
     {second && copied.length > 0 && <p>Скопировано правил · {copied.length}. Включено · {copied.filter(r => r.enabled).length}.

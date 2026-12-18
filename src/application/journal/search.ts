@@ -1,3 +1,4 @@
+import { numberOf } from '@shared/network'
 import { names } from '@shared/hall'
 import { decisions, type JournalRow, type Selection, type Totals } from '@shared/journal'
 import { PRODUCT_IDS, type ProductId } from '@shared/product'
@@ -28,7 +29,7 @@ function level(e: Entry): JournalRow['level'] {
 export function summary(e: Entry, view?: Selection['view']): JournalRow {
   let label = ''
   if (e.type === 'transfer_out' || e.type === 'transfer_in') {
-    label = e.transferId + ' · ' + (e.fromStoreId === 'store_001' ? '№ 1 → № 2' : '№ 2 → № 1')
+    label = e.transferId + ' · ' + '№ ' + numberOf(e.fromStoreId) + ' → № ' + numberOf(e.toStoreId)
   }
   else if (e.type === 'purchase') label = (e.supplierId === 'city_warehouse' ? 'Городской склад' : 'Оптовый рынок') +
     ' · ' + e.supplyId
@@ -68,8 +69,8 @@ export function summary(e: Entry, view?: Selection['view']): JournalRow {
   else if ('productId' in e) label = names[e.productId as ProductId]
   else if ('batchId' in e) label = e.batchId
   else if (e.type === 'command_refused') label = refusal(e.reason)
-  if ('expansionId' in e || 'transferId' in e || e.storeId === 'store_002' || e.type === 'adaptation_reset') {
-    label = (e.storeId === 'store_002' ? 'Магазин 2' : 'Магазин 1') + (label ? ' · ' + label : '')
+  if ('expansionId' in e || 'transferId' in e || e.storeId !== 'store_001' || e.type === 'adaptation_reset') {
+    label = 'Магазин ' + numberOf(e.storeId) + (label ? ' · ' + label : '')
   }
   return { id: e.id, storeId: e.storeId, number: e.eventSequence, day: e.day, source: e.source, type: e.type, phase: e.phase,
     time: e.gameTimeMs, label, level: level(e), mode: e.executionMode, ...('sequence' in e ? { delta: e.cashDelta, operation: e.sequence } : {}) }
@@ -121,7 +122,7 @@ function visible(e: Entry, view: Selection['view']) {
 
 function predicate(f: Selection) {
   const text = normalize(f.text)
-  const lookup = /^(op|event|transfer|visit|day_\d+_(?:store_002_)?visit|receipt|supply)_/.test(text)
+  const lookup = /^(op|event|transfer|visit|day_\d+_(?:store_00[2-5]_)?visit|receipt|supply)_/.test(text)
   const products = new Set(PRODUCT_IDS.filter(id => (!f.products.length || f.products.includes(id)) &&
     (lookup || normalize(names[id]).includes(text))))
   const filtered = !!f.products.length || (!!text && !lookup)

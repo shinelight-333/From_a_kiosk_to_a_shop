@@ -7,4 +7,5 @@ export const DISCOUNT_PROFIT = 1_500_000
 export interface Levels {
   earnedOn: number[]
   discountFrom?: number
+  victory?: { day: number, receipts: number, profit: number }
 }

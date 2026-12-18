@@ -53,7 +53,7 @@ export interface SavedGame extends Progress {
   adaptationStates?: AdaptationState[]
   simulation?: SimulationState
   mode?: NetworkMode
-  activity?: [StoreActivity, StoreActivity]
+  activity?: StoreActivity[]
   needsAudit?: boolean
   results?: VisitResult[]
   random: RandomState[]

@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react'
 import { names } from '@shared/hall'
 import { decisions } from '@shared/journal'
-import { SECOND } from '@shared/network'
+import { numberOf } from '@shared/network'
 import { useGame } from '../../store/morning'
 import type { Feed } from '../../store/feedback'
 import { Card } from '../journal/Documents'
@@ -30,7 +30,7 @@ export function Notices({ storeId }: { storeId?: string }) {
   function message(row: Feed['notices'][number]) {
     const { supplyId, count, evaluation } = row
     return <article key={row.id} className={s.message} data-warning={!supplyId}>
-      <strong>{kiosk ? 'Ларёк' : 'Магазин № ' + (row.storeId === SECOND ? 2 : 1)} · {names[row.product]} · {row.phase === 'morning' ? 'Утро' : clock(row.time)}</strong>
+      <strong>{kiosk ? 'Ларёк' : 'Магазин № ' + (numberOf(row.storeId))} · {names[row.product]} · {row.phase === 'morning' ? 'Утро' : clock(row.time)}</strong>
       <p>{description(row)}</p>
       {count > 1 && <small>{decisions[evaluation.result]} · Сообщений за день — {count}. Показан последний расчёт.</small>}
       <div>

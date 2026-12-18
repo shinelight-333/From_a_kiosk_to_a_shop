@@ -1,3 +1,4 @@
+import { working } from '@shared/network'
 import type { SimulationState } from '@shared/economy'
 import type { RunCheck, RunReport } from '@shared/simulation-report'
 import { batchFor } from '@shared/recovery'
@@ -26,7 +27,7 @@ export function simulationReport(day: Day, history: Entry[], run: SimulationStat
   const opening = balances(prior)
   const closing = balances(current)
   const totals = compareStores(entries, run.startDay, run.day, day.second?.activationDay ?? Infinity,
-    prior.points, current.points)
+    prior.points, current.points, (day.others ?? []).map(p => p.activationDay))
   const rules: RunReport['rules'] = { order: 0, threshold: 0, cash: 0, minimum: 0, loss: 0, range: 0 }
   let supplies = 0, operations = 0, completed = 0, firstDayVisits = 0, lastDayVisits = 0
   for (const e of entries) {
@@ -37,7 +38,7 @@ export function simulationReport(day: Day, history: Entry[], run: SimulationStat
     if ('visit' in e && e.day === run.day) lastDayVisits++
     if (e.type === 'rule_checked') rules[e.evaluation.result]++
   }
-  const visits = totals[0].visitors + totals[1].visitors
+  const visits = totals.reduce((n, p) => n + p.visitors, 0)
   const receipts = current.receipts - prior.receipts
   if (run.processedVisits !== visits || run.receipts !== receipts || run.supplies !== supplies ||
     run.processedOperations !== operations || run.completedDays !== completed ||
@@ -57,7 +58,7 @@ export function simulationReport(day: Day, history: Entry[], run: SimulationStat
     group.difference += Math.abs(expected - actual)
   }
   const stores: RunReport['stores'] = []
-  for (const [index, point] of [day, day.second].entries()) {
+  for (const [index, point] of [day, ...working(day)].entries()) {
     if (!point) continue
     const title = day.second ? 'Магазин № ' + (index + 1) : 'Точка'
     const before = prior.points[index]!

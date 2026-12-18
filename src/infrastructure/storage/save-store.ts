@@ -1,3 +1,4 @@
+import { working } from '@shared/network'
 import type { NetworkMode } from '@shared/network'
 import { storeActivity } from './store-activity'
 import type Dexie from 'dexie'
@@ -63,7 +64,7 @@ export class SaveStore {
       for (const entry of delta.entries) if ('visit' in entry) results.push(entry.visit)
       const network = delta.day.second && delta.day.day >= delta.day.second.activationDay
       const saved = { ...previous,
-        ...(network ? { activity: storeActivity(delta.entries, delta.morning ? undefined : previous.activity) } : {}),
+        ...(network ? { activity: storeActivity(delta.entries, delta.morning ? undefined : previous.activity, 1 + working(delta.day).length) } : {}),
         plan: delta.morning?.plan ?? previous.plan, random: delta.morning?.random ?? previous.random,
         day: delta.day, closed: delta.closed, nextVisit: delta.nextVisit, results, savedAt }
       if (delta.simulation && delta.simulation.status !== 'returned') saved.simulation = delta.simulation

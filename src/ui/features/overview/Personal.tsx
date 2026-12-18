@@ -1,3 +1,4 @@
+import { branches, labelOf } from '@shared/network'
 import { businessStopped } from '@shared/recovery'
 import { useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
@@ -20,18 +21,20 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
   const [pending, lock] = useState(false)
   const [selected, select] = useState<PeriodReport['withdrawals'][number]>()
   const sending = useRef(false)
-  const [useSecond, selectStore] = useState(false)
-  const point = useSecond && game.second ? game.second : game
+  const [index, selectStore] = useState(0)
+  const stores = [game, ...branches(game)]
+  const point = stores[index]!
   const { cashBalance } = point
   const { personalBalance, achievements, day } = game
-  const maintenanceDebt = game.maintenanceDebt + (game.second?.maintenanceDebt ?? 0)
+  const maintenanceDebt = stores.reduce((n, p) => n + p.maintenanceDebt, 0)
   const limit = Math.min(game.withdrawalLimit, cashBalance)
   const amount = readAmount(value)
   const valid = amount !== null && amount > 0 && amount <= limit
   const after = cashBalance - (amount ?? 0)
   const minimum = Math.min(...game.offers.map(o => o.unitPrice * o.minimumQuantity))
   const stopped = businessStopped(point === game ? { ...game, cashBalance: after } :
-    { ...game, second: { ...game.second!, cashBalance: after } }, minimum)
+    point === game.second ? { ...game, second: { ...game.second!, cashBalance: after } } :
+    { ...game, others: game.others!.map(p => p === point ? { ...p, cashBalance: after } : p) }, minimum)
   const next = goals.find(goal => !achievements.some(i => i.code === goal.code))
   const sum = (start: number) => withdrawals.reduce((n, i) => n + (i.day >= start ? i.amount : 0), 0)
   function change(text: string) {
@@ -67,8 +70,8 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
         Сегодня {money(sum(day))} · За 7 дней {money(sum(day - 6))}</div>
       {game.second && <>
         <div className={s.line}>Общий лимит сети<b>{money(game.withdrawalLimit)}</b></div>
-        <div className={s.flex}>{[game, game.second].map((store, i) => <button key={store.storeId}
-          disabled={pending || point === store} onClick={() => { selectStore(!!i); change('') }}>
+        <div className={s.flex}>{stores.map((store, i) => <button key={store.storeId}
+          disabled={pending || point === store} onClick={() => { selectStore(i); change('') }}>
           № {i + 1} · {money(store.cashBalance)}</button>)}</div>
       </>}
       <div className={s.line}>В кассе {game.isStore ? 'магазина' : 'ларька'} <b>{money(cashBalance)}</b></div>
@@ -118,7 +121,7 @@ export function Personal({ game, disabled, command, history, withdrawals, close 
       <details><summary>История выводов · {withdrawals.length}</summary>
         {[...withdrawals].reverse().map(i => <section key={i.sequence}>
           <b>День {i.day} · Вечер · {game.second && i.day >= game.second.activationDay - 1 ?
-            (i.storeId === game.second.storeId ? 'Магазин № 2' : 'Магазин № 1') : game.storeOpeningDay && game.storeOpeningDay <= i.day ? 'Магазин' : 'Ларёк'}</b>
+            labelOf(i.storeId ?? game.storeId) : game.storeOpeningDay && game.storeOpeningDay <= i.day ? 'Магазин' : 'Ларёк'}</b>
           <p>Выведено {money(i.amount)}. В кассе {money(i.cashAfter)}, на личном балансе {money(i.personalAfter)}.</p>
           <button onClick={() => select(i)}>Операция № {i.sequence} →</button>
         </section>)}

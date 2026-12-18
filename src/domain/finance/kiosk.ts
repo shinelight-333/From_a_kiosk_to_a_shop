@@ -14,6 +14,7 @@ export const tariff = (stage: Stage) => isStore(stage) ? STORE_TARIFF : TARIFF
 export const maintenance = (stage: Stage) => isStore(stage) ? STORE_MAINTENANCE : MAINTENANCE
 
 export interface Accounts {
+  others?: { cashBalance: number, maintenanceDebt: number, investment: number }[]
   second?: { cashBalance: number, maintenanceDebt: number }
   storeOpeningDay?: number
   cashBalance: MoneyKopecks
@@ -30,8 +31,9 @@ export function financials(accounts: Accounts) {
   const { revenue, costOfGoodsSold, accrued, personalBalance, maintenanceDebt, cashBalance } = accounts
   const grossProfit = kopecks(revenue - costOfGoodsSold)
   const operatingProfit = kopecks(grossProfit - accrued)
-  const invested = kopecks((accounts.storeOpeningDay ? UPGRADE_COST : 0) + (accounts.second ? INVESTMENT : 0))
-  const withdrawalLimit = kopecks(maintenanceDebt || accounts.second?.maintenanceDebt ? 0 :
+  const invested = kopecks((accounts.storeOpeningDay ? UPGRADE_COST : 0) + (accounts.second ? INVESTMENT : 0) +
+    (accounts.others ?? []).reduce((n, p) => n + p.investment, 0))
+  const withdrawalLimit = kopecks(maintenanceDebt || accounts.second?.maintenanceDebt || accounts.others?.some(p => p.maintenanceDebt) ? 0 :
     Math.max(0, Math.min(accounts.second ? Infinity : cashBalance, accounts.priorProfit + operatingProfit - invested - personalBalance)))
   return { grossProfit, operatingProfit, withdrawalLimit, invested }
 }
@@ -39,7 +41,7 @@ export function financials(accounts: Accounts) {
 export function withdraw(accounts: Accounts, amount: number, confirmed: boolean, minimumPurchase: number,
   emptyShelves: boolean, sourceCash = accounts.cashBalance) {
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Refusal('invalid_amount')
-  if (accounts.maintenanceDebt || accounts.second?.maintenanceDebt) throw new Refusal('outstanding_debt', { debt: accounts.maintenanceDebt })
+  if (accounts.maintenanceDebt || accounts.second?.maintenanceDebt || accounts.others?.some(p => p.maintenanceDebt)) throw new Refusal('outstanding_debt', { debt: accounts.maintenanceDebt })
   const { withdrawalLimit } = financials(accounts)
   if (amount > withdrawalLimit || amount > sourceCash) throw new Refusal('limit_exceeded', { withdrawalLimit })
   const cashAfter = kopecks(sourceCash - amount)

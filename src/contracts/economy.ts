@@ -1,3 +1,4 @@
+import { isStoreId } from '@shared/network'
 import type { Levels } from '@shared/levels'
 import { decisions, levels, modes, sources, titles, views, type JournalRequest } from '@shared/journal'
 import { validSimulationDays } from '@shared/economy'
@@ -31,6 +32,7 @@ export interface GameSnapshot extends Levels {
   isStore: boolean
   second?: Pick<GameSnapshot, 'storeId' | 'stock' | 'cart' | 'cashBalance' | 'maintenanceDebt' | 'purchasedToday'> &
     { activationDay: number, copyPrices: boolean, transfer: number }
+  others?: (NonNullable<GameSnapshot['second']> & { sourceStoreId: string, investment: number })[]
   invested: number
   upgrade: {
     targets: { receipts: number, profit: number, cash: number }
@@ -115,7 +117,7 @@ function cartItem(value: unknown): value is CartItem {
 
 function action(value: unknown): value is PlayerAction {
   if (!record(value)) return false
-  if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
+  if ('storeId' in value && !isStoreId(value.storeId)) return false
   if ('confirmLoss' in value && typeof value.confirmLoss !== 'boolean') return false
   switch (value.name) {
     case 'edit_automation_rules':
@@ -142,8 +144,13 @@ function action(value: unknown): value is PlayerAction {
     case 'transfer_money':
       return fields(value, 'fromStoreId', 'toStoreId', 'expectedRevision', 'amount') &&
         positive(value.expectedRevision) && isMoney(value.amount) &&
-        (value.fromStoreId === 'store_001' || value.fromStoreId === 'store_002') &&
-        (value.toStoreId === 'store_001' || value.toStoreId === 'store_002')
+        isStoreId(value.fromStoreId) &&
+        isStoreId(value.toStoreId)
+    case 'expand_network':
+      return fields(value, 'expectedRevision', 'balances', 'sourceStoreId', 'copyPrices', 'copyRules') &&
+        positive(value.expectedRevision) && isStoreId(value.sourceStoreId) && Array.isArray(value.balances) &&
+        value.balances.length >= 3 && value.balances.length <= 5 && Array.from(value.balances).every(isMoney) &&
+        typeof value.copyPrices === 'boolean' && typeof value.copyRules === 'boolean'
     case 'open_second_store':
       return fields(value, 'expectedRevision', 'amount', 'copyPrices', 'copyRules') && positive(value.expectedRevision) &&
         isMoney(value.amount) && typeof value.copyPrices === 'boolean' &&
@@ -184,7 +191,7 @@ function period(value: Record<string, unknown>) {
 
 function selection(value: unknown) {
   if (!record(value) || !period(value)) return false
-  if ('storeId' in value && value.storeId !== 'store_001' && value.storeId !== 'store_002') return false
+  if ('storeId' in value && !isStoreId(value.storeId)) return false
   const optional = ['storeId', 'results', 'levels', 'modes', 'checksOnly', 'firstSequence'].filter(k => k in value)
   if ('firstSequence' in value && (!positive(value.firstSequence) || Number(value.firstSequence) > Number(value.through) + 1)) return false
   if ('checksOnly' in value && (typeof value.checksOnly !== 'boolean' || (value.checksOnly && value.view !== 'automation'))) return false
@@ -207,7 +214,7 @@ function query(value: unknown): value is Query {
     case 'sales_statistics':
       return fields(value, 'storeId', 'day', 'start') && positive(value.day) &&
         (value.start === undefined || (positive(value.start) && Number(value.start) <= Number(value.day))) &&
-        (value.storeId === 'store_001' || value.storeId === 'store_002')
+        isStoreId(value.storeId)
     case 'simulation_report':
       return fields(value, 'simulationId', 'through') && commandId(value.simulationId) && positive(value.through)
     case 'journal_page':

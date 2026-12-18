@@ -1,3 +1,4 @@
+import { branches } from '@shared/network'
 import { CATALOG } from '@domain/catalog'
 import type { VisitResult } from '@shared/economy'
 import type { JournalReplies } from '@shared/journal'
@@ -9,7 +10,7 @@ export function salesStatistics(state: Day, { day, storeId }: { day: number, sto
   visits: readonly Pick<VisitResult, 'requests'>[]): JournalReplies['sales_statistics'] {
   const first = storeId === state.storeId
   if (day < 1 || day > state.day || (!first &&
-    (state.second?.storeId !== storeId || day < state.second.activationDay))) return { rows: [] }
+    !branches(state).some(p => p.storeId === storeId && day >= p.activationDay))) return { rows: [] }
   const kiosk = first && day < (state.storeOpeningDay ?? Infinity)
   const rows = CATALOG.filter(item => !kiosk || item.availableFromStage === 'kiosk')
     .map(item => ({ productId: item.id, soldQuantity: 0, shortageQuantity: 0 }))

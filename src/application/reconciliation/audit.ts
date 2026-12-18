@@ -1,3 +1,4 @@
+import { branches } from '@shared/network'
 import { batchFor } from '@shared/recovery'
 import { names } from '@shared/hall'
 import type { Audit, Check, Period } from '@shared/journal'
@@ -28,9 +29,9 @@ export function audit(day: Day, history: Entry[], period: Period): Audit {
     const owned = closing.stock.find(i => i.productId === item.id)
     const batch = result.consigned.find(i => i.productId === item.id)?.quantity ?? 0
     const inStore = day.recovery?.items.find(i => i.productId === item.id)?.quantity ?? 0
-    const other = day.second?.stock.find(i => i.id === item.id)
-    const quantity = item.quantity + (other?.quantity ?? 0)
-    const cost = item.ownedTotalCost + (other?.ownedTotalCost ?? 0)
+    const all = [day, ...branches(day)].flatMap(p => p.stock.filter(i => i.id === item.id))
+    const quantity = all.reduce((n, i) => n + i.quantity, 0)
+    const cost = all.reduce((n, i) => n + i.ownedTotalCost, 0)
     const title = names[item.id]
     itemized.push(compare(title + ' · свой товар', owned?.quantity ?? 0, quantity, true),
       compare(title + ' · под реализацию', batch, inStore, true),
@@ -42,10 +43,10 @@ export function audit(day: Day, history: Entry[], period: Period): Audit {
   }
   const openingAssets = prior.closing.cash - prior.closing.debt +
     prior.closing.stock.reduce((sum, item) => sum + item.cost, 0)
-  const cash = day.cashBalance + (day.second?.cashBalance ?? 0)
-  const debt = day.maintenanceDebt + (day.second?.maintenanceDebt ?? 0)
+  const cash = day.cashBalance + branches(day).reduce((n, p) => n + p.cashBalance, 0)
+  const debt = day.maintenanceDebt + branches(day).reduce((n, p) => n + p.maintenanceDebt, 0)
   const checks = [
-    ...(day.second && result.networkDay ? [day, day.second].flatMap((point, index) => {
+    ...(day.second && result.networkDay ? [day, ...branches(day)].slice(0, result.activations.length).flatMap((point, index) => {
       const expected = result.points[index]!
       const title = 'Магазин ' + (index + 1)
       return [compare(title + ' · касса', expected.cash, point.cashBalance),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { allocation, canOpenNetwork, CASH_TARGET, INVESTMENT, MINIMUM, PROFIT_TARGET } from '@shared/network'
+import { Expansion } from './Expansion'
 import { LevelButton, LevelMap, PaidMap } from './LevelMap'
 import { DISCOUNT_PROFIT } from '@shared/levels'
 import { readAmount } from '@shared/finance'
@@ -48,6 +49,7 @@ export function Network({ game, disabled, command }: Pick<Play, 'command'> & {
     node.scrollTo(0, 0)
   }, [page])
 
+  if (second && second.activationDay <= game.day) return <Expansion game={game} disabled={disabled} command={command} />
   if (second && game.phase !== 'evening') return <PaidMap game={game} />
   if (second) return <div className={s.paid}>
     <PaidMap game={game} />

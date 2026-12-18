@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import type { GameSnapshot } from '@contracts/economy'
 import { DISCOUNT_PROFIT, LOCAL_RECEIPTS } from '@shared/levels'
-import { CASH_TARGET, PROFIT_TARGET } from '@shared/network'
+import { branches, expansions, VICTORY, working, MINIMUM, CASH_TARGET, PROFIT_TARGET } from '@shared/network'
 import { money } from '../overview/play'
 import k from '../overview/Kiosk.module.css'
 import s from './Development.module.css'
@@ -15,13 +15,29 @@ const levels = [
   ['Известный магазин', '15 000 ₽ прибыли', 'Скидка 3% у обоих поставщиков'],
   ['Успешный бизнесмен', '30 000 ₽ прибыли', 'Право открыть магазин № 2'],
   ['Владелец сети', 'Открыт магазин № 2', 'Управление сетью и переводы'],
+  ['Городская сеть', '100 000 ₽ прибыли', 'Право открыть магазин № 3'],
+  ['Крупная компания', '3 магазина и 250 000 ₽ прибыли', 'Право открыть магазин № 4'],
+  ['Торговая империя', '4 магазина и 500 000 ₽ прибыли', 'Право открыть магазин № 5'],
+  ['Миллионер', '5 магазинов и 1 000 000 ₽ прибыли', 'Кубок и свободная игра'],
 ] as const
 
 function next(game: GameSnapshot) {
   const { earnedOn, paidReceiptCount, upgrade, isStore, cashBalance, maintenanceDebt } = game
   const level = earnedOn.length
-  if (level === 8) return 'Владелец сети'
-  if (game.second) return 'Карта развития'
+  if (level === 12) return '🏆 Миллионер'
+  if (branches(game).some(p => p.activationDay > game.day)) return 'Карта развития'
+  if (level >= 8) {
+    const points = [game, ...working(game)]
+    const step = expansions.find(e => e.count === points.length + 1)
+    if (points.some(p => p.maintenanceDebt)) return 'Погасить долг'
+    if (game.recovery) return 'Завершить восстановление'
+    if (step && level >= step.level) {
+      const need = step.cost + step.count * MINIMUM - points.reduce((n, p) => n + p.cashBalance, 0)
+      return need > 0 ? 'В кассы ещё ' + money(need) : 'Открыть магазин № ' + step.count
+    }
+    const profit = game.phase === 'evening' ? upgrade.profit : game.priorProfit
+    return 'Ещё ' + money(Math.max(0, (step?.profit ?? VICTORY) - profit)) + ' прибыли'
+  }
   if (!isStore && game.storeOpeningDay) return 'Открытие завтра'
   if (maintenanceDebt) return 'Долг ' + money(maintenanceDebt)
   if (upgrade.batch) return 'Вернуть остатки партии'
@@ -66,6 +82,7 @@ export function LevelMap({ game }: { game: GameSnapshot }) {
       <div className={s.reward}>
         <strong>Ур. {level} · {name}</strong>
         <span>{reward}</span>
+        {game.victory && <strong>🏆 День {game.victory.day} · {money(game.victory.profit)}</strong>}
         {game.discountFrom && <small>С дня {game.discountFrom} оба поставщика дают ещё 3% после оптовой скидки. Действует и для автозакупок.</small>}
       </div>
     </div>

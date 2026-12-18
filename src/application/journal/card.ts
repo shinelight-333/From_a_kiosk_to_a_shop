@@ -2,7 +2,7 @@ import { decisions, type JournalCard } from '@shared/journal'
 import { fallbacks } from '@shared/automation'
 import { DEFAULT_MAXIMUM, WEIGHT_SUM, WINDOW_DAYS } from '@shared/target'
 import { names } from '@shared/hall'
-import { SECOND } from '@shared/network'
+import { labelOf, numberOf } from '@shared/network'
 import { riskFacts } from '@shared/replenishment'
 import type { Entry } from './ledger'
 import { adaptationReasons, documentMatches, normalize, summary } from './search'
@@ -52,11 +52,12 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
     })
   }
   if ('expansionId' in e && e.expansionId) {
-    facts.push(['Расширение', e.expansionId], ['Точка', e.storeId === SECOND ? 'Магазин 2' : 'Магазин 1'])
-    if ('transferId' in e) facts.push(['Перевод', e.transferId])
+    facts.push(['Расширение', e.expansionId], ['Точка', 'Магазин ' + numberOf(e.storeId)])
+    if ('transferId' in e && e.type !== 'transfer_out' && e.type !== 'transfer_in') facts.push(['Перевод', e.transferId])
     if (e.type === 'network_created') {
       facts.push(['Открытие', 'День ' + e.activationDay], ['Цены', e.copyPrices ? 'Скопированы' : 'Начальные'],
         ['Автозакупки', e.copiedRules?.length ? 'Скопировано и выключено · ' + e.copiedRules.length : 'Без правил'])
+      e.balances?.forEach((cash, i) => facts.push(['Касса № ' + (i + 1), rub(cash)]))
       for (const rule of e.copiedRules ?? []) facts.push([names[rule.productId],
         'Порог ' + rule.threshold + ' шт. · ' + (rule.mode === 'adaptive' ? 'Начальная цель ' : 'Цель ') +
         rule.initialTarget + ' шт. · Резерв ' + rub(rule.cashReserve)])
@@ -68,7 +69,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       if ((row.type === 'transfer_out' || row.type === 'transfer_in') && row.transferId === e.transferId &&
         row.eventSequence <= through) {
         const label = row.type === 'transfer_out' ? 'Отправитель' : 'Получатель'
-        facts.push([label + (row.storeId === 'store_001' ? ' № 1' : ' № 2'), rub(row.cashBefore) + ' → ' + rub(row.cashAfter)])
+        facts.push([label + ' № ' + numberOf(row.storeId), rub(row.cashBefore) + ' → ' + rub(row.cashAfter)])
       }
     }
   }
@@ -94,7 +95,7 @@ export function journalCard(entries: Entry[], lookup: string, through: number): 
       const d = e.details
       facts.push(['Основание', adaptationReasons[d.reasonCode]], ['Версия алгоритма', d.algorithmVersion],
         ['Подходящие дни', d.observations.length + ' из ' + WINDOW_DAYS])
-      if (d.recovery) facts.push(['Получатель помощи', d.recovery.storeId === SECOND ? 'Магазин № 2' : 'Магазин № 1'],
+      if (d.recovery) facts.push(['Получатель помощи', labelOf(d.recovery.storeId ?? 'store_001')],
         ['Содержание', d.recovery.maintenanceWaived ? 'Льготный день' : 'Обычный тариф'],
         ['Адаптация', 'Сохранены прежние наблюдения. Спрос этого дня не повлиял на цель.'])
       if (d.excluded) facts.push(['Вне расчёта', 'Продано ' + d.excluded.soldQuantity + ', не хватило ' +

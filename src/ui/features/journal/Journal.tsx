@@ -1,3 +1,4 @@
+import { branches, labelOf } from '@shared/network'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { views, type JournalRow, type Period, type ReadJournal, type Selection, type Totals } from '@shared/journal'
 import type { GameSnapshot } from '@contracts/economy'
@@ -172,13 +173,13 @@ function Journal({ game, initial, read, close }: {
   }
   function search() {
     const query = text.trim().toLowerCase()
-    if (!initial.firstSequence && /^(op|event|transfer|receipt|supply|visit|day_\d+_(?:store_002_)?visit)_\d+$/.test(query)) open(query)
+    if (!initial.firstSequence && /^(op|event|transfer|receipt|supply|visit|day_\d+_(?:store_00[2-5]_)?visit)_\d+$/.test(query)) open(query)
     patch({ text })
   }
   return <Sheet title={initial.view === 'adaptation' && filter.view === 'adaptation' ? 'История пересчётов' : 'Журнал'} close={close} wide>
     <div className={s.body} ref={list}>
       <div className={s.line}>
-        <b>{filter.storeId ? (filter.storeId === 'store_002' ? 'Магазин № 2' : 'Магазин № 1') :
+        <b>{filter.storeId ? labelOf(filter.storeId) :
           game.second && game.second.activationDay - 1 <= filter.end ? 'Сеть' :
           game.storeOpeningDay && game.storeOpeningDay <= filter.end ? 'Магазин' : 'Ларёк'} · {days(filter)}</b>
         {filter.firstSequence ? <span>Запуск · записи {filter.firstSequence}–{filter.through}</span> :
@@ -195,7 +196,8 @@ function Journal({ game, initial, read, close }: {
           }
         }}>
           <option value="">Вся сеть</option><option value="store_001">Магазин № 1</option>
-          <option value="store_002">Магазин № 2</option>
+          {branches(game).filter(p => p.activationDay <= filter.end + 1).map(p =>
+            <option key={p.storeId} value={p.storeId}>{labelOf(p.storeId)}</option>)}
         </select>}
         <select aria-label="Представление журнала" value={filter.view} onChange={e => {
           const view = e.target.value as Selection['view']

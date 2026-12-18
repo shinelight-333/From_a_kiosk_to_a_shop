@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { SECOND, transferWindow } from '@shared/network'
-import { batchFor, batchQuantity, goals, purchaseFunding, recoveryStage } from '@shared/recovery'
+import { numberOf, working, SECOND, transferWindow } from '@shared/network'
+import { batchFor, batchQuantity, recoveryGoals, purchaseFunding, recoveryStage } from '@shared/recovery'
 import { Transfer } from './Transfer'
 import type { GameSnapshot } from '@contracts/economy'
 import type { ProductId } from '@shared/product'
@@ -72,7 +72,7 @@ export function Price({ game, id, command, disabled, batch = false }: Props & { 
 type RecoveryProps = Props & Pick<Play, 'report'>
 
 function points(game: GameSnapshot) {
-  return (game.second ? [game, game.second] : [game]).map((point, index) => ({
+  return [game, ...working(game)].map((point, index) => ({
     ...point, title: game.second ? 'Магазин № ' + (index + 1) : game.isStore ? 'Магазин' : 'Ларёк',
     own: point.stock.reduce((sum, i) => sum + i.quantity, 0),
     cost: point.stock.reduce((sum, i) => sum + i.ownedTotalCost, 0),
@@ -84,7 +84,7 @@ function Recipients({ game, report, selected, select, disabled }: Pick<RecoveryP
   { selected: string, select: (id: string) => void }) {
   const [data, receive] = useState<PeriodReport>()
   useEffect(() => report(game.day, game.day, receive), [game.day, report])
-  const debt = game.maintenanceDebt - game.second!.maintenanceDebt
+  const best = points(game).sort((a, b) => a.maintenanceDebt - b.maintenanceDebt)[0]!
   return <>
     <h3>Куда доставить всю партию?</h3>
     <div className={s.recipients}>
@@ -102,10 +102,10 @@ function Recipients({ game, report, selected, select, disabled }: Pick<RecoveryP
         </label>
       })}
     </div>
-    {!!debt && <p>Рекомендуем магазин № {debt > 0 ? 2 : 1}. У него меньше долг за содержание.</p>}
+    {points(game).some(p => p.maintenanceDebt > best.maintenanceDebt) && <p>Рекомендуем магазин № {numberOf(best.storeId)}. У него меньше долг за содержание.</p>}
     <small>Среднее за последние три торговых дня или доступные дни работы магазина.
       Прошлый поток не гарантирует будущих визитов.</small>
-    <p>Второй магазин остаётся открыт. Его можно пополнить переводом и закупкой.</p>
+    <p>Остальные магазины продолжают работать. Их можно пополнить переводом и закупкой.</p>
   </>
 }
 
@@ -116,6 +116,10 @@ function FundingNotice({ game, command, disabled }: Props) {
   const { transfer } = purchaseFunding(game, minimum)
   const empty = stores.find(p => !p.batch && !p.own && p.cashBalance < minimum)
   if (!empty) return null
+  if (stores.length > 2) return <section className={s.recovery}>
+    <strong>{empty.title} · на воду не хватает {money(minimum - empty.cashBalance)}</strong>
+    <Transfer game={game} disabled={disabled} command={command} />
+  </section>
   const sender = stores.find(p => p.storeId !== empty.storeId)!
   const split = transfer && stores.every(p => !p.batch && !p.own)
   const reverse = split ? transfer.reverse : sender.storeId === SECOND
@@ -135,7 +139,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
   const sending = useRef(false)
   const [selected, select] = useState<string>(game.storeId)
   const stage = recoveryStage(game.isStore, !!game.second)
-  const { target, charge } = goals[stage]
+  const { target, charge } = recoveryGoals(stage, points(game).length)
   const r = game.recovery
   const notice = <FundingNotice game={game} command={command} disabled={disabled} />
   if (!r && !game.bankrupt) return <>
@@ -144,7 +148,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
       <p>Действуют обычные цены. Содержание · {money(charge)} в день.
         Самостоятельных дней · {game.regularDays} из 3. До этого новая помощь доступна без льготы.</p>
       {game.isStore && !game.regularDays && <p>Спрос за дни восстановления остался в истории.
-        Расчёт цели продолжится с первого полного обычного дня.</p>}
+        Проверьте приостановленные правила перед включением.</p>}
     </section>}
     {notice}
   </>
@@ -159,13 +163,13 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
   const grace = r?.grace ?? (game.regularDays === 3 ? 2 : 0)
   const title = game.bankrupt ? wait ? 'Дождаться следующего утра' : 'Товар под реализацию' : 'Вернуть остаток'
   const allowed = game.bankrupt || (count > 0 && (game.phase === 'evening' || stores.every(p => !p.purchasedToday)))
-  const offer = game.stock.map(i => ({ ...i, amount: batchQuantity(i.id, stage) }))
+  const offer = game.stock.map(i => ({ ...i, amount: batchQuantity(i.id, stage, stores.length) }))
   const units = offer.reduce((n, i) => n + i.amount, 0)
   const gross = offer.reduce((n, i) => n + i.amount * i.initialRetailPrice, 0)
   const payout = offer.reduce((n, i) => n + i.amount * i.basePurchasePrice, 0)
-  const destination = game.second ? 'магазин № ' + (selected === SECOND ? 2 : 1) : game.isStore ? 'магазин' : 'ларёк'
+  const destination = game.second ? 'магазин № ' + (numberOf(selected)) : game.isStore ? 'магазин' : 'ларёк'
   const action = allowed && <button className={s.aid} disabled={disabled || busy} onClick={() => {
-    select(game.second && game.second.maintenanceDebt < game.maintenanceDebt ? SECOND : game.storeId)
+    select(stores.slice().sort((a, b) => a.maintenanceDebt - b.maintenanceDebt)[0]!.storeId)
     show(true)
   }}>{title}</button>
   const waiting = wait && <p>Повторная помощь доступна с утра дня {r.eligibleDay} при банкротстве. Срок льготы не продлевается.</p>
@@ -215,7 +219,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
           {!own && cash < charge ? 'Нужны свои товары или ' + money(charge) + ' на содержание.' :
             'Есть свои товары или деньги на содержание.'}</p>
         {count > 0 && r.idleDays >= 2 && <p>Два дня без продаж партии. Можно снизить цены утром, вернуть остаток или оставить всё как есть.</p>}
-        {count > 0 && <details><summary>Остатки партии и цены{game.second && ' · магазин № ' + (r.storeId === SECOND ? 2 : 1)}</summary>
+        {count > 0 && <details><summary>Остатки партии и цены{game.second && ' · магазин № ' + (numberOf(r.storeId ?? game.storeId))}</summary>
           {r.items.filter(item => item.quantity).map(item => <div key={item.productId}>
             <p>{game.stock.find(i => i.id === item.productId)?.name} · {item.quantity} шт. по {money(item.price)} ·
               поставщику {money(item.payout)} за шт.</p>
@@ -229,7 +233,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
         {game.bankrupt && !wait ? <>
           <strong>{units} шт. · Предоплата 0 ₽</strong>
           {game.isStore && <p>Сохранённые дни и цели останутся на месте.
-            Восстановительные дни не войдут в расчёт{game.second ? ' обоих магазинов' : ''}.</p>}
+            Восстановительные дни не войдут в расчёт{game.second ? ' всех магазинов' : ''}.</p>}
           {game.automationRules?.some(rule => rule.enabled) && <section>
             <p>До приёмки приостановим включённые автозакупки, чтобы поставка не вызвала расходов.
               Утром можно включить нужные правила по отдельности.</p>
@@ -249,7 +253,7 @@ export function RecoveryPanel({ game, command, disabled, report }: RecoveryProps
           <small>Прогресс, история операций, личные деньги и достижения сохранятся.</small>
         </> : wait ? <p>Наступит утро дня {game.day + 1}. Можно снова запросить помощь.
           Дополнительных продаж и расходов не будет. Льгота не изменится.</p> :
-          <p>Вернуть {count} шт. без оплаты{game.second && ' из магазина № ' + (r?.storeId === SECOND ? 2 : 1)}?
+          <p>Вернуть {count} шт. без оплаты{game.second && ' из магазина № ' + (numberOf(r?.storeId ?? game.storeId))}?
             Деньги в кассах {money(cash)}, долг {money(debt)}, свои товары ({own} шт.) и прибыль сохранятся.
             Новая помощь возможна с утра дня {game.day + 1}.
             {!own && available < minimum ? ' До этого торговля остановится.' : ' Можно продолжить обычную торговлю.'}</p>}

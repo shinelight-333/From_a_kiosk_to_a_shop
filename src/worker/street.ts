@@ -1,3 +1,4 @@
+import { numberOf } from '@shared/network'
 import type { Entry } from '@application/journal/ledger'
 import type { SavedGame } from '@application/ports/save'
 import type { AccountRow, Customer, Outcome } from '@contracts/world'
@@ -65,8 +66,8 @@ export function dayHistory(entries: Entry[]): AccountRow[] {
         ? ({ rent: 'Аренда', utilities: 'Коммунальные', service: 'Обслуживание' })[entry.article] +
           ' · начислено ' + entry.amount / 100 + ' ₽' + (entry.waived ? ' · льгота ' + entry.waived / 100 + ' ₽' : '')
         : entry.type === 'maintenance_payment' ? 'Оплата содержания'
-        : entry.type === 'transfer_in' ? 'Перевод в магазин № ' + (entry.toStoreId === 'store_002' ? 2 : 1)
-        : entry.type === 'transfer_out' ? 'Перевод из магазина № ' + (entry.fromStoreId === 'store_002' ? 2 : 1)
+        : entry.type === 'transfer_in' ? 'Перевод в магазин № ' + numberOf(entry.toStoreId)
+        : entry.type === 'transfer_out' ? 'Перевод из магазина № ' + numberOf(entry.fromStoreId)
         : entry.type === 'opening_transfer_in' ? 'Зачисление в магазин 2'
         : entry.type === 'opening_transfer_out' ? 'Перевод из магазина 1'
         : entry.type === 'development_investment' ? 'Вложение в магазин'
